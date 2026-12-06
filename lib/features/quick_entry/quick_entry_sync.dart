@@ -139,15 +139,22 @@ class QuickEntryImportResult {
 }
 
 /// Pure: the JSON the intent's pickers read. Active categories in the app's
-/// own order; active accounts with the default one first (so the intent can
-/// surface it at the top of the list).
+/// own order.
+///
+/// Accounts follow Quick Add's own account picker: once at least one account
+/// is pinned (the push-pin on the Accounts screen, [AccountRow.isFrequent])
+/// only pinned accounts are offered; with none pinned, every active account
+/// is, so the picker is never empty. The default account, when offered, comes
+/// first (so the intent can surface it at the top of the list).
 Map<String, String> buildQuickEntryOptions({
   required List<CategoryRow> categories,
   required List<AccountRow> accounts,
 }) {
+  final pinned = accounts.where((a) => a.isFrequent).toList();
+  final offered = pinned.isEmpty ? accounts : pinned;
   final orderedAccounts = [
-    ...accounts.where((a) => a.isDefault),
-    ...accounts.where((a) => !a.isDefault),
+    ...offered.where((a) => a.isDefault),
+    ...offered.where((a) => !a.isDefault),
   ];
   return {
     QuickEntryKeys.categories: jsonEncode([

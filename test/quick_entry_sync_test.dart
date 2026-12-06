@@ -333,6 +333,93 @@ void main() {
       },
     );
 
+    test(
+      'only pinned accounts are offered once any account is pinned',
+      () async {
+        final cashId = await accounts.create(
+          name: 'Cash',
+          type: AccountType.cash,
+        );
+        final cardId = await accounts.create(
+          name: 'Card',
+          type: AccountType.card,
+        );
+        await accounts.setFrequent(cardId, true);
+
+        await publishQuickEntryOptions(
+          store: store,
+          categories: await categories.watchActive().first,
+          accounts: await accounts.watchActive().first,
+        );
+
+        final accts =
+            jsonDecode(store.data[QuickEntryKeys.accounts]!) as List<dynamic>;
+        expect(accts.map((a) => a['id']), [cardId]);
+        expect(accts.map((a) => a['id']), isNot(contains(bankId)));
+        expect(accts.map((a) => a['id']), isNot(contains(cashId)));
+      },
+    );
+
+    test('pinned accounts keep the default account first', () async {
+      final cardId = await accounts.create(
+        name: 'Card',
+        type: AccountType.card,
+      );
+      await accounts.setFrequent(cardId, true);
+      await accounts.setFrequent(bankId, true); // bankId is the default
+
+      await publishQuickEntryOptions(
+        store: store,
+        categories: await categories.watchActive().first,
+        accounts: await accounts.watchActive().first,
+      );
+
+      final accts =
+          jsonDecode(store.data[QuickEntryKeys.accounts]!) as List<dynamic>;
+      expect(accts.map((a) => a['id']), [bankId, cardId]);
+    });
+
+    test(
+      'unpinning every account falls back to offering all of them',
+      () async {
+        final cardId = await accounts.create(
+          name: 'Card',
+          type: AccountType.card,
+        );
+        await accounts.setFrequent(cardId, true);
+        await accounts.setFrequent(cardId, false);
+
+        await publishQuickEntryOptions(
+          store: store,
+          categories: await categories.watchActive().first,
+          accounts: await accounts.watchActive().first,
+        );
+
+        final accts =
+            jsonDecode(store.data[QuickEntryKeys.accounts]!) as List<dynamic>;
+        expect(accts.map((a) => a['id']), unorderedEquals([bankId, cardId]));
+      },
+    );
+
+    test('archiving a pinned account stops it being offered', () async {
+      final cardId = await accounts.create(
+        name: 'Card',
+        type: AccountType.card,
+      );
+      await accounts.setFrequent(cardId, true);
+      await accounts.setArchived(cardId, true); // also clears the pin
+
+      await publishQuickEntryOptions(
+        store: store,
+        categories: await categories.watchActive().first,
+        accounts: await accounts.watchActive().first,
+      );
+
+      final accts =
+          jsonDecode(store.data[QuickEntryKeys.accounts]!) as List<dynamic>;
+      expect(accts.map((a) => a['id']), [bankId]);
+    });
+
     test('an archived account is not offered', () async {
       final cashId = await accounts.create(
         name: 'Cash',
