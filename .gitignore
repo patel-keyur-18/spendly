@@ -48,3 +48,8 @@ app.*.map.json
 # Personal backup files dropped in for macOS import testing — never commit real financial data
 /mscos-backup/
 *.spendly-backup*.json
+
+# Xcode auto-generated extension schemes (only Runner.xcscheme is tracked)
+ios/Runner.xcodeproj/xcshareddata/xcschemes/SpendlyQuickEntry.xcscheme
+ios/Runner.xcodeproj/xcshareddata/xcschemes/SpendlyWidget.xcscheme
+ios/Runner.xcworkspace/contents.xcworkspacedata
