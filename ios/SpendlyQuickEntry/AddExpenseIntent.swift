@@ -237,8 +237,3 @@ struct AddExpenseIntent: AppIntent {
         return .result(dialog: "Added \(shown) to \(category.name). It will appear in Spendly next time you open it.")
     }
 }
-
-// MARK: - Extension entry point
-
-@main
-struct SpendlyQuickEntryExtension: AppIntentsExtension {}
