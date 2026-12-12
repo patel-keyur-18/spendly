@@ -18,6 +18,7 @@ import 'features/ledger/income_screen.dart' show showIncomeConfirmSheet;
 import 'features/ledger/ledger_repository.dart';
 import 'features/onboarding/welcome_screen.dart';
 import 'features/profile/profile_provider.dart';
+import 'features/quick_entry/quick_entry_sync.dart';
 import 'features/recap/recap_providers.dart';
 import 'features/security/app_lock_provider.dart';
 import 'features/security/lock_screen.dart';
@@ -55,7 +56,9 @@ class _SpendlyAppState extends ConsumerState<SpendlyApp>
     ref.read(notificationServiceProvider).onIncomeConfirmAction =
         _handleIncomeConfirmAction;
     ref.read(widgetRefreshHookProvider); // arms the on-write refresh hook once
+    ref.read(quickEntryOptionsHookProvider); // keeps Back Tap pickers current
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(quickEntrySyncActionProvider)(); // import Back Tap entries
       ref.read(refreshWidgetsActionProvider)();
       _initNotifications();
       // Cold-start only, not on resume — see AppDatabase.pruneOrphanedReceipts
@@ -87,6 +90,7 @@ class _SpendlyAppState extends ConsumerState<SpendlyApp>
       ref.invalidate(budgetNudgeCheckProvider);
       ref.invalidate(recurringReminderCheckProvider);
       ref.invalidate(incomeRecurringReminderCheckProvider);
+      ref.read(quickEntrySyncActionProvider)(); // import Back Tap entries
       ref.read(refreshWidgetsActionProvider)();
     } else {
       // Leaving the foreground (including the app switcher's snapshot)
