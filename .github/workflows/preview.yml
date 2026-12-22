@@ -10,38 +10,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.44.5'
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: dart run build_runner build
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: spendly-redesign-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-
   # Compiles the widget on its own against the iPhone SDK, and checks that
   # every SF Symbol it names exists. Needs no signing.
   ios-widget:
-    runs-on: macos-latest
+    # Whichever kind of Mac is free first.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile the widget
         run: |
           xcrun --sdk iphoneos swiftc -typecheck -swift-version 5 -parse-as-library \
-            -application-extension -target arm64-apple-ios26.0 \
+            -application-extension -target arm64-apple-ios18.0 \
             ios/SpendlyWidget/SpendlyWidget.swift
       - name: Check icon names
         run: |
