@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spendly/core/db/database.dart';
 import 'package:spendly/core/money/money.dart';
+import 'package:spendly/core/ui/category_icons.dart';
 import 'package:spendly/features/categories/category_repository.dart';
 import 'package:spendly/features/home/dashboard_providers.dart';
 import 'package:spendly/features/widgets/widget_snapshot.dart';
@@ -126,5 +127,46 @@ void main() {
     expect(quick.first['id'], cats.first.id);
     expect(quick.first['name'], cats.first.name);
     expect(quick.first['icon'], isNotEmpty);
+  });
+
+  test('quick-add carries the colour and drawn icon the widgets show', () {
+    final snap = buildWidgetSnapshot(
+      todayTotal: Money.zero,
+      monthTotal: Money.zero,
+      budget: null,
+      trend: flatTrend(),
+      quickAddCategories: cats,
+      now: now,
+    );
+    final first = (jsonDecode(snap[WidgetKeys.quickAdd]!) as List).first;
+    expect(first['color'], cats.first.colorValue);
+    expect(first['glyph'], iconForEmoji(cats.first.icon)!.codePoint);
+  });
+
+  test('an emoji with no drawn icon sends no glyph, so it shows as itself', () {
+    final snap = buildWidgetSnapshot(
+      todayTotal: Money.zero,
+      monthTotal: Money.zero,
+      budget: null,
+      trend: flatTrend(),
+      quickAddCategories: [cats.first.copyWith(icon: '🦄')],
+      now: now,
+    );
+    final only = (jsonDecode(snap[WidgetKeys.quickAdd]!) as List).single as Map;
+    expect(only['icon'], '🦄');
+    expect(only.containsKey('glyph'), isFalse);
+  });
+
+  test('whole amounts drop the paise, which a small widget has no room for', () {
+    final snap = buildWidgetSnapshot(
+      todayTotal: Money.parse('420'),
+      monthTotal: Money.parse('25290.50'),
+      budget: null,
+      trend: flatTrend(),
+      quickAddCategories: cats,
+      now: now,
+    );
+    expect(snap[WidgetKeys.todayTotal], '₹420');
+    expect(snap[WidgetKeys.monthTotal], '₹25,290.50');
   });
 }

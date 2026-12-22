@@ -5,6 +5,8 @@ import 'package:home_widget/home_widget.dart';
 
 import '../../core/db/database.dart';
 import '../../core/money/money.dart';
+import '../../core/ui/category_icons.dart';
+import '../../core/ui/money_text.dart';
 import '../home/dashboard_providers.dart';
 
 /// App Group / shared-prefs id — MUST match the iOS Runner + widget-extension
@@ -37,13 +39,11 @@ class WidgetKeys {
   static const budgetLeft = 'budgetLeft';
   static const hasBudget = 'hasBudget';
   static const trend = 'trend'; // JSON array of {label, heightPct}
-  static const quickAdd = 'quickAdd'; // JSON array of {id, icon, name}
+  // JSON array of {id, icon, name, color, glyph}: `color` is ARGB, `glyph` the
+  // drawn icon's code point in the app's icon font (absent when it has none).
+  static const quickAdd = 'quickAdd';
   static const updatedAt = 'updatedAt';
 }
-
-/// Locale used for the money strings the widgets display. Single-currency v1
-/// (matches the app default); the native side only ever renders these strings.
-const _widgetLocale = 'en_IN';
 
 /// Build the flat, JSON-serializable snapshot the native widgets read (FR-26,
 /// FR-27, FR-28, FR-4). Pure so it's unit-testable — no DB, no `home_widget`.
@@ -83,14 +83,20 @@ Map<String, String> buildWidgetSnapshot({
 
   final quickAddJson = [
     for (final c in quickAddCategories.take(4))
-      {'id': c.id, 'icon': c.icon, 'name': c.name},
+      {
+        'id': c.id,
+        'icon': c.icon,
+        'name': c.name,
+        'color': c.colorValue,
+        'glyph': ?iconForEmoji(c.icon)?.codePoint,
+      },
   ];
 
   return {
-    WidgetKeys.todayTotal: todayTotal.format(locale: _widgetLocale),
-    WidgetKeys.monthTotal: monthTotal.format(locale: _widgetLocale),
+    WidgetKeys.todayTotal: todayTotal.show(),
+    WidgetKeys.monthTotal: monthTotal.show(),
     WidgetKeys.budgetPct: pct.toString(),
-    WidgetKeys.budgetLeft: left.format(locale: _widgetLocale),
+    WidgetKeys.budgetLeft: left.show(),
     WidgetKeys.hasBudget: hasBudget.toString(),
     WidgetKeys.trend: jsonEncode(trendJson),
     WidgetKeys.quickAdd: jsonEncode(quickAddJson),
