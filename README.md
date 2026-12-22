@@ -125,9 +125,10 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
 - **Note autocomplete** — Quick Add suggests previously-used notes, ranked by how often
   you've typed them, filtered live as you type; fills the space the keypad vacates while
   the note field is focused rather than adding anything new to the screen's layout.
-- **Widgets** — iOS WidgetKit (Today, Quick Add, This Month, Lock Screen) + one adaptive
-  Android Glance widget. Quick-add tiles deep-link into a pre-filled Quick Add
-  (`spendly://quickadd?category=<id>`); read-only widgets refresh after any expense.
+- **Widgets** — iOS WidgetKit (Today, Add expense in two sizes, This month, Lock Screen) + one
+  adaptive Android Glance widget, with the app's drawn icons. Quick-add tiles deep-link into a
+  pre-filled Add expense (`spendly://quickadd?category=<id>`); read-only widgets refresh after
+  any expense.
 - **Backup & Restore** — full versioned JSON backup (expenses, categories, budgets, tags,
   accounts, settings, profile), optional AES-256-GCM password protection, save-to-cloud via the OS
   share sheet, auto-backup (daily/weekly/monthly), and restore with a preview + Merge/Replace
