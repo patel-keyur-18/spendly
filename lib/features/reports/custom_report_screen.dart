@@ -4,25 +4,22 @@ import 'package:intl/intl.dart';
 
 import '../../core/db/row_extensions.dart';
 import '../../core/money/money.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/app_card.dart';
-import '../../core/widgets/async_state_views.dart';
+import '../../core/ui/ui.dart';
 import '../accounts/account_repository.dart';
 import '../expenses/all_transactions_screen.dart' show groupExpensesByDay;
 import '../expenses/receipt_repository.dart';
 import '../expenses/widgets/expense_tile.dart';
 import '../home/dashboard_providers.dart';
-import '../home/widgets/spend_donut.dart';
-import '../home/widgets/trend_bars.dart';
 import '../ledger/cashflow_math.dart';
 import '../ledger/ledger_repository.dart';
 import '../profile/profile_provider.dart';
 import '../tags/tag_repository.dart';
+import 'report_model.dart';
 import 'report_providers.dart';
 import 'report_widgets.dart';
 
-/// Custom-range report (FR-19) — prototype phone 4. Quick chips + native
-/// date-range picker; recomputes via [reportProvider] on range change.
+/// Custom-range report (FR-19). Quick chips + native date-range picker;
+/// recomputes via [reportProvider] on range change.
 class CustomReportScreen extends ConsumerStatefulWidget {
   const CustomReportScreen({super.key});
 
@@ -92,156 +89,333 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final df = DateFormat('MMM d, yyyy');
+    final df = DateFormat('d MMM yyyy');
     final async = ref.watch(reportProvider(_range));
-    final byId = ref.watch(categoriesByIdProvider);
-    final tagById = ref.watch(tagsByIdProvider);
-    final accountById = ref.watch(accountsByIdProvider);
-    final withReceipt = ref.watch(expenseIdsWithReceiptProvider).value ?? const {};
-    final profile = ref.watch(profileProvider).value;
-    final incomeTotal =
-        ref.watch(incomeTotalByRangeProvider(_range)).value ?? Money.zero;
+    final last = _range.$2.subtract(const Duration(days: 1));
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Custom report')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          const SectionTitle('Quick ranges'),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              for (var i = 0; i < _chips.length; i++)
-                ChoiceChip(
-                  label: Text(_chips[i]),
-                  selected: _selected == i,
-                  onSelected: (_) => _selectChip(i),
-                  selectedColor: AppColors.primary,
-                  labelStyle: TextStyle(
-                    color: _selected == i ? Colors.white : palette.textDim,
-                    fontWeight: FontWeight.w600,
+    return UiPage(
+      title: 'Custom report',
+      children: [
+        const SizedBox(height: 4),
+        LayoutBuilder(
+          builder: (context, box) {
+            // All four always show, sharing any room left over.
+            const gap = 6.0;
+            final wanted = [
+              for (final c in _chips)
+                UiChip.measure(context, c, hPadding: 8, fontSize: 13),
+            ];
+            final spare =
+                box.maxWidth -
+                gap * (wanted.length - 1) -
+                wanted.fold(0.0, (a, b) => a + b);
+            Widget chip(int i) => UiChip(
+              label: _chips[i],
+              selected: _selected == i,
+              isToggle: true,
+              hPadding: 8,
+              fontSize: 13,
+              onTap: () => _selectChip(i),
+            );
+            // Larger text takes a second row rather than cutting words off.
+            if (spare < 0) {
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [for (var i = 0; i < _chips.length; i++) chip(i)],
+              );
+            }
+            return Row(
+              children: [
+                for (var i = 0; i < _chips.length; i++) ...[
+                  if (i > 0) const SizedBox(width: gap),
+                  SizedBox(
+                    width: wanted[i] + spare / wanted.length,
+                    child: chip(i),
                   ),
-                  backgroundColor: palette.card,
-                  shape: StadiumBorder(side: BorderSide(color: palette.line)),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              _RangeBox(label: 'From', value: df.format(_range.$1)),
-              const SizedBox(width: AppSpacing.md),
-              _RangeBox(
+                ],
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: _RangeBox(
+                label: 'From',
+                value: df.format(_range.$1),
+                onTap: _pickCustom,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _RangeBox(
                 label: 'To',
-                value: df.format(_range.$2.subtract(const Duration(days: 1))),
+                value: df.format(last),
+                onTap: _pickCustom,
               ),
-            ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ...async.when(
+          loading: () => [const SizedBox(height: 300, child: UiLoading())],
+          error: (e, _) => [
+            UiError(
+              message: 'Could not load this report.',
+              onRetry: () => ref.invalidate(reportProvider(_range)),
+            ),
+          ],
+          data: (data) => data.txnCount == 0
+              ? const [
+                  UiEmpty(
+                    icon: Icons.receipt_long_rounded,
+                    message: 'No transactions in this range.',
+                  ),
+                ]
+              : _report(context, data, last),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _report(BuildContext context, ReportData data, DateTime last) {
+    final byId = ref.watch(categoriesByIdProvider);
+    final income =
+        ref.watch(incomeTotalByRangeProvider(_range)).value ?? Money.zero;
+    final rate = income.minor > 0
+        ? computeCashflow(
+            income: income,
+            expense: data.total,
+          ).savingsRatePercent
+        : null;
+    final perDay = Money.fromMinor(data.dailyAverage.minor ~/ 100 * 100);
+    final short = DateFormat('MMM d');
+    return [
+      Rise(
+        child: Container(
+          key: ValueKey(_range),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+          decoration: BoxDecoration(
+            gradient: UiGradients.hero,
+            borderRadius: BorderRadius.circular(30),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          async.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.all(40),
-              child: LoadingView(),
-            ),
-            error: (e, _) => Padding(
-              padding: const EdgeInsets.all(40),
-              child: ErrorView(
-                message: 'Could not load this report.',
-                onRetry: () => ref.invalidate(reportProvider(_range)),
-              ),
-            ),
-            data: (data) => data.txnCount == 0
-                ? const Padding(
-                    padding: EdgeInsets.all(40),
-                    child: EmptyView(
-                      icon: Icons.receipt_long_outlined,
-                      message: 'No transactions in this range.',
-                    ),
-                  )
-                : Column(
-                    children: [
-                      ReportHero(label: 'Total in range', data: data),
-                      // Only shown once income has actually been logged for
-                      // this range — see the same gate on the monthly report.
-                      if (incomeTotal.minor > 0) ...[
-                        const SizedBox(height: AppSpacing.lg),
-                        StatGrid(
-                          stats: [
-                            ('Income', incomeTotal.format(locale: 'en_IN')),
-                            (
-                              'Savings rate',
-                              '${computeCashflow(income: incomeTotal, expense: data.total).savingsRatePercent}%',
-                            ),
-                          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Total spent',
+                          style: inter(14, 20, color: Colors.white),
                         ),
-                      ],
-                      const SectionTitle('Spending trend'),
-                      TrendBarsView(bars: data.weekly),
-                      const SectionTitle('By category'),
-                      DonutChart(slices: data.breakdown, total: data.total),
-                      const SectionTitle('Transactions'),
-                      for (final entry
-                          in groupExpensesByDay(data.expenses).entries) ...[
-                        DayGroupHeader(
-                          entry.key,
-                          total: entry.value.fold(
-                            Money.zero,
-                            (sum, e) => sum + e.amount,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: RollingText(
+                            data.total.show(),
+                            style: sora(38, 50, color: Colors.white),
                           ),
                         ),
-                        for (final e in entry.value)
-                          ExpenseTile(expense: e, category: byId[e.categoryId]),
                       ],
-                      const SizedBox(height: AppSpacing.xxl),
-                      ExportRow(
-                        data: data,
-                        byId: byId,
-                        title:
-                            'Report ${DateFormat('MMM d').format(_range.$1)} to ${DateFormat('MMM d').format(_range.$2.subtract(const Duration(days: 1)))}',
-                        profile: profile,
-                        tagById: tagById,
-                        accountById: accountById,
-                        expenseIdsWithReceipt: withReceipt,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ChangeChip(data: data, against: 'the period before'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 16,
+                  children: [
+                    Text(
+                      '${perDay.show()} a day',
+                      style: inter(14, 20, color: Colors.white),
+                    ),
+                    // Only shown once income has actually been logged for this
+                    // range — see the same gate on the monthly report.
+                    if (rate != null)
+                      Text(
+                        '${income.show()} income, $rate% saved',
+                        style: inter(14, 20, color: Colors.white),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
+        ),
+      ),
+      const UiSection('Spending trend'),
+      WeekTrendCard(data: data),
+      const UiSection('By category'),
+      CategoryBars(slices: data.breakdown),
+      const UiSection('Transactions', bottom: 0),
+      for (final entry in groupExpensesByDay(data.expenses).entries) ...[
+        DayGroupHeader(
+          entry.key,
+          total: entry.value.fold(Money.zero, (sum, e) => sum + e.amount),
+        ),
+        for (final e in entry.value)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: ExpenseTile(
+              key: ValueKey('c${e.id}'),
+              expense: e,
+              category: byId[e.categoryId],
+            ),
+          ),
+      ],
+      ExportRow(
+        data: data,
+        byId: byId,
+        title: 'Report ${short.format(_range.$1)} to ${short.format(last)}',
+        profile: ref.watch(profileProvider).value,
+        tagById: ref.watch(tagsByIdProvider),
+        accountById: ref.watch(accountsByIdProvider),
+        expenseIdsWithReceipt:
+            ref.watch(expenseIdsWithReceiptProvider).value ?? const {},
+      ),
+    ];
+  }
+}
+
+class _RangeBox extends StatelessWidget {
+  const _RangeBox({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return UiCard(
+      radius: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      onTap: onTap,
+      label: '$label, $value',
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: inter(13, 18, color: ui.dim)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    value,
+                    style: inter(
+                      14,
+                      20,
+                      weight: FontWeight.w600,
+                      color: ui.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Icon(Icons.calendar_month_rounded, size: 20, color: ui.primaryText),
         ],
       ),
     );
   }
 }
 
-class _RangeBox extends StatelessWidget {
-  const _RangeBox({required this.label, required this.value});
+/// A period split into weeks. Tap a bar to read that week. Shared by the
+/// custom report and a trip.
+class WeekTrendCard extends StatefulWidget {
+  const WeekTrendCard({super.key, required this.data});
 
-  final String label;
-  final String value;
+  final ReportData data;
+
+  @override
+  State<WeekTrendCard> createState() => _WeekTrendCardState();
+}
+
+class _WeekTrendCardState extends State<WeekTrendCard> {
+  int? _picked;
+
+  @override
+  void didUpdateWidget(WeekTrendCard old) {
+    super.didUpdateWidget(old);
+    if (old.data.start != widget.data.start ||
+        old.data.end != widget.data.end) {
+      _picked = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Expanded(
-      child: AppCard(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: TextStyle(fontSize: 11, color: palette.textDim)),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              value,
-              style: const TextStyle(
-                fontFamily: 'Sora',
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
+    final ui = context.ui;
+    final weeks = widget.data.weekly;
+    final first = widget.data.start;
+    final last = widget.data.end.subtract(const Duration(days: 1));
+    final at = (_picked ?? weeks.length - 1).clamp(0, weeks.length - 1);
+    final df = DateFormat('d MMM');
+    DateTime from(int i) =>
+        DateTime(first.year, first.month, first.day + i * 7);
+    // The last bar holds everything after the ones before it, so its label
+    // runs to the end of the period.
+    DateTime to(int i) => i == weeks.length - 1
+        ? last
+        : DateTime(first.year, first.month, first.day + i * 7 + 6);
+    String span(int i) => DateUtils.isSameDay(from(i), to(i))
+        ? df.format(from(i))
+        : from(i).month == to(i).month
+        ? '${from(i).day} to ${df.format(to(i))}'
+        : '${df.format(from(i))} to ${df.format(to(i))}';
+    final every = weeks.length <= 6 ? 1 : (weeks.length / 4).ceil();
+
+    return UiCard(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(span(at), style: inter(13, 18, color: ui.dim)),
               ),
-            ),
-          ],
-        ),
+              RollingText(
+                weeks[at].$2.show(),
+                fromZero: false,
+                style: sora(14, 20, color: ui.text),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          UiBars(
+            height: 120,
+            gap: weeks.length > 8 ? 5 : 10,
+            selected: at,
+            onSelect: (i) => setState(() => _picked = i),
+            data: [
+              for (var i = 0; i < weeks.length; i++)
+                UiBarDatum(
+                  label: i % every == 0 ? df.format(from(i)) : '',
+                  value: weeks[i].$2.minor.toDouble(),
+                  spoken: '${span(i)}, ${weeks[i].$2.show()}',
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

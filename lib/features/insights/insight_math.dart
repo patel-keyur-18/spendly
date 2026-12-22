@@ -2,15 +2,19 @@ import '../../core/db/database.dart';
 import '../../core/money/money.dart';
 
 /// One category's current-month spend against its trailing average — the
-/// raw material for `significantCategoryTrends`. Pure data, no formatting.
+/// raw material for [comparableCategoryTrends]. Pure data, no formatting.
 class CategoryTrend {
   const CategoryTrend({
     required this.categoryName,
     required this.current,
     required this.priorAverage,
+    this.category,
   });
 
   final String categoryName;
+
+  /// For its icon and colour. Null in tests that only exercise the maths.
+  final CategoryRow? category;
   final Money current;
 
   /// Average spend in this category over the trailing window (e.g. the
@@ -29,27 +33,19 @@ class CategoryTrend {
   }
 }
 
-/// Categories whose current-month spend moved by at least [thresholdPercent]
-/// against their trailing average, sorted by the size of that move
-/// (largest first). [minCurrentMinor] filters out a category too small for
-/// a percentage swing to mean anything (₹10 → ₹20 is "up 100%" and also
-/// nothing worth telling anyone about).
-List<CategoryTrend> significantCategoryTrends(
+/// The categories worth comparing, from most above their average to most
+/// below. Leaves out ones with no average to compare with, and ones too small
+/// ([floorMinor] on both sides) for a percentage to mean anything: ₹10 to ₹20
+/// is "100% more" and also nothing worth telling anyone about.
+List<CategoryTrend> comparableCategoryTrends(
   List<CategoryTrend> trends, {
-  int thresholdPercent = 30,
-  int minCurrentMinor = 50000, // ₹500
-}) {
-  final flagged = trends.where((t) {
-    final pct = t.percentChange;
-    if (pct == null) return false;
-    if (t.current.minor < minCurrentMinor) return false;
-    return pct.abs() >= thresholdPercent;
-  }).toList();
-  flagged.sort(
-    (a, b) => b.percentChange!.abs().compareTo(a.percentChange!.abs()),
-  );
-  return flagged;
-}
+  int floorMinor = 50000, // ₹500
+}) => [
+  for (final t in trends)
+    if (t.percentChange != null &&
+        (t.current.minor >= floorMinor || t.priorAverage.minor >= floorMinor))
+      t,
+]..sort((a, b) => b.percentChange!.compareTo(a.percentChange!));
 
 /// Monthly-equivalent total of every active recurring expense template —
 /// "₹3,200/month in subscriptions". Daily/weekly cadences are normalized by

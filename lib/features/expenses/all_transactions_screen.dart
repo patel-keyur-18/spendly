@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -5,11 +7,9 @@ import 'package:intl/intl.dart';
 import '../../core/db/database.dart';
 import '../../core/db/row_extensions.dart';
 import '../../core/money/money.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/async_state_views.dart';
-import '../../core/widgets/category_glyph.dart';
-import '../../core/widgets/glass.dart';
+import '../../core/ui/ui.dart';
 import '../home/dashboard_providers.dart';
+import '../reports/report_providers.dart';
 import 'expense_repository.dart';
 import 'widgets/expense_tile.dart';
 
@@ -67,27 +67,24 @@ bool _isCalendarMonth((DateTime, DateTime) range) {
   return (effectiveRange.$1, effectiveRange.$2, limit, categoryKey, search);
 }
 
-/// Caps the selected-category chip row to [max] entries unless [expanded].
-List<CategoryRow> visibleCategoryChips(
-  List<CategoryRow> selected,
-  bool expanded, {
-  int max = 3,
-}) => expanded || selected.length <= max ? selected : selected.take(max).toList();
-
-/// Full transaction list for a date range, grouped by day. Opened either
-/// locked to today (from Home, no switcher) or with a month/custom-range
-/// switcher (from the report screen).
+/// Full transaction list for a date range, grouped by day, under a chart of
+/// what each day cost. Opened either locked to today (from Home's Today tile)
+/// or with a month/custom-range switcher.
 class AllTransactionsScreen extends ConsumerStatefulWidget {
   const AllTransactionsScreen({
     super.key,
     required this.initialRange,
     required this.title,
     this.showRangeSwitcher = false,
+    this.initialCategoryIds = const {},
   });
 
   final (DateTime, DateTime) initialRange;
   final String title;
   final bool showRangeSwitcher;
+
+  /// Categories already filtered to when the list opens, e.g. from a report.
+  final Set<int> initialCategoryIds;
 
   @override
   ConsumerState<AllTransactionsScreen> createState() =>
@@ -101,8 +98,10 @@ const _pageSize = 100;
 class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
   late (DateTime, DateTime) _range = widget.initialRange;
   int _limit = _pageSize;
-  Set<int> _selectedCategoryIds = {};
-  bool _categoryChipsExpanded = false;
+  late Set<int> _selectedCategoryIds = {...widget.initialCategoryIds};
+
+  /// Day picked in the chart; null reads out the latest one.
+  DateTime? _day;
   final _scrollController = ScrollController();
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
@@ -180,7 +179,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
       _range = monthBounds(anchor);
       _limit = _pageSize;
       _selectedCategoryIds = {};
-      _categoryChipsExpanded = false;
+      _day = null;
     });
   }
 
@@ -210,235 +209,271 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
       _range = (start, end);
       _limit = _pageSize;
       _selectedCategoryIds = {};
-      _categoryChipsExpanded = false;
+      _day = null;
     });
   }
 
-  Future<void> _openCategoryFilterSheet(List<CategoryRow> categories) async {
-    final result = await showGlassSheet<Set<int>>(
-      context,
-      builder: (_) => _CategoryFilterSheet(
-        categories: categories,
-        initialSelected: _selectedCategoryIds,
-      ),
-    );
-    if (result != null) {
-      setState(() {
-        _selectedCategoryIds = result;
-        _categoryChipsExpanded = false;
-      });
+  /// Months and custom ranges. Stays open while stepping, so moving back a few
+  /// months is a few taps in one place.
+  Future<void> _openPeriodSheet() => showUiSheet<void>(
+    context,
+    title: 'Period',
+    builder: (sheetContext) => StatefulBuilder(
+      builder: (_, setSheetState) {
+        final now = DateTime.now();
+        final month = _isCalendarMonth(_range);
+        final current =
+            month && _range.$1.year == now.year && _range.$1.month == now.month;
+        void step(int delta) {
+          _stepMonth(delta);
+          setSheetState(() {});
+        }
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            UiMonthStepper(
+              label: _periodLabel(now),
+              onPrevious: () => step(-1),
+              onNext: current ? null : () => step(1),
+            ),
+            const SizedBox(height: 12),
+            UiOption(
+              icon: Icons.date_range_rounded,
+              title: 'Custom range',
+              subtitle: month ? 'Any start and end day' : _periodLabel(now),
+              selected: !month,
+              onTap: () async {
+                await _pickCustomRange();
+                if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+              },
+            ),
+            if (!current)
+              UiOption(
+                icon: Icons.today_rounded,
+                color: UiPalette.pink,
+                title: 'Back to this month',
+                onTap: () {
+                  setState(() {
+                    _range = monthBounds(now);
+                    _limit = _pageSize;
+                    _selectedCategoryIds = {};
+                    _day = null;
+                  });
+                  Navigator.of(sheetContext).pop();
+                },
+              ),
+            const SizedBox(height: 4),
+            UiCta(
+              label: 'Show expenses',
+              onTap: () => Navigator.of(sheetContext).pop(),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
+  String _periodLabel(DateTime now) {
+    if (_isCalendarMonth(_range)) {
+      return DateFormat(
+        _range.$1.year == now.year ? 'MMMM' : 'MMMM yyyy',
+      ).format(_range.$1);
     }
+    final last = _range.$2.subtract(const Duration(days: 1));
+    final df = DateFormat('d MMM');
+    return DateUtils.isSameDay(_range.$1, last)
+        ? df.format(last)
+        : '${df.format(_range.$1)} to ${df.format(last)}';
   }
 
-  String get _title {
-    if (!widget.showRangeSwitcher) return widget.title;
-    if (_isCalendarMonth(_range)) {
-      return DateFormat('MMMM yyyy').format(_range.$1);
-    }
-    final df = DateFormat('MMM d');
-    return '${df.format(_range.$1)} – ${df.format(_range.$2.subtract(const Duration(days: 1)))}';
-  }
+  void _toggleCategory(int id) => setState(() {
+    _selectedCategoryIds = {..._selectedCategoryIds};
+    if (!_selectedCategoryIds.remove(id)) _selectedCategoryIds.add(id);
+    _limit = _pageSize;
+  });
 
   @override
   Widget build(BuildContext context) {
-    final key = _key(DateTime.now());
+    final now = DateTime.now();
+    final key = _key(now);
     final async = ref.watch(expensesInRangeProvider(key));
     final byId = ref.watch(categoriesByIdProvider);
-    final categoryChips =
+    final inRange =
         ref.watch(categoriesInRangeProvider((_range.$1, _range.$2))).value ??
-        const [];
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final monthMode = widget.showRangeSwitcher && _isCalendarMonth(_range);
-    final now = DateTime.now();
-    final atCurrentMonth =
-        monthMode && _range.$1.year == now.year && _range.$1.month == now.month;
-    final selectedList = [
-      for (final c in categoryChips)
-        if (_selectedCategoryIds.contains(c.id)) c,
-    ];
-    final visibleChips = visibleCategoryChips(
-      selectedList,
-      _categoryChipsExpanded,
-    );
-    final hiddenChipCount = selectedList.length - visibleChips.length;
-    final ghostChipShape = StadiumBorder(side: BorderSide(color: palette.line));
+        const <CategoryRow>[];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: _searching
-            ? TextField(
-                controller: _searchController,
-                focusNode: _searchFocusNode,
-                onChanged: _onSearchChanged,
-                textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  hintText: 'Search note, category or amount',
-                ),
-              )
-            : Text(_title),
+    // Flatten day-groups into a single list (DateTime = header, ExpenseRow =
+    // tile) so only the visible rows are built instead of every tile up front.
+    final items = <Object>[];
+    final dayTotals = <DateTime, Money>{};
+    for (final entry in groupExpensesByDay(
+      async.value ?? const <ExpenseRow>[],
+    ).entries) {
+      items.add(entry.key);
+      items.addAll(entry.value);
+      dayTotals[entry.key] = entry.value.fold(
+        Money.zero,
+        (sum, e) => sum + e.amount,
+      );
+    }
+
+    final top = <Widget>[
+      UiTopBar(
+        title: widget.title,
         actions: [
-          IconButton(
-            tooltip: _searching ? 'Close search' : 'Search transactions',
-            icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
-            onPressed: _toggleSearch,
+          UiIconButton(
+            icon: _searching ? Icons.close_rounded : Icons.search_rounded,
+            label: _searching ? 'Close search' : 'Search transactions',
+            onTap: _toggleSearch,
           ),
-          // The month/range controls are hidden while searching: the search
-          // box has already taken the title's space, and a search is usually
-          // "find that one thing", not "browse this month".
-          if (!_searching) ...[
-          if (monthMode) ...[
-            IconButton(
-              tooltip: 'Previous month',
-              icon: const Icon(Icons.chevron_left),
-              onPressed: () => _stepMonth(-1),
+          // Hidden while searching: a search looks across all history.
+          if (widget.showRangeSwitcher && !_searching)
+            UiIconButton(
+              icon: Icons.tune_rounded,
+              label: 'Choose period',
+              onTap: _openPeriodSheet,
             ),
-            IconButton(
-              tooltip: 'Next month',
-              icon: const Icon(Icons.chevron_right),
-              onPressed: atCurrentMonth ? null : () => _stepMonth(1),
-            ),
-          ],
-          if (widget.showRangeSwitcher)
-            IconButton(
-              tooltip: 'Custom range',
-              icon: const Icon(Icons.tune_rounded),
-              onPressed: _pickCustomRange,
-            ),
-          IconButton(
-            tooltip: 'Filter by category',
-            icon: Badge(
-              label: Text('${_selectedCategoryIds.length}'),
-              isLabelVisible: _selectedCategoryIds.isNotEmpty,
-              child: const Icon(Icons.filter_list_rounded),
-            ),
-            onPressed: categoryChips.isEmpty
-                ? null
-                : () => _openCategoryFilterSheet(categoryChips),
-          ),
-          ],
         ],
       ),
-      body: Column(
-        children: [
-          if (_selectedCategoryIds.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.md,
-                AppSpacing.lg,
-                0,
-              ),
-              child: Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  for (final c in visibleChips)
-                    InputChip(
-                      label: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CategoryGlyph(c.icon, size: 16),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text(c.name),
-                        ],
-                      ),
-                      selected: true,
-                      onSelected: (_) =>
-                          setState(() => _selectedCategoryIds.remove(c.id)),
-                      onDeleted: () =>
-                          setState(() => _selectedCategoryIds.remove(c.id)),
-                      selectedColor: AppColors.primary,
-                      labelStyle: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      backgroundColor: palette.card,
-                      shape: StadiumBorder(
-                        side: BorderSide(color: palette.line),
-                      ),
-                    ),
-                  if (hiddenChipCount > 0)
-                    ActionChip(
-                      label: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('+$hiddenChipCount more'),
-                          const SizedBox(width: AppSpacing.xs),
-                          const Icon(Icons.expand_more_rounded, size: 16),
-                        ],
-                      ),
-                      onPressed: () =>
-                          setState(() => _categoryChipsExpanded = true),
-                      backgroundColor: palette.card,
-                      shape: ghostChipShape,
-                    ),
-                  if (_categoryChipsExpanded && selectedList.length > 3)
-                    ActionChip(
-                      label: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('Show less'),
-                          const SizedBox(width: AppSpacing.xs),
-                          const Icon(Icons.expand_less_rounded, size: 16),
-                        ],
-                      ),
-                      onPressed: () =>
-                          setState(() => _categoryChipsExpanded = false),
-                      backgroundColor: palette.card,
-                      shape: ghostChipShape,
-                    ),
-                ],
-              ),
+      if (_searching)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _SearchField(
+            controller: _searchController,
+            focusNode: _searchFocusNode,
+            onChanged: _onSearchChanged,
+          ),
+        )
+      else ...[
+        Rise(
+          child: _DaysCard(
+            range: _range,
+            categoryIds: _selectedCategoryIds,
+            now: now,
+            period:
+                _isCalendarMonth(_range) &&
+                    _range.$1.isAfter(DateTime(now.year, now.month, 0))
+                ? 'this month'
+                : 'in ${_periodLabel(now)}',
+            singleDay: !widget.showRangeSwitcher,
+            picked: _day,
+            onPick: (d) => setState(() => _day = d),
+          ),
+        ),
+        if (inRange.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 4),
+            child: _FilterRow(
+              categories: inRange,
+              selected: _selectedCategoryIds,
+              onToggle: _toggleCategory,
+              onClear: () => setState(() {
+                _selectedCategoryIds = {};
+                _limit = _pageSize;
+              }),
             ),
+          ),
+      ],
+    ];
+
+    final Widget? state = async.when(
+      loading: () => const SizedBox(height: 260, child: UiLoading()),
+      error: (e, _) => UiError(
+        message: 'Could not load transactions.',
+        onRetry: () => ref.invalidate(expensesInRangeProvider(key)),
+      ),
+      data: (expenses) => expenses.isNotEmpty
+          ? null
+          : UiEmpty(
+              icon: _isSearching
+                  ? Icons.search_off_rounded
+                  : Icons.receipt_long_rounded,
+              message: _isSearching
+                  ? 'Nothing matches "${_search.trim()}".'
+                  : widget.showRangeSwitcher
+                  ? 'No transactions in this range.'
+                  : 'Nothing spent today.',
+            ),
+    );
+
+    final pad = MediaQuery.paddingOf(context);
+    return Scaffold(
+      body: ListView.builder(
+        controller: _scrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(
+          uiGutter,
+          pad.top,
+          uiGutter,
+          24 + pad.bottom,
+        ),
+        itemCount: top.length + (state == null ? items.length : 1),
+        itemBuilder: (context, i) {
+          if (i < top.length) return top[i];
+          if (state != null) return state;
+          final at = i - top.length;
+          final item = items[at];
+          if (item is DateTime) {
+            return DayGroupHeader(item, total: dayTotals[item]!);
+          }
+          final e = item as ExpenseRow;
+          final tile = Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: ExpenseTile(
+              expense: e,
+              category: byId[e.categoryId],
+              style: ExpenseTileStyle.tinted,
+              // Search results come from any time, so say when.
+              showDay: _isSearching,
+            ),
+          );
+          // Only the first screenful makes an entrance; rows met while
+          // scrolling should simply be there.
+          return at < 10
+              ? Rise(key: ValueKey('t${e.id}'), index: at + 1, child: tile)
+              : tile;
+        },
+      ),
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: ui.card,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: ui.cardShadow,
+        border: ui.cardBorder,
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.search_rounded, size: 22, color: ui.dim),
+          const SizedBox(width: 10),
           Expanded(
-            child: async.when(
-              loading: () => const LoadingView(),
-              error: (e, _) => ErrorView(
-                message: 'Could not load transactions.',
-                onRetry: () => ref.invalidate(expensesInRangeProvider(key)),
-              ),
-              data: (expenses) {
-                if (expenses.isEmpty) {
-                  return EmptyView(
-                    icon: _isSearching
-                        ? Icons.search_off_rounded
-                        : Icons.receipt_long_outlined,
-                    message: _isSearching
-                        ? 'Nothing matches "${_search.trim()}".'
-                        : 'No transactions in this range.',
-                  );
-                }
-                // Flatten day-groups into a single list (DateTime = header,
-                // ExpenseRow = tile) so ListView.builder can lazily build only the
-                // visible rows instead of every tile up front.
-                final items = <Object>[];
-                final dayTotals = <DateTime, Money>{};
-                for (final entry in groupExpensesByDay(expenses).entries) {
-                  items.add(entry.key);
-                  items.addAll(entry.value);
-                  dayTotals[entry.key] = entry.value.fold(
-                    Money.zero,
-                    (sum, e) => sum + e.amount,
-                  );
-                }
-                return ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  itemCount: items.length,
-                  itemBuilder: (context, i) {
-                    final item = items[i];
-                    if (item is DateTime) {
-                      return DayGroupHeader(item, total: dayTotals[item]!);
-                    }
-                    final e = item as ExpenseRow;
-                    return ExpenseTile(
-                      expense: e,
-                      category: byId[e.categoryId],
-                    );
-                  },
-                );
-              },
+            child: TextField(
+              controller: controller,
+              focusNode: focusNode,
+              onChanged: onChanged,
+              textInputAction: TextInputAction.search,
+              style: inter(16, 22, color: ui.text),
+              decoration: uiInput(context, hint: 'Note, category or amount'),
             ),
           ),
         ],
@@ -447,120 +482,320 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
   }
 }
 
-class _CategoryFilterSheet extends StatefulWidget {
-  const _CategoryFilterSheet({
+/// What each day cost, on plum. Tap a bar to read that day.
+class _DaysCard extends ConsumerWidget {
+  const _DaysCard({
+    required this.range,
+    required this.categoryIds,
+    required this.now,
+    required this.period,
+    required this.singleDay,
+    required this.picked,
+    required this.onPick,
+  });
+
+  final (DateTime, DateTime) range;
+  final Set<int> categoryIds;
+  final DateTime now;
+  final String period;
+  final bool singleDay;
+  final DateTime? picked;
+  final ValueChanged<DateTime> onPick;
+
+  /// Bars that fit comfortably; the month so far shows its latest ones.
+  static const _recent = 13;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final report = ref.watch(reportProvider(range)).value;
+    final listed = [
+      for (final e in report?.expenses ?? const <ExpenseRow>[])
+        if (categoryIds.isEmpty || categoryIds.contains(e.categoryId)) e,
+    ];
+    final byDay = <DateTime, int>{};
+    for (final e in listed) {
+      final d = DateTime(e.date.year, e.date.month, e.date.day);
+      byDay[d] = (byDay[d] ?? 0) + e.amountMinor;
+    }
+
+    final today = DateTime(now.year, now.month, now.day);
+    final rangeEnd = DateTime(range.$2.year, range.$2.month, range.$2.day - 1);
+    final last = rangeEnd.isAfter(today) ? today : rangeEnd;
+    // Calendar steps rather than 24-hour ones, so a clock change can't skip
+    // or repeat a day.
+    var span = 1;
+    while (span < 31 &&
+        !DateTime(last.year, last.month, last.day - span).isBefore(range.$1)) {
+      span++;
+    }
+    if (last == today) span = math.min(span, _recent);
+    final days = [
+      for (var i = span - 1; i >= 0; i--)
+        DateTime(last.year, last.month, last.day - i),
+    ];
+    final at = picked == null
+        ? days.length - 1
+        : math.max(0, days.indexOf(picked!));
+    final day = days[at];
+    final amount = Money.fromMinor(byDay[day] ?? 0).show();
+
+    final all = sumMoney(listed);
+    final ignored = categoryIds.isEmpty
+        ? (report?.ignoredTotal ?? Money.zero)
+        : Money.zero;
+    final total = all - ignored;
+    const dim = Color(0xFFB9B3D9);
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: context.ui.nav,
+        borderRadius: BorderRadius.circular(32),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      DateFormat('EEEE d').format(day),
+                      style: inter(14, 20, color: dim),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: RollingText(
+                        amount,
+                        fromZero: false,
+                        style: sora(30, 40, color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (!singleDay)
+                      Text(
+                        '${total.show()} $period',
+                        textAlign: TextAlign.end,
+                        style: inter(14, 20, color: dim),
+                      )
+                    else
+                      Text(
+                        listed.length == 1
+                            ? '1 expense'
+                            : '${listed.length} expenses',
+                        style: inter(14, 20, color: dim),
+                      ),
+                    // Categories set to "ignore in totals" are still listed
+                    // below, so say why the figures differ.
+                    if (ignored.minor > 0)
+                      Text(
+                        'plus ${ignored.show()} left out of totals',
+                        textAlign: TextAlign.end,
+                        style: inter(12, 16, color: dim),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (!singleDay && days.length > 1) ...[
+            const SizedBox(height: 14),
+            UiBars(
+              height: 96,
+              gap: days.length > 16 ? 3 : 5,
+              radius: days.length > 16 ? 5 : 8,
+              showLabels: false,
+              selected: at,
+              onSelect: (i) => onPick(days[i]),
+              barColor: const Color(0x29FFFFFF),
+              activeColor: UiPalette.pink,
+              data: [
+                for (final d in days)
+                  UiBarDatum(
+                    label: '',
+                    value: (byDay[d] ?? 0).toDouble(),
+                    spoken:
+                        '${DateFormat('EEEE d MMMM').format(d)}, '
+                        '${Money.fromMinor(byDay[d] ?? 0).show()}',
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "All" and as many categories as fit; the rest fold into "More", which
+/// opens every category to pick from.
+class _FilterRow extends StatelessWidget {
+  const _FilterRow({
     required this.categories,
-    required this.initialSelected,
+    required this.selected,
+    required this.onToggle,
+    required this.onClear,
   });
 
   final List<CategoryRow> categories;
-  final Set<int> initialSelected;
+  final Set<int> selected;
+  final ValueChanged<int> onToggle;
+  final VoidCallback onClear;
 
   @override
-  State<_CategoryFilterSheet> createState() => _CategoryFilterSheetState();
-}
-
-class _CategoryFilterSheetState extends State<_CategoryFilterSheet> {
-  final Set<int> _selected = {};
-  String _query = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _selected.addAll(widget.initialSelected);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final filtered = widget.categories
-        .where((c) => c.name.toLowerCase().contains(_query.toLowerCase()))
-        .toList();
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.75,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.lg,
-                AppSpacing.sm,
-                0,
-              ),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Filter by category',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _selected.isEmpty
-                        ? null
-                        : () => setState(_selected.clear),
-                    child: const Text('Clear'),
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 8.0, more = 66.0;
+      final all = UiChip.measure(context, 'All');
+      int fitting(List<CategoryRow> list) => fitCount(
+        [for (final c in list) UiChip.measure(context, c.name, icon: true)],
+        box.maxWidth - all - gap,
+        gap: gap,
+        moreWidth: more,
+      );
+      // A filter picked in the popup must be visible in the row, so anything
+      // chosen that would be folded away moves to the front.
+      var ordered = categories;
+      var fit = fitting(ordered);
+      if (ordered.skip(fit).any((c) => selected.contains(c.id))) {
+        ordered = [
+          for (final c in categories)
+            if (selected.contains(c.id)) c,
+          for (final c in categories)
+            if (!selected.contains(c.id)) c,
+        ];
+        fit = fitting(ordered);
+      }
+      return Row(
+        children: [
+          SizedBox(
+            width: all,
+            child: UiChip(
+              label: 'All',
+              selected: selected.isEmpty,
+              onTap: onClear,
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                AppSpacing.sm,
-              ),
-              child: TextField(
-                onChanged: (v) => setState(() => _query = v),
-                decoration: const InputDecoration(
-                  hintText: 'Search categories',
-                  prefixIcon: Icon(Icons.search),
+          ),
+          for (final c in ordered.take(fit)) ...[
+            const SizedBox(width: gap),
+            UiChip(
+              icon: iconForEmoji(c.icon),
+              label: c.name,
+              selected: selected.contains(c.id),
+              isToggle: true,
+              onTap: () => onToggle(c.id),
+            ),
+          ],
+          if (fit < ordered.length) ...[
+            const SizedBox(width: gap),
+            UiMore(
+              label: 'More categories',
+              width: more,
+              height: 40,
+              radius: 20,
+              onTap: (anchor) => showUiPopup<void>(
+                context,
+                anchor: anchor,
+                title: 'Filter by category',
+                height: 460,
+                footer: Builder(
+                  builder: (popup) => UiCta(
+                    label: 'Show expenses',
+                    onTap: () => Navigator.of(popup).pop(),
+                  ),
                 ),
-              ),
-            ),
-            Flexible(
-              child: filtered.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.all(AppSpacing.lg),
-                      child: Text('No categories found'),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: filtered.length,
-                      itemBuilder: (context, i) {
-                        final c = filtered[i];
-                        return CheckboxListTile(
-                          secondary: CategoryGlyph(c.icon, size: 20),
-                          title: Text(c.name),
-                          value: _selected.contains(c.id),
-                          onChanged: (v) => setState(() {
-                            if (v == true) {
-                              _selected.add(c.id);
-                            } else {
-                              _selected.remove(c.id);
-                            }
-                          }),
-                        );
-                      },
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context, _selected),
-                  child: const Text('Done'),
+                builder: (_) => _CategoryChoices(
+                  categories: categories,
+                  initial: selected,
+                  onToggle: onToggle,
                 ),
               ),
             ),
           ],
+        ],
+      );
+    },
+  );
+}
+
+class _CategoryChoices extends StatefulWidget {
+  const _CategoryChoices({
+    required this.categories,
+    required this.initial,
+    required this.onToggle,
+  });
+
+  final List<CategoryRow> categories;
+  final Set<int> initial;
+  final ValueChanged<int> onToggle;
+
+  @override
+  State<_CategoryChoices> createState() => _CategoryChoicesState();
+}
+
+class _CategoryChoicesState extends State<_CategoryChoices> {
+  late final Set<int> _selected = {...widget.initial};
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final shown = [
+      for (final c in widget.categories)
+        if (c.name.toLowerCase().contains(_query.trim().toLowerCase())) c,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.categories.length > 9) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: ui.popupFill,
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              style: inter(15, 20, color: ui.text),
+              decoration: uiInput(context, hint: 'Search categories'),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (shown.isEmpty)
+          Text('No categories found', style: inter(14, 20, color: ui.dim)),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final c in shown)
+              UiChip(
+                icon: iconForEmoji(c.icon),
+                iconColor: ui.icon(c.color),
+                label: c.name,
+                flat: true,
+                isToggle: true,
+                selected: _selected.contains(c.id),
+                onTap: () {
+                  setState(() {
+                    if (!_selected.remove(c.id)) _selected.add(c.id);
+                  });
+                  widget.onToggle(c.id);
+                },
+              ),
+          ],
         ),
-      ),
+      ],
     );
   }
 }

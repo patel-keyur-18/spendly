@@ -4,8 +4,7 @@ import 'package:home_widget/home_widget.dart';
 
 import 'core/db/providers.dart';
 import 'core/notify/notifications.dart';
-import 'core/theme/app_theme.dart';
-import 'core/widgets/async_state_views.dart';
+import 'core/ui/ui.dart';
 import 'features/backup/backup_providers.dart';
 import 'features/budgets/budget_nudge_provider.dart';
 import 'features/expenses/quick_add_screen.dart';
@@ -127,7 +126,11 @@ class _SpendlyAppState extends ConsumerState<SpendlyApp>
     if (pending.isEmpty) return;
     final context = appNavigatorKey.currentContext;
     if (context == null || !context.mounted) return;
-    showIncomeConfirmSheet(context, template: template, occurrence: pending.first);
+    showIncomeConfirmSheet(
+      context,
+      template: template,
+      occurrence: pending.first,
+    );
   }
 
   @override
@@ -157,13 +160,11 @@ class _SpendlyAppState extends ConsumerState<SpendlyApp>
       title: 'Spendly',
       navigatorKey: appNavigatorKey,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: uiTheme(Brightness.light),
+      darkTheme: uiTheme(Brightness.dark),
       themeMode: themeMode,
-      // Crossfades light/dark colors on a theme switch — the prototype's one
-      // intentional motion rule (`body { transition: background .4s ease,
-      // color .4s ease }`). No other animation was designed, so this is the
-      // only motion this sprint adds (Sprint 7).
+      // Crossfades light/dark colors on a theme switch. The rest of the app's
+      // motion lives in `core/ui/motion.dart`.
       builder: (context, child) => AnimatedTheme(
         data: Theme.of(context),
         duration: const Duration(milliseconds: 400),
@@ -173,9 +174,9 @@ class _SpendlyAppState extends ConsumerState<SpendlyApp>
       home: (lockEnabled && !unlocked)
           ? const AppLockScreen()
           : profileAsync.when(
-              loading: () => const Scaffold(body: LoadingView()),
+              loading: () => const Scaffold(body: UiLoading()),
               error: (e, _) => Scaffold(
-                body: ErrorView(
+                body: UiError(
                   message: "Couldn't load your profile.",
                   onRetry: () => ref.invalidate(profileProvider),
                 ),

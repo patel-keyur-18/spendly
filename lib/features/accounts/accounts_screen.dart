@@ -4,16 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/db/database.dart';
 import '../../core/db/row_extensions.dart';
 import '../../core/money/money.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/app_card.dart';
-import '../../core/widgets/async_state_views.dart';
-import '../../core/widgets/buttons.dart';
-import '../../core/widgets/category_glyph.dart';
-import '../../core/widgets/glass.dart';
-import '../../core/widgets/icon_color_picker.dart';
+import '../../core/ui/ui.dart';
 import '../expenses/expense_repository.dart' show monthBounds;
+import '../ledger/account_balance_provider.dart';
+import '../ledger/income_screen.dart' show showIncomeEditSheet;
+import '../ledger/transfer_screen.dart' show showTransferEditSheet;
 import 'account_detail_screen.dart';
+import 'account_look.dart';
 import 'account_repository.dart';
+import 'widgets/account_cards.dart';
 
 /// Curated emoji set for a custom account type's icon (schema v20) — themed
 /// for what an account IS (a loan, a goal, a fund), not what it's spent on
@@ -63,18 +62,6 @@ String _typeLabel(AccountType t) => switch (t) {
   AccountType.custom => 'Custom',
 };
 
-/// Fallback Material icon per built-in type. Never actually shown for a
-/// custom account — [_AccountTile] renders its own emoji/color instead —
-/// but every enum value still needs a case for [AccountType.values] to stay
-/// exhaustive.
-IconData _typeIcon(AccountType t) => switch (t) {
-  AccountType.cash => Icons.payments_outlined,
-  AccountType.bank => Icons.account_balance_outlined,
-  AccountType.card => Icons.credit_card_outlined,
-  AccountType.wallet => Icons.account_balance_wallet_outlined,
-  AccountType.custom => Icons.category_outlined,
-};
-
 /// The label to show for one specific account — unlike [_typeLabel], this
 /// reads the account's own [AccountRow.customTypeName] for a custom account
 /// instead of collapsing every custom account to the same "Custom" text, so
@@ -86,232 +73,286 @@ String accountTypeLabel(AccountRow account) {
   return name != null && name.isNotEmpty ? name : 'Custom';
 }
 
-/// Accounts: where money is held or spent from (schema v12). Lists every
-/// account with its spend this month; tap to rename/reclassify/archive.
+void openAccount(BuildContext context, AccountRow account) =>
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => AccountDetailScreen(account: account)),
+    );
+
+/// Accounts: where money is held or spent from (schema v12). A stack of cards
+/// to flick through, then every account as a tile. The default and pinned
+/// marks are set from the account's own edit form.
 class AccountsScreen extends ConsumerWidget {
   const AccountsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(allAccountsProvider);
-    final (start, end) = monthBounds(DateTime.now());
-    final totals = ref.watch(accountTotalsByRangeProvider((start, end)));
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Accounts'),
-        actions: [
-          IconButton(
-            tooltip: 'Add account',
-            onPressed: () => showAccountEditSheet(context),
-            icon: const Icon(Icons.add),
-          ),
-        ],
+    const title = 'Accounts';
+    final actions = [
+      UiIconButton(
+        icon: Icons.add_rounded,
+        label: 'Add an account',
+        onTap: () => showAccountEditSheet(context),
       ),
-      body: async.when(
-        loading: () => const LoadingView(),
-        error: (e, _) => ErrorView(
-          message: "Couldn't load accounts.",
-          onRetry: () => ref.invalidate(allAccountsProvider),
-        ),
-        data: (accounts) {
-          if (accounts.isEmpty) {
-            return const EmptyView(
-              icon: Icons.account_balance_wallet_outlined,
-              message:
-                  'No accounts yet. Add one to track spend by cash, bank, '
-                  'card, or wallet.',
-            );
-          }
-          final active = accounts.where((a) => !a.isArchived).toList();
-          final archived = accounts.where((a) => a.isArchived).toList();
-          return ListView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            children: [
+    ];
+    return ref
+        .watch(allAccountsProvider)
+        .when(
+          loading: () => UiStatePage(
+            title: title,
+            actions: actions,
+            child: const UiLoading(),
+          ),
+          error: (e, _) => UiStatePage(
+            title: title,
+            actions: actions,
+            child: UiError(
+              message: "Couldn't load accounts.",
+              onRetry: () => ref.invalidate(allAccountsProvider),
+            ),
+          ),
+          data: (accounts) {
+            // Grouped by type, the order the list has always had.
+            final active = [
               for (final type in AccountType.values)
-                if (active.any((a) => a.type == type)) ...[
-                  SectionTitle(_typeLabel(type)),
-                  for (final a in active.where((a) => a.type == type))
-                    _AccountTile(
-                      account: a,
-                      spentThisMonth: totals.value?[a.id],
-                    ),
-                ],
-              if (archived.isNotEmpty) ...[
-                const SectionTitle('Archived'),
-                for (final a in archived)
-                  _AccountTile(account: a, spentThisMonth: null),
-              ],
-              const SizedBox(height: 40),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _AccountTile extends ConsumerWidget {
-  const _AccountTile({required this.account, required this.spentThisMonth});
-
-  final AccountRow account;
-  final Money? spentThisMonth;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final showSpend = spentThisMonth != null && spentThisMonth!.minor > 0;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppCard(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => AccountDetailScreen(account: account),
-          ),
-        ),
-        child: Opacity(
-          opacity: account.isArchived ? 0.5 : 1,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  _AccountTypeIcon(account: account),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          account.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          account.isDefault
-                              ? '${accountTypeLabel(account)} · Default'
-                              : accountTypeLabel(account),
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: palette.textDim,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!account.isArchived) ...[
-                    IconButton(
-                      tooltip: account.isFrequent
-                          ? 'Frequently used'
-                          : 'Mark as frequently used',
-                      icon: Icon(
-                        account.isFrequent
-                            ? Icons.push_pin_rounded
-                            : Icons.push_pin_outlined,
-                        color: account.isFrequent
-                            ? AppColors.accent
-                            : palette.textDim,
-                        size: 22,
-                      ),
-                      onPressed: () => ref
-                          .read(accountRepositoryProvider)
-                          .setFrequent(account.id, !account.isFrequent),
-                    ),
-                    IconButton(
-                      tooltip: account.isDefault
-                          ? 'Default account'
-                          : 'Set as default',
-                      icon: Icon(
-                        account.isDefault
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
-                        color: account.isDefault
-                            ? AppColors.accent
-                            : palette.textDim,
-                        size: 22,
-                      ),
-                      onPressed: account.isDefault
-                          ? null
-                          : () => ref
-                                .read(accountRepositoryProvider)
-                                .setDefault(account.id),
-                    ),
-                  ],
-                ],
-              ),
-              if (showSpend) ...[
-                const SizedBox(height: AppSpacing.md),
-                Divider(height: 1, color: palette.line),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                for (final a in accounts)
+                  if (a.type == type && !a.isArchived) a,
+            ];
+            final archived = [
+              for (final a in accounts)
+                if (a.isArchived) a,
+            ];
+            // The default account leads the stack.
+            active.sort(
+              (a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0),
+            );
+            final archivedLink = archived.isEmpty
+                ? null
+                : UiTextButton(
+                    label: archived.length == 1
+                        ? '1 archived account'
+                        : '${archived.length} archived accounts',
+                    height: 56,
+                    onTap: () => _showArchived(context, archived),
+                  );
+            if (active.isEmpty) {
+              return UiStatePage(
+                title: title,
+                actions: actions,
+                child: Column(
                   children: [
-                    Text(
-                      'Spent this month',
-                      style: TextStyle(fontSize: 12.5, color: palette.textDim),
-                    ),
-                    Text(
-                      spentThisMonth!.format(locale: 'en_IN'),
-                      style: const TextStyle(
-                        fontFamily: 'Sora',
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: UiEmpty(
+                        icon: Icons.account_balance_wallet_rounded,
+                        message:
+                            'No accounts yet. Add your cash, bank, card or '
+                            'wallet to see what is in each.',
+                        action: 'Add an account',
+                        onAction: () => showAccountEditSheet(context),
                       ),
                     ),
+                    ?archivedLink,
                   ],
                 ),
-              ],
+              );
+            }
+            return _list(context, ref, title, actions, active, archivedLink);
+          },
+        );
+  }
+
+  Widget _list(
+    BuildContext context,
+    WidgetRef ref,
+    String title,
+    List<Widget> actions,
+    List<AccountRow> active,
+    Widget? archivedLink,
+  ) {
+    final ui = context.ui;
+    final spent =
+        ref
+            .watch(accountTotalsByRangeProvider(monthBounds(DateTime.now())))
+            .value ??
+        const <int, Money>{};
+    final balances = ref.watch(accountBalancesProvider);
+    final cards = [
+      for (final a in active)
+        (
+          account: a,
+          balance: balances[a.id] ?? Money.zero,
+          spent: spent[a.id] ?? Money.zero,
+        ),
+    ];
+    return UiPage(
+      title: title,
+      actions: actions,
+      children: [
+        Transform.translate(
+          offset: const Offset(0, -4),
+          child: Column(
+            children: [
+              Text(
+                'Balance across accounts',
+                style: inter(13, 20, color: ui.dim),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: RollingText(
+                  ref.watch(totalBalanceProvider).show(),
+                  style: sora(38, 48, color: ui.text),
+                ),
+              ),
             ],
           ),
         ),
-      ),
+        const SizedBox(height: 8),
+        AccountCards(cards: cards, onOpen: (a) => openAccount(context, a)),
+        for (var r = 0; r < cards.length; r += 2) ...[
+          if (r > 0) const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Rise(index: r + 1, child: _AccountTile(cards[r])),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: r + 1 < cards.length
+                    ? Rise(index: r + 2, child: _AccountTile(cards[r + 1]))
+                    : const SizedBox(),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _shortcut(
+                context,
+                Icons.savings_rounded,
+                'Add income',
+                () => showIncomeEditSheet(context),
+              ),
+            ),
+            // Nothing to move money between with only one account.
+            if (active.length > 1) ...[
+              const SizedBox(width: 12),
+              Expanded(
+                child: _shortcut(
+                  context,
+                  Icons.swap_horiz_rounded,
+                  'Transfer',
+                  () => showTransferEditSheet(context),
+                ),
+              ),
+            ],
+          ],
+        ),
+        ?archivedLink,
+      ],
     );
   }
+
+  Widget _shortcut(
+    BuildContext context,
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) {
+    final ui = context.ui;
+    return UiButton(
+      label: label,
+      icon: icon,
+      iconColor: ui.primaryText,
+      background: ui.card,
+      radius: 20,
+      raised: true,
+      onTap: onTap,
+    );
+  }
+
+  void _showArchived(BuildContext context, List<AccountRow> archived) =>
+      showUiSheet<void>(
+        context,
+        title: 'Archived accounts',
+        builder: (sheet) => ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          children: [
+            for (final a in archived)
+              UiOption(
+                leading: AccountBox(a, radius: 15),
+                title: a.name,
+                subtitle: accountTypeLabel(a),
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  openAccount(context, a);
+                },
+              ),
+          ],
+        ),
+      );
 }
 
-/// The icon box on an account tile — a built-in type's fixed Material icon
-/// on the app's primary color, or a custom account's own emoji on its own
-/// color (falling back to the primary-color box if either is somehow unset,
-/// which the edit sheet never actually leaves happen).
-class _AccountTypeIcon extends StatelessWidget {
-  const _AccountTypeIcon({required this.account});
+class _AccountTile extends StatelessWidget {
+  const _AccountTile(this.card);
 
-  final AccountRow account;
+  final AccountCardData card;
 
   @override
   Widget build(BuildContext context) {
-    final icon = account.customTypeIcon;
-    final colorValue = account.customTypeColorValue;
-    if (account.type == AccountType.custom &&
-        icon != null &&
-        colorValue != null) {
-      final color = Color(colorValue);
-      return Container(
-        width: 46,
-        height: 46,
+    final ui = context.ui;
+    final a = card.account;
+    final color = accountColor(a);
+    final (IconData, String)? mark = a.isDefault
+        ? (Icons.star_rounded, 'Default account')
+        : a.isFrequent
+        ? (Icons.push_pin_rounded, 'Frequently used')
+        : null;
+    final spent = '${card.spent.show()} spent';
+    return Squash(
+      onTap: () => openAccount(context, a),
+      sx: 0.95,
+      sy: 0.91,
+      label:
+          '${a.name}, ${accountTypeLabel(a)}, ${card.balance.show()}, $spent '
+          'this month${mark == null ? '' : ', ${mark.$2}'}',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 164),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(AppRadius.icon),
+          color: tint(color, 15),
+          borderRadius: BorderRadius.circular(30),
         ),
-        alignment: Alignment.center,
-        child: CategoryGlyph(icon, size: 22),
-      );
-    }
-    return Container(
-      width: 46,
-      height: 46,
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.icon),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AccountBox(a, size: 46, radius: 16, solid: true),
+                const Spacer(),
+                if (mark != null)
+                  Icon(mark.$1, size: 20, color: ui.icon(color)),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              a.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: inter(14, 20, weight: FontWeight.w600, color: ui.text),
+            ),
+            UiFigure(card.balance.show(), style: sora(22, 32, color: ui.text)),
+            Text(
+              spent,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: inter(13, 20, color: ui.text),
+            ),
+          ],
+        ),
       ),
-      alignment: Alignment.center,
-      child: Icon(_typeIcon(account.type), size: 22, color: AppColors.primary),
     );
   }
 }
@@ -327,8 +368,9 @@ Future<({int id, bool archived})?> showAccountEditSheet(
   BuildContext context, {
   AccountRow? existing,
 }) {
-  return showGlassSheet<({int id, bool archived})>(
+  return showUiSheet<({int id, bool archived})>(
     context,
+    title: existing == null ? 'Add account' : 'Edit account',
     builder: (_) => _AccountEditSheet(existing: existing),
   );
 }
@@ -349,7 +391,7 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
   late final _openingBalance = TextEditingController(
     text: widget.existing == null
         ? ''
-        : widget.existing!.openingBalance.abs().major.toStringAsFixed(2),
+        : seedAmount(widget.existing!.openingBalance.abs()),
   );
   late AccountType _type = widget.existing?.type ?? AccountType.cash;
   late bool _includeInNetWorth = widget.existing?.includeInNetWorth ?? true;
@@ -360,9 +402,11 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
   late String _customTypeIcon =
       widget.existing?.customTypeIcon ?? _accountIconChoices.first;
   late int _customTypeColorValue =
-      widget.existing?.customTypeColorValue ??
-      AppColors.swatchPalette.first.toARGB32();
+      widget.existing?.customTypeColorValue ?? UiPalette.primary.toARGB32();
+  late bool _isDefault = widget.existing?.isDefault ?? false;
+  late bool _isFrequent = widget.existing?.isFrequent ?? false;
   bool _saving = false;
+  bool _done = false;
 
   bool get _isEdit => widget.existing != null;
 
@@ -377,17 +421,13 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Enter an account name')));
+      showUiToast(context, 'Enter an account name');
       return;
     }
     final isCustom = _type == AccountType.custom;
     final customName = isCustom ? _customTypeName.text.trim() : null;
     if (isCustom && (customName == null || customName.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a name for this custom type')),
-      );
+      showUiToast(context, 'Enter a name for this custom type');
       return;
     }
     setState(() => _saving = true);
@@ -413,6 +453,10 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
         customTypeIcon: customIcon,
         customTypeColorValue: customColor,
       );
+      if (_isDefault && !widget.existing!.isDefault) await repo.setDefault(id);
+      if (_isFrequent != widget.existing!.isFrequent) {
+        await repo.setFrequent(id, _isFrequent);
+      }
     } else {
       id = await repo.create(
         name: name,
@@ -426,31 +470,10 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
       );
     }
     if (!mounted) return;
+    setState(() => _done = true);
+    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
+    if (!mounted) return;
     Navigator.of(context).pop((id: id, archived: false));
-  }
-
-  /// Switch title with an (i) that reveals [info] on tap, instead of a
-  /// permanent subtitle line — the subtitles were the main cause of this
-  /// sheet overflowing shorter phones.
-  Widget _infoLabel(BuildContext context, String label, String info) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(child: Text(label)),
-        const SizedBox(width: 6),
-        Tooltip(
-          message: info,
-          triggerMode: TooltipTriggerMode.tap,
-          showDuration: const Duration(seconds: 5),
-          child: Icon(
-            Icons.info_outline_rounded,
-            size: 16,
-            color: palette.textDim,
-          ),
-        ),
-      ],
-    );
   }
 
   Future<void> _archive(bool archived) async {
@@ -462,126 +485,110 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: AppSpacing.lg,
-        right: AppSpacing.lg,
-        top: AppSpacing.lg,
-        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.lg,
-      ),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final ui = context.ui;
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          UiField(
+            controller: _name,
+            label: 'Name',
+            hint: 'HDFC Bank, Cash',
+            autofocus: !_isEdit,
+            capitalization: TextCapitalization.words,
+          ),
+          const UiFormLabel('Type'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Text(
-                _isEdit ? 'Edit account' : 'Add account',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
+              for (final t in AccountType.values)
+                UiChip(
+                  label: _typeLabel(t),
+                  flat: true,
+                  isToggle: true,
+                  selected: _type == t,
+                  onTap: () => setState(() => _type = t),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              TextField(
-                controller: _name,
-                autofocus: !_isEdit,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
-                  hintText: 'e.g. HDFC Bank, Cash',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: AppSpacing.sm,
-                children: [
-                  for (final t in AccountType.values)
-                    ChoiceChip(
-                      label: Text(_typeLabel(t)),
-                      selected: _type == t,
-                      onSelected: (_) => setState(() => _type = t),
-                    ),
-                ],
-              ),
-              if (_type == AccountType.custom) ...[
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: _customTypeName,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Type name',
-                    hintText: 'e.g. Loan, Gold, Investment',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                IconColorPicker(
-                  iconChoices: _accountIconChoices,
-                  selectedIcon: _customTypeIcon,
-                  onIconChanged: (v) => setState(() => _customTypeIcon = v),
-                  colorChoices: AppColors.swatchPalette,
-                  selectedColor: _customTypeColorValue,
-                  onColorChanged: (v) =>
-                      setState(() => _customTypeColorValue = v),
-                ),
-              ],
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: _infoLabel(
-                  context,
-                  'This is money I owe',
-                  'Loan, credit card debt — opening balance below is stored '
-                      'as a negative running balance',
-                ),
-                value: _isLiability,
-                onChanged: (v) => setState(() => _isLiability = v),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: _openingBalance,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: _isLiability ? 'Amount owed' : 'Opening balance',
-                  prefixText: '₹ ',
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: _infoLabel(
-                  context,
-                  'Count toward net worth total',
-                  "Include this account in the home screen's balance",
-                ),
-                value: _includeInNetWorth,
-                onChanged: (v) => setState(() => _includeInNetWorth = v),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              PrimaryGradientButton(
-                label: _saving ? 'Saving…' : 'Save',
-                semanticLabel: _isEdit ? 'Save account' : 'Add account',
-                onPressed: _saving ? null : _save,
-              ),
-              if (_isEdit) ...[
-                const SizedBox(height: AppSpacing.sm),
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton(
-                    onPressed: () => _archive(!widget.existing!.isArchived),
-                    child: Text(
-                      widget.existing!.isArchived
-                          ? 'Unarchive'
-                          : 'Archive this account',
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
-        ),
+          if (_type == AccountType.custom) ...[
+            const SizedBox(height: 14),
+            UiField(
+              controller: _customTypeName,
+              label: 'Type name',
+              hint: 'Loan, Gold, Investment',
+              capitalization: TextCapitalization.words,
+            ),
+            const UiFormLabel('Colour'),
+            ColourPicker(
+              value: _customTypeColorValue,
+              onChanged: (v) => setState(() => _customTypeColorValue = v),
+            ),
+            const UiFormLabel('Icon'),
+            IconPicker(
+              choices: _accountIconChoices,
+              value: _customTypeIcon,
+              color: Color(_customTypeColorValue),
+              onChanged: (v) => setState(() => _customTypeIcon = v),
+            ),
+          ],
+          const SizedBox(height: 14),
+          UiField(
+            controller: _openingBalance,
+            label: _isLiability ? 'Amount owed' : 'Opening balance',
+            prefix: '₹',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ),
+          const SizedBox(height: 6),
+          UiSwitchRow(
+            title: 'This is money I owe',
+            subtitle: 'A loan or credit card debt',
+            value: _isLiability,
+            onChanged: (v) => setState(() => _isLiability = v),
+          ),
+          UiSwitchRow(
+            title: 'Count in total balance',
+            subtitle: 'Includes it in the balance on Home',
+            value: _includeInNetWorth,
+            onChanged: (v) => setState(() => _includeInNetWorth = v),
+          ),
+          if (_isEdit && !widget.existing!.isArchived) ...[
+            UiSwitchRow(
+              title: 'Default account',
+              subtitle: widget.existing!.isDefault
+                  ? 'To change it, make another account the default'
+                  : 'Picked for you when you add an expense',
+              value: _isDefault,
+              // There is always exactly one default, so it is moved, never
+              // switched off.
+              onChanged: widget.existing!.isDefault
+                  ? null
+                  : (v) => setState(() => _isDefault = v),
+            ),
+            UiSwitchRow(
+              title: 'Frequently used',
+              subtitle: 'Shown first when you pick an account',
+              value: _isFrequent,
+              onChanged: (v) => setState(() => _isFrequent = v),
+            ),
+          ],
+          const SizedBox(height: 14),
+          UiCta(
+            label: _isEdit ? 'Save account' : 'Add account',
+            done: _done,
+            onTap: _saving ? null : _save,
+          ),
+          if (_isEdit)
+            UiTextButton(
+              label: widget.existing!.isArchived
+                  ? 'Bring this account back'
+                  : 'Archive this account',
+              color: ui.dim,
+              onTap: () => _archive(!widget.existing!.isArchived),
+            ),
+        ],
       ),
     );
   }

@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/tokens.dart';
-import '../backup/backup_restore_screen.dart' show PrimaryButton;
+import '../../core/ui/ui.dart';
 import '../profile/profile_provider.dart';
 
-/// First-launch Welcome/Onboarding screen (FR-44–FR-50) — prototype phone 0.
+/// First-launch Welcome/Onboarding screen (FR-44–FR-50).
 /// Name is mandatory, phone/email optional. Saving writes straight into the
 /// same [profileProvider] Settings/Profile already uses; the app root
 /// (`app.dart`) watches that provider and swaps to [HomeScreen] on its own
@@ -23,12 +22,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   final _email = TextEditingController();
   bool _seeded = false;
   bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _name.addListener(() => setState(() {}));
-  }
+  bool _more = false;
 
   @override
   void dispose() {
@@ -46,9 +40,14 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     _seeded = true;
     _phone.text = profile.phone;
     _email.text = profile.email;
+    _more = profile.phone.isNotEmpty || profile.email.isNotEmpty;
   }
 
   Future<void> _save() async {
+    if (_name.text.trim().isEmpty) {
+      showUiToast(context, 'Type a name to get started');
+      return;
+    }
     setState(() => _saving = true);
     await ref
         .read(profileProvider.notifier)
@@ -63,186 +62,232 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
     ref.watch(profileProvider).whenData(_seed);
-    final ready = _name.text.trim().isNotEmpty;
+    final ui = context.ui;
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final top = MediaQuery.paddingOf(context).top;
 
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xxl,
-            AppSpacing.xxl,
-            AppSpacing.xxl,
-            40,
-          ),
-          children: [
-            SizedBox(
-              height: 130,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 150,
-                    height: 150,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.1),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    width: 110,
-                    height: 110,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.18),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      gradient: AppColors.heroGradient,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.4),
-                          blurRadius: 30,
-                          offset: const Offset(0, 14),
+    return UiLightStatusBar(
+      child: Scaffold(
+        body: DecoratedBox(
+          decoration: const BoxDecoration(gradient: UiGradients.hero),
+          child: LayoutBuilder(
+            // Anchored to the bottom, so with the keyboard up the form and
+            // its button stay in view and the logo is what scrolls away.
+            builder: (context, box) => SingleChildScrollView(
+              reverse: true,
+              physics: const ClampingScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: box.maxHeight),
+                child: IntrinsicHeight(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(height: top + 20 > 74 ? top + 20 : 74),
+                      const _Brand(),
+                      const Spacer(),
+                      const SizedBox(height: 24),
+                      Container(
+                        constraints: BoxConstraints(
+                          minHeight: typing ? 0 : 446,
                         ),
-                      ],
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      '₹',
-                      style: TextStyle(
-                        fontFamily: 'Sora',
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w700,
+                        padding: EdgeInsets.fromLTRB(
+                          22,
+                          26,
+                          22,
+                          22 + MediaQuery.paddingOf(context).bottom,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ui.card,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(38),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _form(context),
+                            Column(
+                              children: [
+                                const SizedBox(height: 14),
+                                Text(
+                                  'Everything stays on your phone, and it '
+                                  'works offline.',
+                                  textAlign: TextAlign.center,
+                                  style: inter(13, 18, color: ui.dim),
+                                ),
+                                const SizedBox(height: 14),
+                                UiCta(
+                                  label: 'Get started',
+                                  onTap: _saving ? null : _save,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'Welcome to Spendly',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: 'Sora',
-                fontSize: 21,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              "Let's set up your profile — takes 10 seconds",
-              textAlign: TextAlign.center,
-              style: TextStyle(color: palette.textDim, fontSize: 13),
-            ),
-            const SizedBox(height: AppSpacing.xxl),
-            _label('Name', required: true, palette: palette),
-            TextField(
-              controller: _name,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.person_outline),
-                hintText: 'e.g. John Doe',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _label('Phone number', required: false, palette: palette),
-            TextField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.phone_outlined),
-                hintText: 'XXX XXX XXXX',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _label('Email address', required: false, palette: palette),
-            TextField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.mail_outline),
-                hintText: 'john.doe@gmail.com',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'Phone and email just help us restore your backups faster — '
-              'you can always add them later in Settings.',
-              style: TextStyle(
-                color: palette.textDim,
-                fontSize: 11.5,
-                height: 1.6,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            PrimaryButton(
-              label: _saving ? 'Saving…' : 'Get started',
-              onTap: (ready && !_saving) ? _save : null,
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _label(
-    String text, {
-    required bool required,
-    required AppPalette palette,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-      child: Row(
-        children: [
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: palette.textDim,
-            ),
+  Widget _form(BuildContext context) {
+    final ui = context.ui;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'What should we call you?',
+            style: sora(23, 32, color: ui.text),
           ),
-          const SizedBox(width: AppSpacing.xs),
-          if (required)
-            const Text(
-              '*',
-              style: TextStyle(
-                color: AppColors.pink,
-                fontWeight: FontWeight.w700,
-              ),
-            )
-          else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: BoxDecoration(
-                color: palette.card2,
-                border: Border.all(color: palette.line),
-                borderRadius: BorderRadius.circular(AppRadius.chip),
-              ),
-              child: Text(
-                'OPTIONAL',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textDim,
-                  letterSpacing: 0.3,
+        ),
+        const SizedBox(height: 14),
+        _box(
+          _name,
+          'Your name',
+          height: 68,
+          size: 22,
+          capitalization: TextCapitalization.words,
+        ),
+        const SizedBox(height: 10),
+        if (!_more)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Squash(
+              onTap: () => setState(() => _more = true),
+              label: 'Add phone or email',
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add_rounded, size: 20, color: ui.primaryText),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Add phone or email',
+                        style: inter(
+                          14,
+                          20,
+                          weight: FontWeight.w600,
+                          color: ui.primaryText,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-        ],
+          )
+        else
+          Rise(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _box(
+                    _phone,
+                    'Phone',
+                    height: 52,
+                    size: 15,
+                    keyboardType: TextInputType.phone,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _box(
+                    _email,
+                    'Email',
+                    height: 52,
+                    size: 15,
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _box(
+    TextEditingController controller,
+    String hint, {
+    required double height,
+    required double size,
+    TextInputType? keyboardType,
+    TextCapitalization capitalization = TextCapitalization.none,
+  }) {
+    final ui = context.ui;
+    final style = sora(
+      size,
+      size * 1.35,
+      weight: FontWeight.w600,
+      color: ui.text,
+    );
+    return Container(
+      constraints: BoxConstraints(minHeight: height),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: ui.fill,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        textCapitalization: capitalization,
+        style: style,
+        decoration: uiInput(
+          context,
+          hint: hint,
+        ).copyWith(hintStyle: style.copyWith(color: ui.dim)),
       ),
     );
   }
+}
+
+class _Brand extends StatelessWidget {
+  const _Brand();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Rise(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(40),
+            boxShadow: [
+              cssShadow(const Offset(0, 18), 40, const Color(0x59140A3C)),
+            ],
+          ),
+          child: const SpendlyLogo(size: 120, radius: 40),
+        ),
+      ),
+      const SizedBox(height: 22),
+      Rise(
+        index: 1,
+        child: Text(
+          'Spendly',
+          style: sora(40, 50, color: Colors.white, tracking: -0.04),
+        ),
+      ),
+      Rise(
+        index: 2,
+        child: Text(
+          'Know where your money goes',
+          textAlign: TextAlign.center,
+          style: inter(17, 26, color: Colors.white),
+        ),
+      ),
+    ],
+  );
 }

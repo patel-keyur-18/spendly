@@ -10,7 +10,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../features/backup/backup_format.dart';
 import '../../../features/backup/backup_import.dart';
 import '../../../features/backup/backup_providers.dart';
-import '../../../features/backup/backup_restore_screen.dart' show PrimaryButton;
+import '../widgets/macos_primary_button.dart';
 
 /// The one screen in the macOS build allowed to write to the local database
 /// — everything else is read-only. Reuses the exact same decrypt/preview/
@@ -144,7 +144,7 @@ class _MacosSyncScreenState extends ConsumerState<MacosSyncScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
-          PrimaryButton(
+          MacosPrimaryButton(
             label: _busy ? 'Syncing…' : 'Sync now',
             onTap: _busy ? null : _sync,
           ),

@@ -6,24 +6,23 @@ import 'package:intl/intl.dart';
 import '../../core/db/database.dart';
 import '../../core/db/row_extensions.dart';
 import '../../core/money/money.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/amount_keypad.dart';
-import '../../core/widgets/app_card.dart';
-import '../../core/widgets/async_state_views.dart';
-import '../../core/widgets/buttons.dart';
+import '../../core/ui/ui.dart';
 import '../../core/widgets/repeat_picker.dart';
+import '../accounts/account_look.dart';
 import '../accounts/account_picker_sheet.dart';
 import '../accounts/account_repository.dart';
 import '../expenses/expense_repository.dart' show monthBounds;
 import '../expenses/recurring_schedule.dart';
 import '../expenses/widgets/expense_tile.dart' show relativeDayLabel;
+import '../reports/report_providers.dart';
+import 'account_balance_provider.dart';
+import 'cashflow_math.dart';
 import 'ledger_repository.dart';
 
 /// Groups [entries] by calendar month (1-12), preserving each group's
 /// existing relative order. Generic and DB-agnostic so it's unit-testable
-/// without a Drift row — used by [_YearGroupedList] to split the "Year"
-/// toggle's flat list into per-month sections without touching how the
-/// data is fetched.
+/// without a Drift row — used to split the full-year list into
+/// per-month sections without touching how the data is fetched.
 Map<int, List<T>> groupByMonth<T>(
   Iterable<T> entries,
   DateTime Function(T) dateOf,
@@ -35,14 +34,11 @@ Map<int, List<T>> groupByMonth<T>(
   return grouped;
 }
 
-/// Income (schema v15) — this month's entries by default, with a toggle to
-/// the full current year grouped by month (2026-08-24 redesign). Reached
-/// from Profile, same shape as Accounts/Recurring.
+/// Income (schema v15): six months as bars, one month's entries at a time, or
+/// the whole year grouped by month. Reached from Profile.
 ///
-/// The month/year split is a pure UI-layer transform over the same
-/// all-time stream [allIncomeProvider] already fetches — no new query.
-/// `_fullYear` is view-only state, same pattern as
-/// `AccountDetailScreen`'s own month/year toggle.
+/// Everything here is a pure UI-layer transform over the same all-time stream
+/// [allIncomeProvider] already fetches — no new query.
 class IncomeScreen extends ConsumerStatefulWidget {
   const IncomeScreen({super.key});
 
@@ -52,269 +48,280 @@ class IncomeScreen extends ConsumerStatefulWidget {
 
 class _IncomeScreenState extends ConsumerState<IncomeScreen> {
   bool _fullYear = false;
+  final _now = DateTime.now();
+  late DateTime _month = DateTime(_now.year, _now.month);
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final async = ref.watch(allIncomeProvider);
-    final (start, end) = monthBounds(DateTime.now());
-    final monthTotal = ref.watch(incomeTotalByRangeProvider((start, end)));
+    const title = 'Income';
+    final actions = [
+      UiIconButton(
+        icon: Icons.add_rounded,
+        label: 'Add income',
+        background: UiPalette.primary,
+        color: Colors.white,
+        onTap: () => showIncomeEditSheet(context),
+      ),
+    ];
+    return ref
+        .watch(allIncomeProvider)
+        .when(
+          loading: () => UiStatePage(
+            title: title,
+            actions: actions,
+            white: true,
+            child: const UiLoading(),
+          ),
+          error: (e, _) => UiStatePage(
+            title: title,
+            actions: actions,
+            white: true,
+            child: UiError(
+              message: "Couldn't load income.",
+              onRetry: () => ref.invalidate(allIncomeProvider),
+            ),
+          ),
+          data: (entries) => entries.isEmpty
+              ? UiStatePage(
+                  title: title,
+                  actions: actions,
+                  white: true,
+                  child: UiEmpty(
+                    icon: Icons.savings_rounded,
+                    color: UiPalette.greenFill,
+                    message:
+                        'No income yet. Add your salary or anything else '
+                        'that comes in.',
+                    action: 'Add income',
+                    onAction: () => showIncomeEditSheet(context),
+                  ),
+                )
+              : UiPage(
+                  title: title,
+                  actions: actions,
+                  white: true,
+                  children: _body(context, entries),
+                ),
+        );
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Income'),
-        actions: [
-          IconButton(
-            tooltip: 'Add income',
-            onPressed: () => showIncomeEditSheet(context),
-            icon: const Icon(Icons.add),
+  List<Widget> _body(BuildContext context, List<LedgerEntryRow> entries) {
+    final ui = context.ui;
+    Money total(Iterable<LedgerEntryRow> l) =>
+        l.fold(Money.zero, (sum, e) => sum + e.amount);
+    List<LedgerEntryRow> inMonth(DateTime m) => [
+      for (final e in entries)
+        if (e.date.year == m.year && e.date.month == m.month) e,
+    ];
+    final months = [
+      for (var i = 5; i >= 0; i--) DateTime(_now.year, _now.month - i),
+    ];
+    final totals = [for (final m in months) total(inMonth(m))];
+    final at = months.indexOf(_month);
+    final yearEntries = [
+      for (final e in entries)
+        if (e.date.year == _now.year) e,
+    ];
+    final shown = _fullYear ? yearEntries : inMonth(_month);
+    final name = DateFormat(
+      _month.year == _now.year ? 'MMMM' : 'MMMM yyyy',
+    ).format(_month);
+
+    return [
+      Text(
+        _fullYear ? '${_now.year}' : name,
+        style: inter(14, 20, color: ui.dim),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: RollingText(
+            total(shown).show(),
+            style: sora(46, 58, color: ui.text, tracking: -0.045),
+          ),
+        ),
+      ),
+      const SizedBox(height: 18),
+      UiBars(
+        height: 170,
+        radius: 14,
+        selected: _fullYear ? -1 : at,
+        onSelect: (i) => setState(() {
+          _month = months[i];
+          _fullYear = false;
+        }),
+        barColor: tint(UiPalette.greenFill, 24),
+        activeColor: UiPalette.greenFill,
+        data: [
+          for (var i = 0; i < months.length; i++)
+            UiBarDatum(
+              label: DateFormat.MMM().format(months[i]),
+              value: totals[i].minor.toDouble(),
+              spoken:
+                  '${DateFormat.MMMM().format(months[i])}, ${totals[i].show()}',
+            ),
+        ],
+      ),
+      if (!_fullYear && total(shown).minor > 0) ...[
+        const SizedBox(height: 17),
+        Rise(
+          index: 1,
+          child: _LeftOver(month: _month, income: total(shown)),
+        ),
+      ],
+      UiSection(
+        'Received',
+        inset: 0,
+        action: _fullYear ? 'By month' : 'Full year',
+        onAction: () => setState(() => _fullYear = !_fullYear),
+      ),
+      if (shown.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: Text(
+            _fullYear
+                ? 'Nothing came in this year yet.'
+                : 'Nothing came in during $name.',
+            textAlign: TextAlign.center,
+            style: inter(14, 20, color: ui.dim),
+          ),
+        )
+      else if (!_fullYear)
+        UiDivided(children: [for (final e in shown) _tile(e)])
+      else
+        for (final month in (groupByMonth(
+          shown,
+          (e) => e.date,
+        ).entries.toList()..sort((a, b) => b.key.compareTo(a.key)))) ...[
+          UiSection(
+            DateFormat.MMMM().format(DateTime(_now.year, month.key)),
+            size: 15,
+            top: 6,
+            inset: 0,
+            trailing: Text(
+              total(month.value).show(),
+              style: sora(13, 20, weight: FontWeight.w600, color: ui.dim),
+            ),
+          ),
+          UiDivided(children: [for (final e in month.value) _tile(e)]),
+        ],
+    ];
+  }
+
+  Widget _tile(LedgerEntryRow e) => _IncomeTile(key: ValueKey(e.id), entry: e);
+}
+
+/// What was left of one month's income after its spending.
+class _LeftOver extends ConsumerWidget {
+  const _LeftOver({required this.month, required this.income});
+
+  final DateTime month;
+  final Money income;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final report = ref.watch(reportProvider(monthBounds(month))).value;
+    if (report == null) return const SizedBox(height: 80);
+    final ui = context.ui;
+    final left = income - report.total;
+    final rate = computeCashflow(
+      income: income,
+      expense: report.total,
+    ).savingsRatePercent;
+    final over = left.minor < 0;
+    final now = DateTime.now();
+    final when = month.year == now.year && month.month == now.month
+        ? 'this month'
+        : 'in ${DateFormat.MMMM().format(month)}';
+    final color = over ? UiPalette.amberFill : UiPalette.greenFill;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      decoration: BoxDecoration(
+        color: tint(color, 13),
+        borderRadius: BorderRadius.circular(26),
+      ),
+      child: Row(
+        children: [
+          UiIconBox(
+            Icons.savings_rounded,
+            over ? const Color(0xFFB45309) : const Color(0xFF15803D),
+            size: 48,
+            radius: 17,
+            solid: true,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  over
+                      ? '${left.abs().show()} more went out'
+                      : '${left.show()} still with you',
+                  style: inter(15, 21, weight: FontWeight.w600, color: ui.text),
+                ),
+                Text(
+                  over
+                      ? 'You spent more than came in $when'
+                      : '$rate% of what came in $when',
+                  style: inter(13, 20, color: ui.text),
+                ),
+              ],
+            ),
           ),
         ],
       ),
-      body: async.when(
-        loading: () => const LoadingView(),
-        error: (e, _) => ErrorView(
-          message: "Couldn't load income.",
-          onRetry: () => ref.invalidate(allIncomeProvider),
-        ),
-        data: (entries) {
-          if (entries.isEmpty) {
-            return const EmptyView(
-              icon: Icons.savings_outlined,
-              message: 'No income logged yet. Tap + to add your first entry.',
-            );
-          }
-          final now = DateTime.now();
-          final yearEntries = entries
-              .where((e) => e.date.year == now.year)
-              .toList();
-          final monthEntries = yearEntries
-              .where((e) => e.date.month == now.month)
-              .toList();
-          final yearTotal = yearEntries.fold(
-            Money.zero,
-            (acc, e) => acc + e.amount,
-          );
-
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.sm,
-                ),
-                child: Column(
-                  children: [
-                    AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _fullYear ? 'This year' : 'This month',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: palette.textDim,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            (_fullYear
-                                    ? yearTotal
-                                    : (monthTotal.value ?? Money.zero))
-                                .format(locale: 'en_IN'),
-                            style: const TextStyle(
-                              fontFamily: 'Sora',
-                              fontSize: 28,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: [
-                        ChoiceChip(
-                          label: const Text('Month'),
-                          selected: !_fullYear,
-                          onSelected: (_) => setState(() => _fullYear = false),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        ChoiceChip(
-                          label: const Text('Year'),
-                          selected: _fullYear,
-                          onSelected: (_) => setState(() => _fullYear = true),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: _fullYear
-                    ? _YearGroupedList(entries: yearEntries, year: now.year)
-                    : _MonthList(entries: monthEntries),
-              ),
-            ],
-          );
-        },
-      ),
     );
   }
 }
 
-/// Current-month flat list — the default view.
-class _MonthList extends StatelessWidget {
-  const _MonthList({required this.entries});
-  final List<LedgerEntryRow> entries;
-
-  @override
-  Widget build(BuildContext context) {
-    if (entries.isEmpty) {
-      return const EmptyView(
-        icon: Icons.savings_outlined,
-        message: 'No income logged this month yet.',
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        0,
-        AppSpacing.lg,
-        AppSpacing.lg,
-      ),
-      itemCount: entries.length,
-      itemBuilder: (context, i) => _IncomeTile(entry: entries[i]),
-    );
+/// A drawn icon for common income names; anything else gets the piggy bank.
+IconData incomeIcon(String? source) {
+  final s = (source ?? '').toLowerCase();
+  bool has(List<String> words) => words.any(s.contains);
+  if (has(['salary', 'wage', 'payroll', 'job'])) return Icons.work_rounded;
+  if (has(['freelance', 'consult', 'project'])) {
+    return Icons.laptop_mac_rounded;
   }
-}
-
-/// Full current-year list, grouped by month (most recent month first) — the
-/// "Year" toggle state. [entries] is already filtered to [year] by the
-/// caller; grouping and sorting is the only work done here, over data
-/// already fetched by [allIncomeProvider].
-class _YearGroupedList extends StatelessWidget {
-  const _YearGroupedList({required this.entries, required this.year});
-  final List<LedgerEntryRow> entries;
-  final int year;
-
-  @override
-  Widget build(BuildContext context) {
-    if (entries.isEmpty) {
-      return const EmptyView(
-        icon: Icons.savings_outlined,
-        message: 'No income logged this year yet.',
-      );
-    }
-    final grouped = groupByMonth(entries, (e) => e.date);
-    final monthsDesc = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        0,
-        AppSpacing.lg,
-        AppSpacing.lg,
-      ),
-      children: [
-        for (final month in monthsDesc) ...[
-          SectionTitle(DateFormat('MMMM').format(DateTime(year, month))),
-          for (final e in grouped[month]!) _IncomeTile(entry: e),
-        ],
-      ],
-    );
+  if (has(['rent', 'house'])) return Icons.home_rounded;
+  if (has(['gift', 'bonus'])) return Icons.card_giftcard_rounded;
+  if (has(['interest', 'dividend', 'invest'])) {
+    return Icons.trending_up_rounded;
   }
+  if (has(['refund', 'cashback'])) return Icons.replay_rounded;
+  return Icons.savings_rounded;
 }
 
 class _IncomeTile extends ConsumerWidget {
-  const _IncomeTile({required this.entry});
+  const _IncomeTile({super.key, required this.entry});
   final LedgerEntryRow entry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final accountById = ref.watch(accountsByIdProvider);
-    final account = entry.accountId == null
-        ? null
-        : accountById[entry.accountId];
+    final account = ref.watch(accountsByIdProvider)[entry.accountId];
     final title = entry.sourceLabel?.isNotEmpty == true
         ? entry.sourceLabel!
         : 'Income';
-    final subtitle = account == null
-        ? relativeDayLabel(entry.date)
-        : '${relativeDayLabel(entry.date)} · ${account.name}';
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Dismissible(
-        key: ValueKey(entry.id),
-        direction: DismissDirection.endToStart,
-        background: Container(
-          alignment: Alignment.centerRight,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          decoration: BoxDecoration(
-            color: AppColors.red,
-            borderRadius: BorderRadius.circular(AppRadius.card),
+    final day = DateFormat('d MMMM').format(entry.date);
+    return UiSwipeDelete(
+      key: ValueKey('income-${entry.id}'),
+      // No confirm dialog, same reasoning as expense delete: the swipe is
+      // already deliberate, and undo is a real recovery, not just a warning.
+      onDelete: () => _deleteWithUndo(context, ref, title),
+      child: Squash(
+        sx: 0.98,
+        sy: 0.94,
+        onTap: () => showIncomeEditSheet(context, existing: entry),
+        child: UiRow(
+          leading: UiIconBox(
+            incomeIcon(entry.sourceLabel),
+            UiPalette.greenFill,
+            radius: 15,
           ),
-          child: const Icon(Icons.delete_outline, color: Colors.white),
-        ),
-        // No confirm dialog, same reasoning as expense delete: the swipe is
-        // already deliberate, and undo is a real recovery, not just a warning.
-        onDismissed: (_) => _deleteWithUndo(context, ref, title),
-        child: AppCard(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          onTap: () => showIncomeEditSheet(context, existing: entry),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppRadius.icon),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.savings_outlined,
-                  size: 18,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      subtitle,
-                      style: TextStyle(fontSize: 12, color: palette.textDim),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                '+${entry.amount.format(locale: 'en_IN')}',
-                style: const TextStyle(
-                  fontFamily: 'Sora',
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                  color: AppColors.primary,
-                ),
-              ),
-            ],
-          ),
+          title: title,
+          subtitle: account == null ? day : '$day, ${account.name}',
+          amount: entry.amount.show(),
         ),
       ),
     );
@@ -342,18 +349,23 @@ class _IncomeTile extends ConsumerWidget {
 /// Create (no [existing]) or edit an income entry: amount, date, source
 /// label, account, note, repeat.
 ///
-/// Full screen with a review step (2026-08-28 redesign), mirroring
-/// `_TransferScreen` exactly — same top bar, same account-row and field
-/// styling, same confirm-before-you-save pause — rather than the single-tap
-/// bottom sheet this used to be.
+/// Full screen with a review step, laid out like the transfer screen: same
+/// account card, same keypad, same confirm-before-you-save pause.
+/// [defaultAccountId] preselects an account for a new entry.
 Future<int?> showIncomeEditSheet(
   BuildContext context, {
   LedgerEntryRow? existing,
+  int? defaultAccountId,
+  Recurrence? initialRecurrence,
 }) {
   return Navigator.of(context).push<int>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => _IncomeEditScreen(existing: existing),
+      builder: (_) => _IncomeEditScreen(
+        existing: existing,
+        defaultAccountId: defaultAccountId,
+        initialRecurrence: initialRecurrence,
+      ),
     ),
   );
 }
@@ -403,8 +415,12 @@ class _IncomeEditScreen extends ConsumerStatefulWidget {
     this.existing,
     this.confirmTemplate,
     this.confirmOccurrence,
+    this.defaultAccountId,
+    this.initialRecurrence,
   });
   final LedgerEntryRow? existing;
+  final int? defaultAccountId;
+  final Recurrence? initialRecurrence;
 
   /// Both set together — see [showIncomeConfirmSheet].
   final LedgerEntryRow? confirmTemplate;
@@ -422,36 +438,32 @@ class _IncomeEditScreenState extends ConsumerState<_IncomeEditScreen> {
 
   bool get _isConfirming => widget.confirmTemplate != null;
 
-  late String _amount = _source == null
-      ? '0'
-      : _source!.amount.major.toStringAsFixed(2);
+  late String _amount = seedAmount(_source?.amount);
   late final _sourceLabel = TextEditingController(
     text: _source?.sourceLabel ?? '',
   );
-  final _sourceLabelFocusNode = FocusNode();
   late final _note = TextEditingController(text: _source?.note ?? '');
-  final _noteFocusNode = FocusNode();
   late DateTime _date = confirmSheetInitialDate(
     confirmOccurrence: widget.confirmOccurrence,
     existingDate: widget.existing?.date,
   );
-  late int? _accountId = _source?.accountId;
+  late int? _accountId = _source == null
+      ? widget.defaultAccountId
+      : _source!.accountId;
   // A confirmed occurrence is never itself a template — recurrence is the
   // template's own property, edited only when editing the template directly
   // (existing != null, not confirming).
   late Recurrence? _recurrence = _isConfirming
       ? null
-      : widget.existing?.recurrence;
+      : widget.existing == null
+      ? widget.initialRecurrence
+      : widget.existing!.recurrence;
   late DateTime? _recurrenceEndDate = _isConfirming
       ? null
       : widget.existing?.recurrenceEndDate;
   bool _saving = false;
 
-  /// Whether the on-screen numeric keypad (pinned to the bottom, same as
-  /// Add Expense's) is showing. Off until the amount is explicitly tapped —
-  /// never on by default, and always mutually exclusive with the source/note
-  /// fields' OS keyboard.
-  bool _amountActive = false;
+  bool _done = false;
 
   /// True once the form has passed validation and is showing the
   /// confirm-before-you-save summary instead of the editable fields — same
@@ -461,34 +473,9 @@ class _IncomeEditScreenState extends ConsumerState<_IncomeEditScreen> {
   bool get _isEdit => widget.existing != null;
 
   @override
-  void initState() {
-    super.initState();
-    _sourceLabelFocusNode.addListener(() {
-      if (_sourceLabelFocusNode.hasFocus) {
-        setState(() => _amountActive = false);
-      }
-    });
-    _noteFocusNode.addListener(() {
-      if (_noteFocusNode.hasFocus) setState(() => _amountActive = false);
-    });
-  }
-
-  void _activateAmount() {
-    FocusScope.of(context).unfocus();
-    setState(() => _amountActive = true);
-  }
-
-  void _dismissKeyboards() {
-    FocusScope.of(context).unfocus();
-    setState(() => _amountActive = false);
-  }
-
-  @override
   void dispose() {
     _sourceLabel.dispose();
-    _sourceLabelFocusNode.dispose();
     _note.dispose();
-    _noteFocusNode.dispose();
     super.dispose();
   }
 
@@ -504,10 +491,8 @@ class _IncomeEditScreenState extends ConsumerState<_IncomeEditScreen> {
     setState(() => _date = picked);
   }
 
-  /// Same check [_save] used to run inline — extracted so the "Review
-  /// income" step and the actual save both refuse the same bad input,
-  /// instead of the review step waving through something the save would
-  /// then reject.
+  /// Shared by the review step and the save, so the review never waves
+  /// through something the save would then reject.
   String? _validate() {
     final amount = Money.parse(_amount);
     if (amount.minor <= 0) return 'Enter an amount';
@@ -517,23 +502,16 @@ class _IncomeEditScreenState extends ConsumerState<_IncomeEditScreen> {
   void _proceedToReview() {
     final error = _validate();
     if (error != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error)));
+      showUiToast(context, error);
       return;
     }
-    setState(() {
-      _reviewing = true;
-      _amountActive = false;
-    });
+    setState(() => _reviewing = true);
   }
 
   Future<void> _save() async {
     final error = _validate();
     if (error != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error)));
+      showUiToast(context, error);
       return;
     }
     setState(() => _saving = true);
@@ -552,8 +530,7 @@ class _IncomeEditScreenState extends ConsumerState<_IncomeEditScreen> {
         sourceLabel: sourceLabel.isEmpty ? null : sourceLabel,
         note: note.isEmpty ? null : note,
       );
-      if (!mounted) return;
-      Navigator.of(context).pop(widget.confirmTemplate!.id);
+      await _finish(widget.confirmTemplate!.id);
       return;
     }
 
@@ -621,405 +598,215 @@ class _IncomeEditScreenState extends ConsumerState<_IncomeEditScreen> {
         recurrenceEndDate: _recurrenceEndDate,
       );
     }
+    await _finish(id);
+  }
+
+  Future<void> _finish(int id) async {
     if (!mounted) return;
-    Navigator.of(context).pop(id);
+    setState(() => _done = true);
+    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
+    if (mounted) Navigator.of(context).pop(id);
   }
 
   Future<void> _confirmDelete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete this entry?'),
-        content: const Text(
-          "This can't be undone from here — you'd need to re-enter it.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmUiDelete(
+      context,
+      title: 'Delete this entry?',
+      message: 'You would need to enter it again to get it back.',
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     await ref.read(ledgerRepositoryProvider).delete(widget.existing!.id);
     if (!mounted) return;
     Navigator.of(context).pop();
   }
 
-  Future<void> _openAccountPicker(List<AccountRow> accounts) async {
+  Future<void> _openAccountPicker(
+    List<AccountRow> accounts,
+    Map<int, Money> balances,
+  ) async {
     final chosen = await showAccountPickerSheet(
       context,
       accounts: accounts,
       selected: _accountId,
+      balances: balances,
     );
     if (chosen == null || !mounted) return;
     setState(() => _accountId = chosen == noAccountChoice ? null : chosen);
   }
 
-  Widget _topBar(BuildContext context, AppPalette palette) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          Semantics(
-            button: true,
-            label: _reviewing ? 'Back' : 'Close',
-            child: GestureDetector(
-              onTap: () {
-                if (_reviewing) {
-                  setState(() => _reviewing = false);
-                } else {
-                  Navigator.of(context).pop();
-                }
-              },
-              behavior: HitTestBehavior.opaque,
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: Center(
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: palette.card,
-                      border: Border.all(color: palette.line),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      _reviewing ? Icons.arrow_back : Icons.close,
-                      size: 16,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Text(
-            _reviewing
-                ? 'Review income'
-                : (_isConfirming
-                      ? 'Confirm income'
-                      : (_isEdit ? 'Edit income' : 'Add income')),
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-        ],
-      ),
+  Future<void> _editText(
+    TextEditingController text,
+    String title,
+    String hint,
+  ) async {
+    final typed = await showUiTextSheet(
+      context,
+      title: title,
+      initial: text.text,
+      hint: hint,
     );
-  }
-
-  Widget _accountRow({
-    required IconData icon,
-    required String label,
-    required String accountName,
-    required VoidCallback? onTap,
-    required AppPalette palette,
-  }) {
-    return AppCard(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.md,
-      ),
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: palette.card2,
-              borderRadius: BorderRadius.circular(AppRadius.icon),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 18, color: palette.textDim),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(fontSize: 11.5, color: palette.textDim),
-                ),
-                Text(
-                  accountName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (onTap != null) Icon(Icons.chevron_right, color: palette.textDim),
-        ],
-      ),
-    );
-  }
-
-  Widget _formScrollContent(
-    BuildContext context,
-    AppPalette palette,
-    List<AccountRow> accounts,
-    AccountRow? selectedAccount,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _accountRow(
-          icon: Icons.savings_outlined,
-          label: 'Account',
-          accountName: selectedAccount?.name ?? 'None',
-          onTap: () => _openAccountPicker(accounts),
-          palette: palette,
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _activateAmount,
-          child: AmountDisplay(_amount, fontSize: 40),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        InkWell(
-          onTap: _pickDate,
-          child: InputDecorator(
-            decoration: const InputDecoration(
-              labelText: 'Date',
-              border: OutlineInputBorder(),
-            ),
-            child: Text(DateFormat('MMM d, yyyy').format(_date)),
-          ),
-        ),
-        // Recurrence belongs to the template, not to one confirmed
-        // occurrence — hidden while confirming.
-        if (!_isConfirming) ...[
-          const SizedBox(height: AppSpacing.md),
-          InkWell(
-            onTap: () => showRepeatPickerSheet(
-              context,
-              recurrence: _recurrence,
-              endDate: _recurrenceEndDate,
-              anchorDate: _date,
-              onRecurrenceChanged: (r) => setState(() => _recurrence = r),
-              onEndDateChanged: (d) => setState(() => _recurrenceEndDate = d),
-            ),
-            child: InputDecorator(
-              decoration: const InputDecoration(
-                labelText: 'Repeat',
-                border: OutlineInputBorder(),
-              ),
-              child: Text(
-                _recurrence == null
-                    ? 'Does not repeat'
-                    : recurrenceLabel(_recurrence!),
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        TextField(
-          controller: _sourceLabel,
-          focusNode: _sourceLabelFocusNode,
-          decoration: const InputDecoration(
-            labelText: 'Source (optional)',
-            hintText: 'e.g. Salary, Freelance',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        TextField(
-          controller: _note,
-          focusNode: _noteFocusNode,
-          decoration: const InputDecoration(
-            labelText: 'Note (optional)',
-            border: OutlineInputBorder(),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// The bar pinned to the bottom of the screen (outside the scroll view,
-  /// same structural spot as Add Expense's keypad+save bar): the numeric
-  /// keypad — only while [_amountActive] — then the primary action.
-  Widget _formBottomBar() {
-    return Column(
-      children: [
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          alignment: Alignment.topCenter,
-          child: _amountActive
-              ? Column(
-                  children: [
-                    AmountKeypad(
-                      onKey: (k) =>
-                          setState(() => _amount = applyAmountKey(_amount, k)),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                )
-              : const SizedBox.shrink(),
-        ),
-        PrimaryGradientButton(
-          label: 'Review income',
-          onPressed: _proceedToReview,
-        ),
-        if (_isEdit) ...[
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            width: double.infinity,
-            child: TextButton(
-              onPressed: _confirmDelete,
-              child: const Text(
-                'Delete entry',
-                style: TextStyle(color: AppColors.red),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _reviewBody(AppPalette palette, AccountRow? selectedAccount) {
-    final amount = Money.parse(_amount);
-    final sourceLabel = _sourceLabel.text.trim();
-    final note = _note.text.trim();
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  sourceLabel.isEmpty ? 'Income' : sourceLabel,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              Icon(Icons.arrow_forward, color: palette.textDim, size: 18),
-              Expanded(
-                child: Text(
-                  selectedAccount?.name ?? 'No account',
-                  textAlign: TextAlign.end,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Center(
-            child: Text(
-              amount.format(locale: 'en_IN'),
-              style: const TextStyle(
-                fontFamily: 'Sora',
-                fontSize: 32,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _reviewLine('Date', DateFormat('MMM d, yyyy').format(_date), palette),
-          if (!_isConfirming && _recurrence != null)
-            _reviewLine('Repeat', recurrenceLabel(_recurrence!), palette),
-          if (note.isNotEmpty) _reviewLine('Note', note, palette),
-        ],
-      ),
-    );
-  }
-
-  Widget _reviewBottomBar() {
-    return PrimaryGradientButton(
-      label: _saving ? 'Saving…' : 'Confirm income',
-      semanticLabel: _saving ? 'Saving' : 'Confirm income',
-      onPressed: _saving ? null : _save,
-    );
-  }
-
-  Widget _reviewLine(String label, String value, AppPalette palette) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: TextStyle(color: palette.textDim, fontSize: 13)),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-    );
+    if (typed != null && mounted) setState(() => text.text = typed);
   }
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
     final accounts =
         ref.watch(activeAccountsProvider).value ?? const <AccountRow>[];
-    final selectedAccount = accounts
+    final account = accounts
         .where((a) => a.id == _accountId)
         .cast<AccountRow?>()
         .firstOrNull;
+    return PopScope(
+      canPop: !_reviewing,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) setState(() => _reviewing = false);
+      },
+      child: _reviewing ? _review(account) : _form(context, accounts, account),
+    );
+  }
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
+  Widget _form(
+    BuildContext context,
+    List<AccountRow> accounts,
+    AccountRow? account,
+  ) {
+    final ui = context.ui;
+    final balances = ref.watch(accountBalancesProvider);
+    final balance = balances[_accountId];
+    final source = _sourceLabel.text.trim();
+    final note = _note.text.trim();
+    return UiFillPage(
+      title: _isConfirming
+          ? 'Confirm income'
+          : _isEdit
+          ? 'Edit income'
+          : 'Add income',
+      close: true,
+      actions: [
+        if (_isEdit)
+          UiIconButton(
+            icon: Icons.delete_rounded,
+            label: 'Delete entry',
+            onTap: _confirmDelete,
+          ),
+      ],
+      children: [
+        Rise(
+          child: UiChoiceCard(
+            label: 'From',
+            leading: UiIconBox(
+              incomeIcon(source),
+              UiPalette.greenFill,
+              size: 46,
+              radius: 16,
+              solid: source.isNotEmpty,
+            ),
+            title: source.isEmpty ? 'Who it came from' : source,
+            subtitle: source.isEmpty ? 'Salary, Freelance' : null,
+            onTap: () => _editText(_sourceLabel, 'Source', 'Salary, Freelance'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Rise(
+          index: 1,
+          child: UiChoiceCard(
+            label: 'Into',
+            leading: account == null
+                ? UiIconBox(
+                    Icons.account_balance_wallet_rounded,
+                    ui.dim,
+                    size: 46,
+                    radius: 16,
+                  )
+                : AccountBox(account, size: 46, radius: 16, solid: true),
+            title: account?.name ?? 'No account',
+            subtitle: account == null || balance == null
+                ? null
+                : '${balance.show()} now',
+            onTap: () => _openAccountPicker(accounts, balances),
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Center(child: UiAmount(_amount, size: 60, lineHeight: 74)),
+          ),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            _topBar(context, palette),
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _dismissKeyboards,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xl,
-                  ),
-                  child: _reviewing
-                      ? _reviewBody(palette, selectedAccount)
-                      : _formScrollContent(
-                          context,
-                          palette,
-                          accounts,
-                          selectedAccount,
-                        ),
+            UiChip(
+              icon: Icons.calendar_month_rounded,
+              label: relativeDayLabel(_date),
+              semanticLabel: 'Date, ${DateFormat('d MMMM y').format(_date)}',
+              onTap: _pickDate,
+            ),
+            // Recurrence belongs to the template, not to one confirmed
+            // occurrence — hidden while confirming.
+            if (!_isConfirming)
+              UiChip(
+                icon: Icons.repeat_rounded,
+                label: _recurrence == null
+                    ? 'Repeat'
+                    : recurrenceLabel(_recurrence!),
+                onTap: () => showRepeatPickerSheet(
+                  context,
+                  recurrence: _recurrence,
+                  endDate: _recurrenceEndDate,
+                  anchorDate: _date,
+                  onRecurrenceChanged: (r) => setState(() => _recurrence = r),
+                  onEndDateChanged: (d) =>
+                      setState(() => _recurrenceEndDate = d),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.md,
-                AppSpacing.xl,
-                AppSpacing.lg,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 200),
+              child: UiChip(
+                icon: Icons.notes_rounded,
+                label: note.isEmpty ? 'Add a note' : note,
+                onTap: () => _editText(_note, 'Note', 'What it was for'),
               ),
-              child: _reviewing ? _reviewBottomBar() : _formBottomBar(),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        UiKeypad(
+          onKey: (k) => setState(() => _amount = applyAmountKey(_amount, k)),
+        ),
+        const SizedBox(height: 12),
+        UiCta(label: 'Review income', onTap: _proceedToReview),
+      ],
+    );
+  }
+
+  Widget _review(AccountRow? account) {
+    final source = _sourceLabel.text.trim();
+    final note = _note.text.trim();
+    return UiFillPage(
+      title: 'Review income',
+      onBack: () => setState(() => _reviewing = false),
+      children: [
+        UiReview(
+          caption: 'Coming in',
+          amount: Money.parse(_amount).show(),
+          facts: [
+            if (source.isNotEmpty) ('From', source),
+            ('Into', account?.name ?? 'No account'),
+            ('Date', DateFormat('d MMMM y').format(_date)),
+            if (!_isConfirming && _recurrence != null)
+              ('Repeat', recurrenceLabel(_recurrence!)),
+            if (note.isNotEmpty) ('Note', note),
+          ],
+        ),
+        const Spacer(),
+        const SizedBox(height: 20),
+        UiCta(
+          label: _isEdit ? 'Save changes' : 'Confirm income',
+          done: _done,
+          onTap: _saving ? null : _save,
+        ),
+      ],
     );
   }
 }

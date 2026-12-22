@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/db/providers.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/theme/tokens.dart';
+import '../../core/ui/ui.dart';
 import '../backup/backup_restore_screen.dart' show performManualBackup;
 import '../settings/theme_mode_provider.dart';
 import 'profile_provider.dart';
@@ -47,29 +46,26 @@ class _BackupFirstDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: AppTheme.boldDialogActions(context),
-      child: AlertDialog(
-        title: const Text('Back up your data first?'),
-        content: const Text(
-          "Deleting all data can't be undone. We recommend backing up first "
-          'so you can restore it later if needed.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(_BackupChoice.cancel),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(_BackupChoice.skip),
-            child: const Text('Continue without backing up'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(_BackupChoice.backUp),
-            child: const Text('Back up now'),
-          ),
-        ],
+    return AlertDialog(
+      title: const Text('Back up your data first?'),
+      content: const Text(
+        "Deleting all data can't be undone. We recommend backing up first "
+        'so you can restore it later if needed.',
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_BackupChoice.cancel),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_BackupChoice.skip),
+          child: const Text('Continue without backing up'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_BackupChoice.backUp),
+          child: const Text('Back up now'),
+        ),
+      ],
     );
   }
 }
@@ -97,47 +93,43 @@ class _ResetConfirmDialogState extends State<ResetConfirmDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: AppTheme.boldDialogActions(context),
-      child: AlertDialog(
-        title: const Text('Delete all data'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'This permanently erases all expenses, budgets, categories, and '
-              'settings on this device. Backups are not affected. This cannot '
-              'be undone.',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Type ${ResetConfirmDialog._confirmWord} to confirm.',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _controller,
-              autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Confirmation'),
-              onChanged: (v) => setState(
-                () => _matches = v == ResetConfirmDialog._confirmWord,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+    return AlertDialog(
+      title: const Text('Delete all data'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'This permanently erases all expenses, budgets, categories, and '
+            'settings on this device. Backups are not affected. This cannot '
+            'be undone.',
           ),
-          FilledButton(
-            onPressed: _matches ? () => Navigator.of(context).pop(true) : null,
-            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
-            child: const Text('Delete all data'),
+          const SizedBox(height: 12),
+          Text(
+            'Type ${ResetConfirmDialog._confirmWord} to confirm.',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _controller,
+            autocorrect: false,
+            decoration: const InputDecoration(labelText: 'Confirmation'),
+            onChanged: (v) =>
+                setState(() => _matches = v == ResetConfirmDialog._confirmWord),
           ),
         ],
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _matches ? () => Navigator.of(context).pop(true) : null,
+          style: FilledButton.styleFrom(backgroundColor: UiPalette.redFill),
+          child: const Text('Delete all data'),
+        ),
+      ],
     );
   }
 }

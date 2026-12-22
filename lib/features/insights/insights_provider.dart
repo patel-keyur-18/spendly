@@ -6,8 +6,8 @@ import '../expenses/recurring_repository.dart';
 import '../home/dashboard_providers.dart' show categoriesByIdProvider;
 import 'insight_math.dart';
 
-/// Categories whose current-month spend has moved significantly against
-/// their trailing 3-completed-month average. One-shot (`FutureProvider`,
+/// Each category's current-month spend against its trailing
+/// 3-completed-month average. One-shot (`FutureProvider`,
 /// not a `StreamProvider`) — insights are a point-in-time read, re-fetched
 /// each time the Insights screen opens, not something that needs to update
 /// live while it's on screen.
@@ -40,12 +40,13 @@ final categoryTrendsProvider = FutureProvider<List<CategoryTrend>>((ref) async {
     trends.add(
       CategoryTrend(
         categoryName: category.name,
+        category: category,
         current: current[categoryId] ?? Money.zero,
         priorAverage: Money.fromMinor(priorSumMinor ~/ priorMonths.length),
       ),
     );
   }
-  return significantCategoryTrends(trends);
+  return comparableCategoryTrends(trends);
 });
 
 /// Monthly-equivalent total of every active recurring expense — see

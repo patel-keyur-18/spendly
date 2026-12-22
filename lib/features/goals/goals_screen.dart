@@ -1,121 +1,260 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/db/database.dart';
 import '../../core/db/row_extensions.dart';
 import '../../core/money/money.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/amount_keypad.dart';
-import '../../core/widgets/app_card.dart';
-import '../../core/widgets/async_state_views.dart';
-import '../../core/widgets/buttons.dart';
-import '../../core/widgets/glass.dart';
+import '../../core/ui/ui.dart';
 import 'goal_repository.dart';
 
+/// Goals have no colour of their own, so each keeps one picked by its id —
+/// it stays put when others are added or archived.
+Color goalColor(SavingsGoalRow g) => const [
+  Color(0xFF4F46E5),
+  Color(0xFFDB2777),
+  Color(0xFF0F766E),
+  Color(0xFFB45309),
+  Color(0xFF7C3AED),
+  Color(0xFF0369A1),
+][(g.id - 1) % 6];
+
+String _remaining(SavingsGoalRow g) => g.isComplete
+    ? 'Started ${DateFormat('d MMMM y').format(g.createdAt)}'
+    : '${(g.target - g.saved).show()} to go';
+
+/// Adds to ([isAdd]) or takes from a goal's saved total.
+Future<void> _adjust(
+  BuildContext context,
+  WidgetRef ref,
+  SavingsGoalRow goal, {
+  required bool isAdd,
+}) async {
+  final amount = await showUiAmountSheet(
+    context,
+    title: isAdd ? 'Add to ${goal.name}' : 'Take out of ${goal.name}',
+    action: isAdd ? 'Add money' : 'Take money out',
+  );
+  if (amount == null || amount.minor <= 0) return;
+  await ref
+      .read(goalRepositoryProvider)
+      .adjustSaved(goal.id, isAdd ? amount : Money.fromMinor(-amount.minor));
+}
+
 /// Savings goals (Phase 7) — a target amount the user is putting money
-/// aside for, with a manually-adjusted running total. Reached from Profile,
-/// same shape as Accounts/Income.
+/// aside for, with a manually-adjusted running total. Reached from Profile.
 class GoalsScreen extends ConsumerWidget {
   const GoalsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(activeGoalsProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Savings goals'),
-        actions: [
-          IconButton(
-            tooltip: 'Add goal',
-            onPressed: () => showGoalEditSheet(context),
-            icon: const Icon(Icons.add),
+    const title = 'Savings goals';
+    final actions = [
+      UiIconButton(
+        icon: Icons.add_rounded,
+        label: 'Add a goal',
+        background: context.ui.fill,
+        onTap: () => showGoalEditSheet(context),
+      ),
+    ];
+    return ref
+        .watch(activeGoalsProvider)
+        .when(
+          loading: () => UiStatePage(
+            title: title,
+            actions: actions,
+            white: true,
+            child: const UiLoading(),
           ),
-        ],
-      ),
-      body: async.when(
-        loading: () => const LoadingView(),
-        error: (e, _) => ErrorView(
-          message: "Couldn't load goals.",
-          onRetry: () => ref.invalidate(activeGoalsProvider),
-        ),
-        data: (goals) {
-          if (goals.isEmpty) {
-            return const EmptyView(
-              icon: Icons.flag_outlined,
-              message: 'No savings goals yet. Tap + to set your first target.',
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            children: [for (final g in goals) _GoalTile(goal: g)],
-          );
-        },
-      ),
-    );
+          error: (e, _) => UiStatePage(
+            title: title,
+            actions: actions,
+            white: true,
+            child: UiError(
+              message: "Couldn't load goals.",
+              onRetry: () => ref.invalidate(activeGoalsProvider),
+            ),
+          ),
+          data: (goals) => goals.isEmpty
+              ? UiStatePage(
+                  title: title,
+                  actions: actions,
+                  white: true,
+                  child: UiEmpty(
+                    icon: Icons.flag_rounded,
+                    message:
+                        'No savings goals yet. Set one for a trip, a laptop '
+                        'or a rainy day, and watch it fill up.',
+                    action: 'Add a goal',
+                    onAction: () => showGoalEditSheet(context),
+                  ),
+                )
+              : UiPage(
+                  title: title,
+                  actions: actions,
+                  white: true,
+                  gutter: 20,
+                  children: [
+                    for (final (i, g) in goals.indexed)
+                      Padding(
+                        padding: EdgeInsets.only(top: i == 0 ? 0 : 14),
+                        child: Rise(
+                          index: i,
+                          child: _GoalCard(goal: g, large: i == 0),
+                        ),
+                      ),
+                  ],
+                ),
+        );
   }
 }
 
-class _GoalTile extends StatelessWidget {
-  const _GoalTile({required this.goal});
+/// A goal as a tile that fills from the left as it's saved for.
+class _GoalCard extends ConsumerWidget {
+  const _GoalCard({required this.goal, required this.large, this.onTap});
+
   final SavingsGoalRow goal;
+  final bool large;
+
+  /// Null opens the goal; the goal's own screen shows the same card, still.
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: AppCard(
-        onTap: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => GoalDetailScreen(goal: goal))),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ui = context.ui;
+    final color = goalColor(goal);
+    final done = goal.isComplete;
+    final pct = '${(goal.progressRatio * 100).round()}%';
+    final text = inter(14, 20, color: ui.text);
+    return Squash(
+      onTap:
+          onTap ??
+          () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => GoalDetailScreen(goal: goal)),
+          ),
+      sx: 0.97,
+      sy: 0.95,
+      label:
+          '${goal.name}, ${goal.saved.show()} of ${goal.target.show()}, $pct',
+      child: Container(
+        constraints: BoxConstraints(minHeight: large ? 248 : 176),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: tint(color, 16),
+          borderRadius: BorderRadius.circular(34),
+        ),
+        child: Stack(
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(AppRadius.icon),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    goal.isComplete
-                        ? Icons.emoji_events_outlined
-                        : Icons.flag_outlined,
-                    size: 18,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Text(
-                    goal.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: goal.progressRatio,
+                  heightFactor: 1,
+                  child: Grow(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: tint(color, 24),
+                        borderRadius: done
+                            ? null
+                            : const BorderRadius.horizontal(
+                                right: Radius.circular(26),
+                              ),
+                      ),
+                      child: const SizedBox.expand(),
                     ),
                   ),
                 ),
-                Text(
-                  '${goal.saved.format(locale: 'en_IN')} / '
-                  '${goal.target.format(locale: 'en_IN')}',
-                  style: TextStyle(fontSize: 12, color: palette.textDim),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: goal.progressRatio,
-                minHeight: 6,
-                backgroundColor: palette.line,
-                valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              goal.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sora(
+                                18,
+                                26,
+                                weight: FontWeight.w600,
+                                color: ui.text,
+                              ),
+                            ),
+                            Text(
+                              _remaining(goal),
+                              style: inter(13, 20, color: ui.text),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      if (done)
+                        UiIconBox(
+                          Icons.check_rounded,
+                          color,
+                          size: 54,
+                          radius: 20,
+                          solid: true,
+                          iconSize: 28,
+                        )
+                      else
+                        Squash(
+                          onTap: () => _adjust(context, ref, goal, isAdd: true),
+                          label: 'Add money to ${goal.name}',
+                          sx: 0.84,
+                          sy: 0.8,
+                          child: UiIconBox(
+                            Icons.add_rounded,
+                            color,
+                            size: 54,
+                            radius: 20,
+                            solid: true,
+                            iconSize: 28,
+                          ),
+                        ),
+                    ],
+                  ),
+                  SizedBox(height: large ? 74 : 23),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: RollingText(
+                      goal.saved.show(),
+                      fromZero: false,
+                      style: large
+                          ? sora(46, 60, color: ui.text, tracking: -0.04)
+                          : sora(30, 39, color: ui.text, tracking: -0.04),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          done ? 'Goal reached' : 'of ${goal.target.show()}',
+                          style: text,
+                        ),
+                      ),
+                      Text(
+                        pct,
+                        style: inter(
+                          14,
+                          20,
+                          weight: FontWeight.w600,
+                          color: ui.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -131,7 +270,6 @@ class GoalDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
     // Re-reads the live row from the active-goals stream so the screen
     // reflects contributions made from here without a manual refresh; falls
     // back to the row passed in until the stream's first emission arrives.
@@ -143,106 +281,59 @@ class GoalDetailScreen extends ConsumerWidget {
             .cast<SavingsGoalRow?>()
             .firstOrNull ??
         goal;
-    final remaining = Money.fromMinor(
-      (live.targetMinor - live.savedMinor).clamp(0, 1 << 62),
-    );
+    void edit() => showGoalEditSheet(context, existing: live);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(live.name),
-        actions: [
-          IconButton(
-            tooltip: 'Edit goal',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: () => showGoalEditSheet(context, existing: live),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  live.isComplete ? 'Goal reached! 🎉' : 'Saved so far',
-                  style: TextStyle(fontSize: 13, color: palette.textDim),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  live.saved.format(locale: 'en_IN'),
-                  style: const TextStyle(
-                    fontFamily: 'Sora',
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: live.progressRatio,
-                    minHeight: 8,
-                    backgroundColor: palette.line,
-                    valueColor: const AlwaysStoppedAnimation(AppColors.primary),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  live.isComplete
-                      ? 'Target ${live.target.format(locale: 'en_IN')}'
-                      : '${remaining.format(locale: 'en_IN')} left of '
-                            '${live.target.format(locale: 'en_IN')}',
-                  style: TextStyle(fontSize: 12, color: palette.textDim),
-                ),
-              ],
+    return UiPage(
+      title: live.name,
+      white: true,
+      gutter: 20,
+      actions: [
+        UiIconButton(
+          icon: Icons.edit_rounded,
+          label: 'Edit goal',
+          background: context.ui.fill,
+          onTap: edit,
+        ),
+      ],
+      children: [
+        Rise(
+          child: _GoalCard(goal: live, large: true, onTap: edit),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: UiButton(
+                label: 'Add money',
+                icon: Icons.add_rounded,
+                background: UiPalette.primary,
+                color: Colors.white,
+                onTap: () => _adjust(context, ref, live, isAdd: true),
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () =>
-                      _showAdjustDialog(context, ref, live, isAdd: true),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add money'),
-                ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: UiButton(
+                label: 'Take out',
+                icon: Icons.remove_rounded,
+                onTap: live.savedMinor <= 0
+                    ? null
+                    : () => _adjust(context, ref, live, isAdd: false),
               ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: live.savedMinor <= 0
-                      ? null
-                      : () =>
-                            _showAdjustDialog(context, ref, live, isAdd: false),
-                  icon: const Icon(Icons.remove, size: 18),
-                  label: const Text('Withdraw'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        UiDivided(
+          children: [
+            UiFact('Target', live.target.show()),
+            if (!live.isComplete)
+              UiFact('Still to save', (live.target - live.saved).show()),
+            UiFact('Started', DateFormat('d MMMM y').format(live.createdAt)),
+          ],
+        ),
+      ],
     );
-  }
-
-  Future<void> _showAdjustDialog(
-    BuildContext context,
-    WidgetRef ref,
-    SavingsGoalRow goal, {
-    required bool isAdd,
-  }) async {
-    final amount = await showAmountSheet(
-      context,
-      title: isAdd ? 'Add money' : 'Withdraw',
-    );
-    if (amount == null || amount.minor <= 0) return;
-    await ref
-        .read(goalRepositoryProvider)
-        .adjustSaved(goal.id, isAdd ? amount : Money.fromMinor(-amount.minor));
   }
 }
 
@@ -250,12 +341,11 @@ class GoalDetailScreen extends ConsumerWidget {
 Future<int?> showGoalEditSheet(
   BuildContext context, {
   SavingsGoalRow? existing,
-}) {
-  return showGlassSheet<int>(
-    context,
-    builder: (_) => _GoalEditSheet(existing: existing),
-  );
-}
+}) => showUiSheet<int>(
+  context,
+  title: existing == null ? 'New savings goal' : 'Edit goal',
+  builder: (_) => _GoalEditSheet(existing: existing),
+);
 
 class _GoalEditSheet extends ConsumerStatefulWidget {
   const _GoalEditSheet({this.existing});
@@ -268,24 +358,17 @@ class _GoalEditSheet extends ConsumerStatefulWidget {
 class _GoalEditSheetState extends ConsumerState<_GoalEditSheet> {
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
   final _nameFocusNode = FocusNode();
-  late String _target = widget.existing == null
-      ? '0'
-      : widget.existing!.target.major.toStringAsFixed(2);
+  late String _target = seedAmount(widget.existing?.target);
   bool _saving = false;
-
-  /// Off until the target amount is explicitly tapped — never on by
-  /// default, and always mutually exclusive with the name field's OS
-  /// keyboard (same rule as Transfer/Income's amount field).
-  bool _amountActive = false;
+  bool _done = false;
 
   bool get _isEdit => widget.existing != null;
 
   @override
   void initState() {
     super.initState();
-    _nameFocusNode.addListener(() {
-      if (_nameFocusNode.hasFocus) setState(() => _amountActive = false);
-    });
+    // The number pad gives way to the phone's keyboard while naming.
+    _nameFocusNode.addListener(() => setState(() {}));
   }
 
   @override
@@ -295,29 +378,15 @@ class _GoalEditSheetState extends ConsumerState<_GoalEditSheet> {
     super.dispose();
   }
 
-  void _activateAmount() {
-    FocusScope.of(context).unfocus();
-    setState(() => _amountActive = true);
-  }
-
-  void _dismissKeyboards() {
-    FocusScope.of(context).unfocus();
-    setState(() => _amountActive = false);
-  }
-
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Enter a goal name')));
+      showUiToast(context, 'Enter a goal name');
       return;
     }
     final target = Money.parse(_target);
     if (target.minor <= 0) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Enter a target amount')));
+      showUiToast(context, 'Enter a target amount');
       return;
     }
     setState(() => _saving = true);
@@ -329,6 +398,9 @@ class _GoalEditSheetState extends ConsumerState<_GoalEditSheet> {
     } else {
       id = await repo.create(name: name, target: target);
     }
+    if (!mounted) return;
+    setState(() => _done = true);
+    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
     if (!mounted) return;
     Navigator.of(context).pop(id);
   }
@@ -343,86 +415,53 @@ class _GoalEditSheetState extends ConsumerState<_GoalEditSheet> {
       ..pop(); // the detail screen — nothing left to show for an archived goal
   }
 
-  Widget _saveButton() {
-    return PrimaryGradientButton(
-      label: _saving ? 'Saving…' : 'Save',
-      semanticLabel: _saving ? 'Saving' : 'Save goal',
-      onPressed: _saving ? null : _save,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: AppSpacing.xl,
-        right: AppSpacing.xl,
-        top: AppSpacing.lg,
-        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.lg,
-      ),
-      child: SafeArea(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _dismissKeyboards,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _isEdit ? 'Edit goal' : 'New savings goal',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                TextField(
-                  controller: _name,
-                  focusNode: _nameFocusNode,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Goal name',
-                    hintText: 'e.g. New laptop, Emergency fund',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _activateAmount,
-                  child: AmountDisplay(_target, fontSize: 40),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 200),
-                  alignment: Alignment.topCenter,
-                  child: _amountActive
-                      ? Column(
-                          children: [
-                            AmountKeypad(
-                              onKey: (k) => setState(
-                                () => _target = applyAmountKey(_target, k),
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                          ],
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _saveButton(),
-                if (_isEdit) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton(
-                      onPressed: _archive,
-                      child: const Text('Archive this goal'),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+    final ui = context.ui;
+    final naming = _nameFocusNode.hasFocus;
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          UiField(
+            controller: _name,
+            focusNode: _nameFocusNode,
+            label: 'Name',
+            hint: 'New laptop, Emergency fund',
+            capitalization: TextCapitalization.words,
           ),
-        ),
+          const SizedBox(height: 16),
+          Text(
+            'Target',
+            textAlign: TextAlign.center,
+            style: inter(13, 18, color: ui.dim),
+          ),
+          Squash(
+            onTap: _nameFocusNode.unfocus,
+            label: 'Target amount, ₹${groupTyped(_target)}',
+            child: UiAmount(_target),
+          ),
+          if (!naming) ...[
+            const SizedBox(height: 8),
+            UiKeypad(
+              onKey: (k) =>
+                  setState(() => _target = applyAmountKey(_target, k)),
+            ),
+          ],
+          const SizedBox(height: 12),
+          UiCta(
+            label: _isEdit ? 'Save goal' : 'Add goal',
+            done: _done,
+            onTap: _saving ? null : _save,
+          ),
+          if (_isEdit)
+            UiTextButton(
+              label: 'Archive this goal',
+              color: ui.dim,
+              onTap: _archive,
+            ),
+        ],
       ),
     );
   }

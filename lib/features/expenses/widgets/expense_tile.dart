@@ -6,9 +6,8 @@ import 'package:intl/intl.dart';
 import '../../../core/db/database.dart';
 import '../../../core/db/row_extensions.dart';
 import '../../../core/money/money.dart';
-import '../../../core/theme/tokens.dart';
-import '../../../core/widgets/app_card.dart';
-import '../../../core/widgets/glass.dart';
+import '../../../core/ui/ui.dart';
+import '../../accounts/account_repository.dart';
 import '../expense_repository.dart';
 import '../quick_add_screen.dart';
 import '../receipt_repository.dart';
@@ -25,193 +24,202 @@ String relativeDayLabel(DateTime d) {
   return DateFormat.MMMd().format(d);
 }
 
-/// Day-group header ("Today"/"Yesterday"/calendar date) above a bucket of
-/// [ExpenseTile]s, with that day's total in a tinted pill on the right.
-/// Shared by [AllTransactionsScreen] and the custom report.
-class DayGroupHeader extends StatelessWidget {
-  const DayGroupHeader(this.day, {required this.total, super.key});
-
-  final DateTime day;
-  final Money total;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xs,
-        AppSpacing.md,
-        AppSpacing.xs,
-        AppSpacing.sm,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            relativeDayLabel(day),
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: palette.textDim,
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: 3,
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(AppRadius.chip),
-            ),
-            child: Text(
-              total.format(locale: 'en_IN'),
-              style: const TextStyle(
-                fontFamily: 'Sora',
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+/// Day heading for a list: "Today", "Yesterday", then "Sunday, 20 Dec".
+String dayHeading(DateTime d) {
+  final label = relativeDayLabel(d);
+  if (label == 'Today' || label == 'Yesterday') return label;
+  final now = DateTime.now();
+  return DateFormat(
+    d.year == now.year ? 'EEEE, d MMM' : 'EEEE, d MMM y',
+  ).format(d);
 }
 
-/// One expense row: category icon, title, relative time, amount. Tap to edit,
-/// swipe or long-press to delete (with a 5-second undo either way), long-press
-/// to add the same expense again. Shared by the Home "Recent" list and
-/// [AllTransactionsScreen].
+/// "today", "yesterday", "20 Dec" — a day inside a sentence or subtitle.
+String dayInline(DateTime d) {
+  final label = relativeDayLabel(d);
+  if (label == 'Today' || label == 'Yesterday') return label.toLowerCase();
+  return DateFormat(
+    d.year == DateTime.now().year ? 'd MMM' : 'd MMM y',
+  ).format(d);
+}
+
+/// Day-group header above a bucket of expenses, with that day's total on the
+/// right. Shared by every day-grouped list.
+class DayGroupHeader extends StatelessWidget {
+  const DayGroupHeader(
+    this.day, {
+    required this.total,
+    this.showTotal = true,
+    super.key,
+  });
+
+  final DateTime day;
+
+  final Money total;
+
+  /// Off for a day with no spending in it, such as one holding only income.
+  final bool showTotal;
+
+  @override
+  Widget build(BuildContext context) => UiSection(
+    dayHeading(day),
+    size: 15,
+    top: 8,
+    trailing: !showTotal
+        ? null
+        : Text(
+            total.show(),
+            style: sora(13, 18, weight: FontWeight.w600, color: context.ui.dim),
+          ),
+  );
+}
+
+enum ExpenseTileStyle {
+  /// Its own white card.
+  card,
+
+  /// A white card with the icon on solid colour.
+  solidCard,
+
+  /// Its own card, washed in the category's colour.
+  tinted,
+
+  /// A bare row, for stacking inside one card.
+  plain,
+}
+
+/// One expense row: category icon, title, context, amount. Tap to edit, swipe
+/// or long-press to delete (with a 5-second undo either way), long-press to
+/// add the same expense again. Shared by every list of expenses in the app.
 class ExpenseTile extends ConsumerWidget {
-  const ExpenseTile({super.key, required this.expense, required this.category});
+  const ExpenseTile({
+    super.key,
+    required this.expense,
+    required this.category,
+    this.style = ExpenseTileStyle.card,
+    this.showDay = false,
+    this.signed = false,
+  });
 
   final ExpenseRow expense;
   final CategoryRow? category;
+  final ExpenseTileStyle style;
+
+  /// Subtitle says which day, not which account — for lists without day
+  /// headings.
+  final bool showDay;
+
+  /// Among income and transfers: a minus sign, and "Expense" underneath.
+  final bool signed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final title = expense.note?.isNotEmpty == true
-        ? expense.note!
-        : (category?.name ?? 'Expense');
+    final ui = context.ui;
+    final hasNote = expense.note?.isNotEmpty == true;
+    final name = category?.name ?? 'Expense';
+    final title = hasNote ? expense.note! : name;
+    final account = ref.watch(accountsByIdProvider)[expense.accountId]?.name;
+    final time = DateFormat.jm().format(expense.date);
+    final day = dayInline(expense.date);
+    final where = account ?? time;
+    final subtitle = signed
+        ? 'Expense'
+        : switch ((showDay, hasNote)) {
+            // The icon already says which category, so a dated row is just
+            // its day; search results spell it out, having matched on it.
+            (true, true) when style == ExpenseTileStyle.tinted => '$name, $day',
+            (true, _) => toBeginningOfSentenceCase(day),
+            (false, true) => '$name, $where',
+            (false, false) => where,
+          };
+    final color = category?.color ?? ui.dim;
+    final tinted = style == ExpenseTileStyle.tinted;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Dismissible(
-        key: ValueKey(expense.id),
-        direction: DismissDirection.endToStart,
-        background: Container(
-          alignment: Alignment.centerRight,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          decoration: BoxDecoration(
-            color: AppColors.red,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-          ),
-          child: const Icon(Icons.delete_outline, color: Colors.white),
+    // Existence only, never the bytes — this list can be 100 rows deep, and
+    // loading every photo just to show a mark would be the exact cost the
+    // receipt table was split out from `expenses` to avoid.
+    final hasReceipt =
+        ref.watch(expenseIdsWithReceiptProvider).value?.contains(expense.id) ??
+        false;
+
+    final row = UiRow(
+      leading: UiIconBox.category(
+        category?.icon ?? '💸',
+        color,
+        size: tinted ? 48 : 44,
+        radius: tinted ? 17 : 15,
+        solid: tinted || style == ExpenseTileStyle.solidCard,
+      ),
+      title: title,
+      subtitle: subtitle,
+      subtitleColor: tinted ? ui.text : null,
+      titleTrailing: hasReceipt
+          ? Icon(
+              Icons.receipt_long_rounded,
+              size: 14,
+              color: ui.dim,
+              semanticLabel: 'Receipt attached',
+            )
+          : null,
+      amount: signed ? '−${expense.amount.show()}' : expense.amount.show(),
+      // What was actually paid abroad. Only rendered when there is one.
+      detail: expense.isForeign
+          ? expense.fxAmount!
+                .formatAs(expense.fxCurrency!)
+                .replaceFirst(RegExp(r'\.00$'), '')
+          : null,
+    );
+
+    final radius = tinted ? 24.0 : 22.0;
+    final body = switch (style) {
+      ExpenseTileStyle.plain => row,
+      ExpenseTileStyle.card || ExpenseTileStyle.solidCard => Container(
+        padding: const EdgeInsets.fromLTRB(10, 0, 16, 0),
+        decoration: BoxDecoration(
+          color: ui.card,
+          borderRadius: BorderRadius.circular(radius),
+          boxShadow: ui.cardShadow,
+          border: ui.cardBorder,
         ),
-        // No confirm dialog: the swipe is already deliberate, and a dialog on
-        // every delete taxes the common case to guard the rare one. Undo
-        // inverts that — one tap on the frequent path, and the mistake is
-        // actually recoverable instead of merely warned about.
-        onDismissed: (_) => _deleteWithUndo(context, ref, title),
-        child: AppCard(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          onTap: () => openQuickAddScreen(context, editing: expense),
-          longPressHint: 'Show actions for this expense',
-          onLongPress: () {
-            HapticFeedback.selectionClick();
-            _showActions(context, ref, title);
-          },
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: (category?.color ?? palette.textDim).withValues(
-                    alpha: 0.15,
-                  ),
-                  borderRadius: BorderRadius.circular(AppRadius.icon),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  category?.icon ?? '💸',
-                  style: const TextStyle(fontSize: 17),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        // Existence only, never the bytes — this list can be
-                        // 100 rows deep, and loading every photo just to show
-                        // a dot would be the exact cost the receipt table was
-                        // split out from `expenses` to avoid.
-                        if (ref
-                            .watch(expenseIdsWithReceiptProvider)
-                            .value
-                            ?.contains(expense.id) ??
-                            false) ...[
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.receipt_long_rounded,
-                            size: 13,
-                            color: palette.textDim,
-                          ),
-                        ],
-                      ],
-                    ),
-                    Text(
-                      '${relativeDayLabel(expense.date)} · ${DateFormat.jm().format(expense.date)}',
-                      style: TextStyle(fontSize: 12, color: palette.textDim),
-                    ),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '-${expense.amount.format(locale: 'en_IN')}',
-                    style: const TextStyle(
-                      fontFamily: 'Sora',
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                    ),
-                  ),
-                  // What was actually paid abroad. Only rendered when there
-                  // is one — a domestic row keeps its single-line layout,
-                  // no placeholder.
-                  if (expense.isForeign)
-                    Text(
-                      expense.fxAmount!.formatAs(expense.fxCurrency!),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.accent,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
+        child: row,
+      ),
+      ExpenseTileStyle.tinted => Container(
+        padding: const EdgeInsets.fromLTRB(10, 6, 16, 6),
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(tint(color, 13), ui.bg),
+          borderRadius: BorderRadius.circular(radius),
         ),
+        child: row,
+      ),
+    };
+
+    return Dismissible(
+      key: ValueKey(expense.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          color: UiPalette.redFill,
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        child: const Icon(Icons.delete_rounded, color: Colors.white),
+      ),
+      // No confirm dialog: the swipe is already deliberate, and a dialog on
+      // every delete taxes the common case to guard the rare one. Undo
+      // inverts that — one tap on the frequent path, and the mistake is
+      // actually recoverable instead of merely warned about.
+      onDismissed: (_) => _deleteWithUndo(context, ref, title),
+      child: Squash(
+        sx: 0.97,
+        sy: 0.93,
+        onTap: () => openQuickAddScreen(context, editing: expense),
+        longPressHint: 'Show actions for this expense',
+        onLongPress: () {
+          HapticFeedback.selectionClick();
+          _showActions(context, ref, title);
+        },
+        child: body,
       ),
     );
   }
@@ -243,62 +251,52 @@ class ExpenseTile extends ConsumerWidget {
   /// the first time it's found by accident.
   ///
   /// It also gives Delete a path that isn't a swipe, which matters for anyone
-  /// who can't reliably perform a drag gesture — until now the only way to
-  /// delete an expense was [Dismissible].
+  /// who can't reliably perform a drag gesture.
   void _showActions(BuildContext context, WidgetRef ref, String title) {
-    showGlassSheet<void>(
+    final when = DateFormat('d MMM y, h:mm a').format(expense.date);
+    showUiSheet<void>(
       context,
+      title: title,
       builder: (sheetContext) {
-        final palette = Theme.of(sheetContext).extension<AppPalette>()!;
         void close() => Navigator.of(sheetContext).pop();
-        return SafeArea(
+        return SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.sm,
-                ),
+                padding: const EdgeInsets.only(bottom: 14),
                 child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, color: palette.textDim),
+                  '${expense.amount.show()}, $when',
+                  style: inter(14, 20, color: sheetContext.ui.dim),
                 ),
               ),
-              ListTile(
-                leading: const Icon(Icons.copy_rounded),
-                title: const Text('Add again'),
-                subtitle: const Text('Same amount and category, dated today'),
+              UiOption(
+                icon: Icons.copy_rounded,
+                title: 'Add again',
+                subtitle: 'Same amount and category, dated today',
                 onTap: () {
                   close();
                   openQuickAddScreen(context, duplicateOf: expense);
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Edit'),
+              UiOption(
+                icon: Icons.edit_rounded,
+                title: 'Edit',
                 onTap: () {
                   close();
                   openQuickAddScreen(context, editing: expense);
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: AppColors.red),
-                title: const Text(
-                  'Delete',
-                  style: TextStyle(color: AppColors.red),
-                ),
+              UiOption(
+                icon: Icons.delete_rounded,
+                title: 'Delete',
+                danger: true,
                 onTap: () {
                   close();
                   _deleteWithUndo(context, ref, title);
                 },
               ),
-              const SizedBox(height: AppSpacing.sm),
             ],
           ),
         );

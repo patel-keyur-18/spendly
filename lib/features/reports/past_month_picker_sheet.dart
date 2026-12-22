@@ -4,8 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/db/database.dart';
 import '../../core/money/money.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/glass.dart';
+import '../../core/ui/ui.dart';
 import '../expenses/expense_repository.dart';
 import '../home/dashboard_providers.dart' show sumMoney;
 
@@ -31,10 +30,7 @@ final _pastTwelveMonthsExpensesProvider = StreamProvider<List<ExpenseRow>>((
 });
 
 /// Buckets [expenses] into the 12 months before [now], most recent first.
-List<MonthSummary> bucketPastMonths(
-  List<ExpenseRow> expenses,
-  DateTime now,
-) {
+List<MonthSummary> bucketPastMonths(List<ExpenseRow> expenses, DateTime now) {
   return [
     for (var i = 1; i <= 12; i++)
       () {
@@ -50,8 +46,9 @@ List<MonthSummary> bucketPastMonths(
 /// Sheet for picking one of the last 12 months to export. Returns the picked
 /// month's first-of-month [DateTime], or null if dismissed.
 Future<DateTime?> showPastMonthPickerSheet(BuildContext context) {
-  return showGlassSheet<DateTime>(
+  return showUiSheet<DateTime>(
     context,
+    title: 'Export a past month',
     builder: (_) => const _PastMonthPickerSheet(),
   );
 }
@@ -61,79 +58,44 @@ class _PastMonthPickerSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final async = ref.watch(_pastTwelveMonthsExpensesProvider);
-
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.7,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(AppSpacing.lg),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Export a past month',
-                  style: TextStyle(
-                    fontFamily: 'Sora',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+    final ui = context.ui;
+    return ref
+        .watch(_pastTwelveMonthsExpensesProvider)
+        .when(
+          loading: () => const SizedBox(height: 240, child: UiLoading()),
+          error: (e, _) => UiError(
+            message: "Couldn't load past months.",
+            onRetry: () => ref.invalidate(_pastTwelveMonthsExpensesProvider),
+          ),
+          data: (expenses) => ListView(
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            children: [
+              for (final m in bucketPastMonths(expenses, DateTime.now()))
+                UiOption(
+                  icon: Icons.calendar_month_rounded,
+                  color: m.count == 0
+                      ? const Color(0xFF64748B)
+                      : UiPalette.primary,
+                  title: DateFormat('MMMM yyyy').format(m.month),
+                  subtitle: switch (m.count) {
+                    0 => 'Nothing spent',
+                    1 => '1 expense',
+                    final n => '$n expenses',
+                  },
+                  trailing: Text(
+                    m.total.show(),
+                    style: sora(
+                      14,
+                      20,
+                      weight: FontWeight.w600,
+                      color: m.count == 0 ? ui.dim : ui.text,
+                    ),
                   ),
+                  onTap: () => Navigator.of(context).pop<DateTime>(m.month),
                 ),
-              ),
-            ),
-            Flexible(
-              child: async.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(AppSpacing.xxl),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (e, _) => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.xxl),
-                  child: Text(
-                    "Couldn't load past months.",
-                    style: TextStyle(color: palette.textDim),
-                  ),
-                ),
-                data: (expenses) {
-                  final months = bucketPastMonths(expenses, DateTime.now());
-                  return ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: months.length,
-                    separatorBuilder: (_, _) =>
-                        Divider(height: 1, color: palette.line),
-                    itemBuilder: (context, i) {
-                      final m = months[i];
-                      return ListTile(
-                        title: Text(DateFormat('MMMM yyyy').format(m.month)),
-                        subtitle: Text(
-                          m.count == 0
-                              ? 'No transactions'
-                              : '${m.count} transaction${m.count == 1 ? '' : 's'}',
-                          style: TextStyle(color: palette.textDim),
-                        ),
-                        trailing: Text(
-                          m.total.format(locale: 'en_IN'),
-                          style: const TextStyle(
-                            fontFamily: 'Sora',
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onTap: () =>
-                            Navigator.of(context).pop<DateTime>(m.month),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+            ],
+          ),
+        );
   }
 }

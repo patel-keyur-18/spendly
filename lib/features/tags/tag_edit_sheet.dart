@@ -6,9 +6,7 @@ import '../../core/db/database.dart';
 import '../../core/money/currencies.dart';
 import '../../core/money/fx.dart';
 import '../../core/money/fx_rate_service.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/glass.dart';
+import '../../core/ui/ui.dart';
 import 'currency_picker_screen.dart';
 import 'tag_repository.dart';
 
@@ -28,8 +26,7 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
   late final TextEditingController _name = TextEditingController(
     text: widget.existing?.name ?? '',
   );
-  late int _color =
-      widget.existing?.colorValue ?? AppColors.swatchPalette.first.toARGB32();
+  late int _color = widget.existing?.colorValue ?? UiPalette.primary.toARGB32();
 
   /// Travel state. [_fxCurrency] null = an ordinary tag. The rate lives in a
   /// controller because it is a plain editable field — a fetched rate is only
@@ -41,6 +38,8 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
         : rateToString(widget.existing!.fxRateMicros!),
   );
   bool _fetching = false;
+  bool _saving = false;
+  bool _done = false;
 
   /// True once a fetch came back empty, so the caption can say "type it"
   /// instead of pretending a rate is on the way.
@@ -112,92 +111,50 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        AppSpacing.lg,
-        AppSpacing.xl,
-        AppSpacing.lg + MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _isEdit ? 'Edit trip' : 'New trip',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            TextField(
-              controller: _name,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Name',
-                hintText: 'e.g. Japan Trip 2026',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'Color',
-              style: TextStyle(color: palette.textDim, fontSize: 13),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
+    final ui = context.ui;
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          UiField(
+            controller: _name,
+            label: 'Name',
+            hint: 'Japan 2026',
+            capitalization: TextCapitalization.words,
+          ),
+          const UiFormLabel('Colour'),
+          ColourPicker(
+            value: _color,
+            onChanged: (v) => setState(() => _color = v),
+          ),
+          const SizedBox(height: 14),
+          _travelSection(),
+          const UiFormLabel('Trip dates', top: 14),
+          Text(
+            'Expenses on these days join this trip by themselves',
+            style: inter(13, 18, color: ui.dim),
+          ),
+          const SizedBox(height: 10),
+          _tripDatesSection(),
+          const SizedBox(height: 18),
+          UiCta(label: 'Save trip', done: _done, onTap: _saving ? null : _save),
+          if (_isEdit) ...[
+            const SizedBox(height: 4),
+            Row(
               children: [
-                for (final c in AppColors.swatchPalette)
-                  Semantics(
-                    button: true,
-                    selected: _color == c.toARGB32(),
-                    label: 'Color option',
-                    child: GestureDetector(
-                      onTap: () => setState(() => _color = c.toARGB32()),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: c,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: _color == c.toARGB32()
-                                ? Theme.of(context).colorScheme.onSurface
-                                : Colors.transparent,
-                            width: 2.5,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: _color == c.toARGB32()
-                            ? Icon(
-                                Icons.check,
-                                size: 16,
-                                color: c.computeLuminance() > 0.5
-                                    ? Colors.black
-                                    : Colors.white,
-                              )
-                            : null,
-                      ),
-                    ),
+                Expanded(child: _archiveButton()),
+                Expanded(
+                  child: UiTextButton(
+                    label: 'Delete trip',
+                    color: ui.red,
+                    onTap: _confirmDelete,
                   ),
+                ),
               ],
             ),
-            const SizedBox(height: AppSpacing.lg),
-            _travelSection(palette),
-            const SizedBox(height: AppSpacing.lg),
-            _tripDatesSection(palette),
-            const SizedBox(height: AppSpacing.xl),
-            _saveButton(),
-            if (_isEdit) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _archiveButton(palette),
-              const SizedBox(height: AppSpacing.sm),
-              _deleteButton(),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -205,21 +162,15 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
   /// The travel switch and, when on, the currency picker + rate field.
   /// Everything above this in the sheet behaves identically whether or not a
   /// tag is a trip abroad.
-  Widget _travelSection(AppPalette palette) {
+  Widget _travelSection() {
+    final option = currencyFor(_fxCurrency);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
+        UiSwitchRow(
+          title: 'Spending in another currency',
+          subtitle: 'For trips abroad',
           value: _isTravel,
-          title: const Text(
-            'Spending in another currency',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            'For trips abroad',
-            style: TextStyle(color: palette.textDim, fontSize: 12),
-          ),
           onChanged: (on) async {
             if (!on) {
               if (!await _canChangeCurrency()) return;
@@ -235,65 +186,48 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
           },
         ),
         if (_isTravel) ...[
-          const SizedBox(height: AppSpacing.sm),
-          _currencyRow(palette),
-          const SizedBox(height: AppSpacing.lg),
-          TextField(
-            controller: _rate,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: '1 $_fxCurrency equals',
-              suffixText: homeCurrencyCode,
-              border: const OutlineInputBorder(),
+          const SizedBox(height: 8),
+          UiPickerField(
+            label: 'Currency',
+            value: option == null
+                ? _fxCurrency!
+                : '${option.name} ($_fxCurrency)',
+            leading: Text(
+              option?.flag ?? '🌐',
+              style: const TextStyle(fontSize: 24),
             ),
+            icon: Icons.expand_more_rounded,
+            onTap: () async {
+              if (!await _canChangeCurrency()) return;
+              if (mounted) await _showCurrencyPicker();
+            },
           ),
-          const SizedBox(height: AppSpacing.xs),
-          _rateCaption(palette),
+          const SizedBox(height: 12),
+          UiField(
+            controller: _rate,
+            label: '1 $_fxCurrency equals',
+            suffix: homeCurrencyCode,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: _rateCaption(),
+          ),
         ],
       ],
     );
   }
 
-  Widget _currencyRow(AppPalette palette) {
-    final option = currencyFor(_fxCurrency);
-    return InkWell(
-      onTap: () async {
-        if (!await _canChangeCurrency()) return;
-        if (mounted) await _showCurrencyPicker();
-      },
-      child: InputDecorator(
-        decoration: const InputDecoration(
-          labelText: 'Currency',
-          border: OutlineInputBorder(),
-        ),
-        child: Row(
-          children: [
-            Text(option?.flag ?? '🌐', style: const TextStyle(fontSize: 18)),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: Text(option?.name ?? _fxCurrency!)),
-            Text(
-              _fxCurrency!,
-              style: TextStyle(
-                color: palette.textDim,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            Icon(Icons.expand_more, color: palette.textDim, size: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// Says what the rate field currently is: fetching, fetched, or yours to
   /// type. A failed fetch is stated plainly, not raised as an error.
-  Widget _rateCaption(AppPalette palette) {
+  Widget _rateCaption() {
+    final ui = context.ui;
     final (text, color) = switch ((_fetching, _fetchFailed)) {
-      (true, _) => ('Fetching today\'s rate…', palette.textDim),
-      (_, true) => ('Couldn\'t fetch a rate — enter today\'s rate', palette.textDim),
-      _ => ('Today\'s rate — tap to change', AppColors.teal),
+      (true, _) => ("Fetching today's rate…", ui.dim),
+      (_, true) => ("Couldn't fetch a rate. Type today's rate.", ui.dim),
+      _ => ("Today's rate. Change it any time.", ui.green),
     };
-    return Text(text, style: TextStyle(color: color, fontSize: 11.5));
+    return Text(text, style: inter(13, 18, color: color));
   }
 
   Future<void> _showCurrencyPicker() async {
@@ -308,78 +242,35 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
   /// the trip in Quick Add, without picking it manually. Optional, and
   /// independent of the currency switch — a domestic weekend trip can use
   /// this too.
-  Widget _tripDatesSection(AppPalette palette) {
-    final df = DateFormat('MMM d, yyyy');
+  Widget _tripDatesSection() {
+    final df = DateFormat('d MMM yyyy');
+    Widget field(String label, DateTime? value, bool isStart) => Expanded(
+      child: UiPickerField(
+        label: label,
+        value: value == null ? 'Not set' : df.format(value),
+        muted: value == null,
+        onTap: () => _pickTripDate(isStart: isStart),
+      ),
+    );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Trip dates',
-          style: TextStyle(color: palette.textDim, fontSize: 13),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'Expenses logged on these days auto-attach to this trip',
-          style: TextStyle(color: palette.textDim, fontSize: 11.5),
-        ),
-        const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
-            Expanded(
-              child: _dateField(
-                label: 'Start date',
-                text: _tripStart == null ? null : df.format(_tripStart!),
-                onTap: () => _pickTripDate(isStart: true),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: _dateField(
-                label: 'End date',
-                text: _tripEnd == null ? null : df.format(_tripEnd!),
-                onTap: () => _pickTripDate(isStart: false),
-              ),
-            ),
+            field('First day', _tripStart, true),
+            const SizedBox(width: 10),
+            field('Last day', _tripEnd, false),
           ],
         ),
-        if (_tripStart != null || _tripEnd != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          TextButton(
-            onPressed: () =>
-                setState(() {
-                  _tripStart = null;
-                  _tripEnd = null;
-                }),
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 0),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              alignment: Alignment.centerLeft,
-            ),
-            child: Text(
-              'Clear dates',
-              style: TextStyle(color: palette.textDim, fontSize: 12),
-            ),
+        if (_tripStart != null || _tripEnd != null)
+          UiTextButton(
+            label: 'Clear dates',
+            height: 44,
+            onTap: () => setState(() {
+              _tripStart = null;
+              _tripEnd = null;
+            }),
           ),
-        ],
       ],
-    );
-  }
-
-  Widget _dateField({
-    required String label,
-    required String? text,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
-        ),
-        child: Text(text ?? 'Not set'),
-      ),
     );
   }
 
@@ -400,81 +291,40 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
     });
   }
 
-  Widget _saveButton() {
-    return Semantics(
-      button: true,
-      label: 'Save trip',
-      child: GestureDetector(
-        onTap: _save,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 15),
-          decoration: BoxDecoration(
-            gradient: AppColors.brandGradient,
-            borderRadius: BorderRadius.circular(AppRadius.button),
-          ),
-          alignment: Alignment.center,
-          child: const Text(
-            'Save',
-            style: TextStyle(
-              fontFamily: 'Sora',
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _archiveButton(AppPalette palette) {
+  Widget _archiveButton() {
     final archived = widget.existing!.isArchived;
-    return TextButton(
-      onPressed: () async {
+    return UiTextButton(
+      label: archived ? 'Bring back' : 'Archive',
+      onTap: () async {
         final repo = ref.read(tagRepositoryProvider);
         archived
             ? await repo.unarchive(widget.existing!.id)
             : await repo.archive(widget.existing!.id);
         if (mounted) Navigator.of(context).pop();
       },
-      child: Text(
-        archived ? 'Unarchive' : 'Archive (hide from picker)',
-        style: TextStyle(color: palette.textDim),
-      ),
-    );
-  }
-
-  Widget _deleteButton() {
-    return TextButton(
-      onPressed: _confirmDelete,
-      child: const Text('Delete trip', style: TextStyle(color: AppColors.red)),
     );
   }
 
   Future<void> _confirmDelete() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => Theme(
-        data: AppTheme.boldDialogActions(dialogContext),
-        child: AlertDialog(
-          title: const Text('Delete trip?'),
-          content: const Text(
-            "Expenses tagged to this trip aren't deleted — they just lose "
-            'this trip tag.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.red),
-              child: const Text('Delete'),
-            ),
-          ],
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete trip?'),
+        content: const Text(
+          "Expenses on this trip aren't deleted. They just stop belonging to "
+          'it.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: UiPalette.redFill),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
     if (confirmed != true) return;
@@ -485,28 +335,25 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Enter a name')));
+      showUiToast(context, 'Enter a name');
       return;
     }
     // A travel tag with no usable rate can't convert anything, so it isn't
     // saveable. Everything else about the tag stays optional.
     final rateMicros = _isTravel ? parseRateMicros(_rate.text) : null;
     if (_isTravel && rateMicros == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Enter how much 1 $_fxCurrency is worth')),
-      );
+      showUiToast(context, 'Enter how much 1 $_fxCurrency is worth');
       return;
     }
 
-    if (_tripStart != null && _tripEnd != null && _tripEnd!.isBefore(_tripStart!)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('End date is before the start date')),
-      );
+    if (_tripStart != null &&
+        _tripEnd != null &&
+        _tripEnd!.isBefore(_tripStart!)) {
+      showUiToast(context, 'End date is before the start date');
       return;
     }
 
+    setState(() => _saving = true);
     final repo = ref.read(tagRepositoryProvider);
     if (_hasTripDates) {
       final overlapsAnother = await repo.hasOverlappingDateRange(
@@ -515,7 +362,10 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
         _tripEnd!,
       );
       if (overlapsAnother) {
-        if (mounted) await _showOverlapDialog();
+        if (mounted) {
+          setState(() => _saving = false);
+          await _showOverlapDialog();
+        }
         return;
       }
     }
@@ -537,6 +387,9 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
         tripEndDate: _tripEnd,
       );
     }
+    if (!mounted) return;
+    setState(() => _done = true);
+    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
     if (mounted) Navigator.of(context).pop(id);
   }
 
@@ -565,8 +418,9 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
 /// Open the add/edit sheet as a modal bottom sheet. Resolves to the
 /// created/edited tag's id, or null if dismissed without saving.
 Future<int?> showTagEditSheet(BuildContext context, {TagRow? existing}) {
-  return showGlassSheet<int?>(
+  return showUiSheet<int?>(
     context,
+    title: existing == null ? 'New trip' : 'Edit trip',
     builder: (_) => TagEditSheet(existing: existing),
   );
 }

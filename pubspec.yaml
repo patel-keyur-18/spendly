@@ -81,6 +81,11 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Welcome and lock screens. The full-size app_logo.png is only for
+  # generating launcher icons and isn't shipped.
+  assets:
+    - assets/logo/app_logo_small.png
+
   fonts:
     - family: Sora
       fonts:

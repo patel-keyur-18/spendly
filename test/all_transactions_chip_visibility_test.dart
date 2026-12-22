@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spendly/core/db/database.dart';
-import 'package:spendly/features/expenses/all_transactions_screen.dart';
+import 'package:spendly/platforms/macos/screens/macos_transactions_screen.dart';
 
 CategoryRow _category(int id) => CategoryRow(
   id: id,
