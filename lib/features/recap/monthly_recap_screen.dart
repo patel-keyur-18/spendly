@@ -183,17 +183,6 @@ class _MonthlyRecapScreenState extends ConsumerState<MonthlyRecapScreen> {
     final count = report.expenses.length;
     final across =
         'spent across ${count == 1 ? '1 expense' : '$count expenses'}';
-    if (count == 0) {
-      return [
-        _Slide(
-          color: UiPalette.primaryDeep,
-          lead: '$month, wrapped',
-          big: total.show(),
-          rest: 'No expenses recorded this month.',
-        ),
-      ];
-    }
-
     final over = summary.hasBudget && !summary.isPositive;
     final saved = summary.savings;
     final slides = [
@@ -202,14 +191,16 @@ class _MonthlyRecapScreenState extends ConsumerState<MonthlyRecapScreen> {
         color: over ? const Color(0xFFB45309) : UiPalette.primaryDeep,
         lead: '$month, wrapped',
         big: total.show(),
-        rest: !summary.hasBudget
+        rest: count == 0
+            ? 'No expenses recorded this month.'
+            : !summary.hasBudget
             ? '$across. No monthly budget was set.'
             : over
             ? '$across, ${saved!.abs().show()} over your budget'
             : saved!.minor == 0
             ? '$across, exactly your budget'
             : '$across, ${saved.show()} under your budget',
-        art: summary.hasBudget
+        art: summary.hasBudget && count > 0
             ? Padding(
                 padding: const EdgeInsets.only(top: 26),
                 child: UiBar(

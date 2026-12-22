@@ -1,17 +1,22 @@
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:spendly/core/db/database.dart';
 import 'package:spendly/core/ui/ui.dart';
 import 'package:spendly/features/accounts/accounts_screen.dart';
 import 'package:spendly/features/budgets/budget_setup_screen.dart';
 import 'package:spendly/features/categories/category_edit_screen.dart';
 import 'package:spendly/features/categories/category_manager_screen.dart';
+import 'package:spendly/features/expenses/all_transactions_screen.dart';
+import 'package:spendly/features/expenses/expense_repository.dart'
+    show monthBounds;
 import 'package:spendly/features/expenses/quick_add_screen.dart';
 import 'package:spendly/features/expenses/recurring_screen.dart';
 import 'package:spendly/features/goals/goals_screen.dart';
 import 'package:spendly/features/ledger/income_screen.dart';
 import 'package:spendly/features/ledger/transfer_screen.dart';
+import 'package:spendly/features/reports/monthly_report_screen.dart';
 
 import 'harness.dart';
 import 'seed.dart';
@@ -298,4 +303,143 @@ void main() {
       expect(find.text('1 of 4'), findsOneWidget);
     },
   );
+
+  // Leaving while the save button shows its tick used to close the screen
+  // underneath as well.
+  flow(
+    'leaving a category during the saved tick closes only that screen',
+    (db, ids) => opener((c) async {
+      final row = await (db.select(
+        db.categories,
+      )..where((x) => x.id.equals(ids['Fitness']!))).getSingle();
+      if (c.mounted) openCategoryEdit(c, existing: row);
+    }),
+    (t, db) async {
+      await tapText(t, 'open');
+      await t.tap(find.text('Save category'));
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 60)));
+      await t.pump(const Duration(milliseconds: 100));
+      await t.tap(find.bySemanticsLabel('Close').last);
+      await settle(t);
+      expect(find.text('open'), findsOneWidget);
+    },
+  );
+
+  flow(
+    'Back during the saved tick of Add expense closes only that screen',
+    (_, _) => opener(openQuickAddScreen),
+    (t, db) async {
+      final before = (await read(t, () => expenses(db))).length;
+      await tapText(t, 'open');
+      await keys(t, '5');
+      await t.tap(find.text('Save expense'));
+      for (var i = 0; i < 6; i++) {
+        await t.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 15)),
+        );
+        await t.pump(const Duration(milliseconds: 15));
+      }
+      await t.binding.handlePopRoute();
+      await settle(t);
+      expect(find.text('Discard this expense?'), findsNothing);
+      expect(find.text('open'), findsOneWidget);
+      expect((await read(t, () => expenses(db))).length, before + 1);
+    },
+  );
+
+  for (final (size, keyboard) in [
+    (const Size(390, 844), 336.0),
+    (const Size(375, 667), 260.0),
+  ]) {
+    flow(
+      'typing a note on a ${size.width.round()} by ${size.height.round()} '
+      'phone keeps Save above the keyboard and offers past notes',
+      (_, _) => const QuickAddScreen(),
+      (t, db) async {
+        t.view.physicalSize = size * 2;
+        await settle(t);
+        await t.tap(find.byType(TextField));
+        t.view.viewInsets = FakeViewPadding(bottom: keyboard * 2);
+        addTearDown(t.view.resetViewInsets);
+        await settle(t);
+        expect(t.takeException(), isNull);
+        expect(
+          t.getRect(find.text('Save expense')).bottom,
+          lessThan(size.height - keyboard),
+        );
+        await t.enterText(find.byType(TextField), 'Lun');
+        await settle(t);
+        expect(find.text('Lunch'), findsOneWidget);
+        expect(t.getSize(find.text('Lunch')).height, greaterThan(10));
+      },
+    );
+  }
+
+  flow(
+    'a search ignores the category filter it hides',
+    (_, ids) => AllTransactionsScreen(
+      initialRange: monthBounds(now),
+      title: 'All transactions',
+      showRangeSwitcher: true,
+      initialCategoryIds: {ids['Food']!},
+    ),
+    (t, db) async {
+      await tapLabel(t, 'Search transactions');
+      await t.enterText(find.byType(TextField), 'Winter');
+      await settle(t);
+      expect(find.text('Winter jacket'), findsOneWidget);
+    },
+  );
+
+  testWidgets('the Reports tab moves on when a new month begins', (t) async {
+    await t.runAsync(loadAppFonts);
+    t.view.physicalSize = const Size(780, 1688);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    addTearDown(() => debugDisableShadows = true);
+    final db = (await t.runAsync(() => seededDatabase(now)))!;
+    final last = DateTime(now.year, now.month - 1);
+    final month = ValueNotifier(last);
+    await t.pumpWidget(
+      appFor(
+        db,
+        ValueListenableBuilder(
+          valueListenable: month,
+          builder: (_, m, _) => MonthlyReportScreen(month: m, isTab: true),
+        ),
+      ),
+    );
+    await settle(t);
+    String name(DateTime m) =>
+        DateFormat(m.year == now.year ? 'MMMM' : 'MMMM yyyy').format(m);
+    expect(find.text(name(last)), findsOneWidget);
+    month.value = now;
+    await settle(t);
+    expect(find.text(name(now)), findsOneWidget);
+    await finish(t, db);
+    debugDisableShadows = true;
+  });
+
+  testWidgets('a sheet never shows the page under its lower edge', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: uiTheme(Brightness.light),
+        home: opener(
+          (c) => showUiSheet<void>(
+            c,
+            title: 'Sheet',
+            builder: (_) => const SizedBox(height: 300),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    final height = t.view.physicalSize.height / t.view.devicePixelRatio;
+    final filler = find.byKey(uiSheetFillerKey);
+    for (var i = 0; i < 40; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+      if (filler.evaluate().isEmpty) continue;
+      expect(t.getRect(filler).bottom, greaterThanOrEqualTo(height));
+    }
+  });
 }

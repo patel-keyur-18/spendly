@@ -389,8 +389,7 @@ class _TagEditSheetState extends ConsumerState<TagEditSheet> {
     }
     if (!mounted) return;
     setState(() => _done = true);
-    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
-    if (mounted) Navigator.of(context).pop(id);
+    await closeAfterTick(context, id);
   }
 
   Future<void> _showOverlapDialog() async {

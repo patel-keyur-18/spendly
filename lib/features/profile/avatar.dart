@@ -10,7 +10,7 @@ const avatarColors = <Color>[
   UiPalette.amberFill,
   Color(0xFF14B8A6),
   UiPalette.primary,
-  UiPalette.redFill,
+  Color(0xFFD946EF),
 ];
 
 Color avatarColorAt(int? index) =>

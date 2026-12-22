@@ -30,6 +30,7 @@ final reportProvider = StreamProvider.family<ReportData, DateRange>((
       end: end,
       expenses: expenses,
       previousTotal: previousTotal,
+      now: DateTime.now(),
       categoriesById: categoriesById,
     );
   });

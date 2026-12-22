@@ -201,7 +201,6 @@ class _ExportRowState extends State<ExportRow> {
   Future<void> _export({required bool pdf}) async {
     if (_busy) return;
     _set(pdf, _ExportState.busy);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final safe = widget.title.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-');
       if (pdf) {
@@ -227,7 +226,9 @@ class _ExportRowState extends State<ExportRow> {
       if (mounted) _set(pdf, _ExportState.done);
       await Future<void>.delayed(const Duration(milliseconds: 1200));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+      // Above everything: on a trip this row sits in a sheet, which would
+      // hide a snack bar.
+      if (mounted) showUiToast(context, 'Export failed: $e');
     } finally {
       if (mounted) _set(pdf, _ExportState.idle);
     }

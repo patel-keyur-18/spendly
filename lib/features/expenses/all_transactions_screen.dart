@@ -106,6 +106,10 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   bool _searching = false;
+
+  /// The page already on screen and what it was for, kept up while a longer
+  /// one loads. Falling back to a spinner would throw the scroll position away.
+  (Object, List<ExpenseRow>)? _loaded;
   String _search = '';
 
   String get _categoryKey => (_selectedCategoryIds.toList()..sort()).join(',');
@@ -118,7 +122,9 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
         search: _search,
         range: _range,
         limit: _limit,
-        categoryKey: _categoryKey,
+        // A search looks across everything; the filter row isn't on screen
+        // then, so it must not narrow the results unseen.
+        categoryKey: _isSearching ? '' : _categoryKey,
         now: now,
       );
 
@@ -183,6 +189,8 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
     });
   }
 
+  static DateTime _earlier(DateTime a, DateTime b) => a.isBefore(b) ? a : b;
+
   Future<void> _pickCustomRange() async {
     final now = DateTime.now();
     final picked = await showDateRangePicker(
@@ -191,7 +199,11 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
       lastDate: DateTime(now.year, now.month, now.day),
       initialDateRange: DateTimeRange(
         start: _range.$1,
-        end: _range.$2.subtract(const Duration(days: 1)),
+        // This month's range runs past today, which the picker won't accept.
+        end: _earlier(
+          _range.$2.subtract(const Duration(days: 1)),
+          DateTime(now.year, now.month, now.day),
+        ),
       ),
     );
     if (picked == null) return;
@@ -297,7 +309,13 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final key = _key(now);
-    final async = ref.watch(expensesInRangeProvider(key));
+    var async = ref.watch(expensesInRangeProvider(key));
+    final query = (key.$1, key.$2, key.$4, key.$5);
+    if (async.hasValue) {
+      _loaded = (query, async.value!);
+    } else if (!async.hasError && _loaded?.$1 == query) {
+      async = AsyncData(_loaded!.$2);
+    }
     final byId = ref.watch(categoriesByIdProvider);
     final inRange =
         ref.watch(categoriesInRangeProvider((_range.$1, _range.$2))).value ??
@@ -415,7 +433,11 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
           final at = i - top.length;
           final item = items[at];
           if (item is DateTime) {
-            return DayGroupHeader(item, total: dayTotals[item]!);
+            return DayGroupHeader(
+              item,
+              total: dayTotals[item]!,
+              first: at == 0,
+            );
           }
           final e = item as ExpenseRow;
           final tile = Padding(
@@ -512,8 +534,17 @@ class _DaysCard extends ConsumerWidget {
       for (final e in report?.expenses ?? const <ExpenseRow>[])
         if (categoryIds.isEmpty || categoryIds.contains(e.categoryId)) e,
     ];
+    // Categories left out of totals are left out here too, so a day's figure
+    // agrees with the total beside it and with Home. Filtering to one shows it.
+    final leftOut = {
+      if (categoryIds.isEmpty)
+        for (final (c, _, _)
+            in report?.ignoredBreakdown ?? const <CategorySlice>[])
+          c.id,
+    };
     final byDay = <DateTime, int>{};
     for (final e in listed) {
+      if (leftOut.contains(e.categoryId)) continue;
       final d = DateTime(e.date.year, e.date.month, e.date.day);
       byDay[d] = (byDay[d] ?? 0) + e.amountMinor;
     }

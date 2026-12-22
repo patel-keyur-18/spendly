@@ -500,7 +500,7 @@ final transfersInTotalsByAccountRangeProvider =
     );
 
 /// Live recurring income series with their pending occurrences — feeds the
-/// Recurring screen's Income tab and the Home due card. Income-side twin of
+/// Recurring screen and Home's "To confirm" tile. Income-side twin of
 /// `recurring_repository.dart`'s `recurringSeriesProvider`.
 final incomeRecurringSeriesProvider =
     StreamProvider<List<IncomeRecurringSeries>>(

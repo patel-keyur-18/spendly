@@ -108,7 +108,7 @@ class NotificationService {
         onIncomeConfirmAction?.call(templateId);
       } else {
         // A plain tap on the notification body: same as expenses, just open
-        // the list (the Income tab) rather than jump straight into a sheet.
+        // the list rather than jump straight into a sheet.
         appNavigatorKey.currentState?.push(
           MaterialPageRoute(builder: (_) => const RecurringScreen()),
         );

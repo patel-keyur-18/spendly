@@ -209,37 +209,75 @@ struct TodayView: View {
     }
 }
 
+/// iPhone allows one tap target in a small widget and several in a medium one,
+/// so small is one big button and medium has a tile per category.
 struct QuickAddView: View {
     let snapshot: Snapshot
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetFamily) private var family
+
+    private var dark: Bool { scheme == .dark }
+    private var ink: Color { dark ? .white : Color(argb: 0xFF14141C) }
 
     var body: some View {
-        let dark = scheme == .dark
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Add expense")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(dark ? Color.white : Color(argb: 0xFF14141C))
-            LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8
-            ) {
-                ForEach(snapshot.quickAdd.prefix(4), id: \.id) { cat in
-                    Link(destination: cat.url) {
-                        CategoryIcon(emoji: cat.icon, size: 20)
-                            .foregroundStyle(cat.tint.mix(with: .white, by: dark ? 0.26 : 0))
-                            .frame(maxWidth: .infinity, minHeight: 46)
+        content
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .containerBackground(for: .widget) {
+                dark ? Color(argb: 0xFF16161F) : Color.white
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if family == .systemSmall {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: "plus")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 60, height: 60)
+                    .background(hero, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                Spacer(minLength: 8)
+                Text("Add expense")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text("\(snapshot.todayTotal) today")
+                    .font(.system(size: 13))
+                    .foregroundStyle(ink.opacity(0.65))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .widgetURL(URL(string: "spendly://quickadd?homeWidget"))
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Add expense")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ink)
+                HStack(spacing: 10) {
+                    ForEach(snapshot.quickAdd.prefix(4), id: \.id) { cat in
+                        Link(destination: cat.url) {
+                            VStack(spacing: 6) {
+                                CategoryIcon(emoji: cat.icon, size: 24)
+                                    .foregroundStyle(cat.tint.mix(with: .white, by: dark ? 0.26 : 0))
+                                    .frame(maxHeight: .infinity)
+                                Text(cat.name)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(ink)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                            }
+                            .padding(.vertical, 12)
+                            .padding(.horizontal, 4)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(
                                 cat.tint.opacity(0.16),
-                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        }
+                        .accessibilityLabel("Add \(cat.name)")
                     }
-                    .accessibilityLabel("Add \(cat.name)")
                 }
             }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .containerBackground(for: .widget) {
-            dark ? Color(argb: 0xFF16161F) : Color.white
         }
     }
 }
@@ -248,11 +286,11 @@ struct MonthView: View {
     let snapshot: Snapshot
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             HStack(spacing: 14) {
                 if snapshot.hasBudget {
                     BudgetRing(percent: snapshot.budgetPct, width: 8)
-                        .frame(width: 66, height: 66)
+                        .frame(width: 64, height: 64)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text("This month").font(.system(size: 13, weight: .medium)).opacity(0.85)
@@ -266,12 +304,12 @@ struct MonthView: View {
                 }
                 Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
             HStack(spacing: 8) {
                 ForEach(snapshot.quickAdd.prefix(4), id: \.id) { cat in
                     Link(destination: cat.url) {
                         CategoryIcon(emoji: cat.icon, size: 17)
-                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 40)
                             .background(
                                 Color.white.opacity(0.18),
                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -300,13 +338,25 @@ struct LockView: View {
         case .accessoryInline:
             Text("\(snapshot.monthTotal) this month")
         case .accessoryCircular:
-            Gauge(value: Double(snapshot.budgetPct), in: 0...100) {
-                Image(systemName: "indianrupeesign")
-            } currentValueLabel: {
-                Text(snapshot.hasBudget ? "\(snapshot.budgetPct)%" : "₹")
+            if snapshot.hasBudget {
+                Gauge(value: Double(snapshot.budgetPct), in: 0...100) {
+                    Image(systemName: "indianrupeesign")
+                } currentValueLabel: {
+                    Text("\(snapshot.budgetPct)%")
+                }
+                .gaugeStyle(.accessoryCircularCapacity)
+                .accessibilityLabel("Budget used, \(snapshot.budgetPct) percent")
+            } else {
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Text(snapshot.monthTotal)
+                        .font(.system(size: 15, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.4)
+                        .padding(5)
+                }
+                .accessibilityLabel("\(snapshot.monthTotal) this month")
             }
-            .gaugeStyle(.accessoryCircularCapacity)
-            .accessibilityLabel("Budget used, \(snapshot.budgetPct) percent")
         default:
             VStack(alignment: .leading, spacing: 1) {
                 Text("This month").font(.system(size: 12, weight: .medium)).opacity(0.8)
@@ -343,8 +393,8 @@ struct SpendlyQuickAddWidget: Widget {
             QuickAddView(snapshot: entry.snapshot)
         }
         .configurationDisplayName("Add expense")
-        .description("Tap a category to add an expense.")
-        .supportedFamilies([.systemSmall])
+        .description("Straight to the number pad, or to a category in the wider size.")
+        .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
 }

@@ -1505,6 +1505,8 @@ page, with drawn icons instead of emojis. Branch `claude/zen-fermi-4sqrhq`; not 
       used to share with the phone.
 - [x] iPhone and Android widgets redrawn. Snapshot keys and links unchanged; `quickAdd` entries
       gained `color` and `glyph`, and amounts drop ".00".
+- [x] Independent review: 30 findings, fixed except small light-mode label contrast (as drawn)
+      and 40-point chips (as drawn).
 - [x] `test/design/`: every screen drawn on sample data in light, and on a small phone in dark
       with 150% text; plus the main money actions driven through the real buttons.
 
@@ -1513,6 +1515,10 @@ Differences from the drawings, on purpose:
 - The number pad keeps "." where "00" was drawn, or paise couldn't be typed.
 - Savings goals have no target date in the database, so they say how much is left instead.
 - Insights now shows every comparable category, not only moves of 30% or more.
+- Reports' daily average (and the exports') counts only days that have happened, so the
+  current month no longer looks cheaper than it is and agrees with Home.
+- iPhone's small Add expense widget is one button: iOS allows a single tap target there, so
+  the old four tiles could only open the app. The medium size has a tile per category.
 - Default and frequently-used accounts are set in the account's edit form, not on the list.
 
 **On-device testing needed:** the feel of the presses and dragging, the widgets on both home

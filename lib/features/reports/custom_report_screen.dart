@@ -262,9 +262,12 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
       const UiSection('By category'),
       CategoryBars(slices: data.breakdown),
       const UiSection('Transactions', bottom: 0),
-      for (final entry in groupExpensesByDay(data.expenses).entries) ...[
+      for (final (i, entry) in groupExpensesByDay(
+        data.expenses,
+      ).entries.indexed) ...[
         DayGroupHeader(
           entry.key,
+          first: i == 0,
           total: entry.value.fold(Money.zero, (sum, e) => sum + e.amount),
         ),
         for (final e in entry.value)

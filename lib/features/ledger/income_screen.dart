@@ -375,7 +375,7 @@ Future<int?> showIncomeEditSheet(
 /// edits freely, and saving both logs the entry and advances the template's
 /// schedule (`LedgerRepository.confirmIncome`) — the reviewed counterpart to
 /// how a recurring expense confirms in one silent tap. Reached from the
-/// Recurring screen's Income tab and from the "Add" notification action.
+/// Recurring screen and from the "Add" notification action.
 Future<int?> showIncomeConfirmSheet(
   BuildContext context, {
   required LedgerEntryRow template,
@@ -396,7 +396,7 @@ Future<int?> showIncomeConfirmSheet(
 ///
 /// A due-or-past [confirmOccurrence] defaults to the scheduled day itself —
 /// the normal confirm flow. An occurrence still in the future means this is
-/// an early confirm (see `_MarkReceivedEarlyButton`): default to today, the
+/// an early confirm ("Received early" on the Recurring screen): default to today, the
 /// day it's actually being received, not the day it was scheduled for.
 DateTime confirmSheetInitialDate({
   required DateTime? confirmOccurrence,
@@ -604,8 +604,7 @@ class _IncomeEditScreenState extends ConsumerState<_IncomeEditScreen> {
   Future<void> _finish(int id) async {
     if (!mounted) return;
     setState(() => _done = true);
-    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
-    if (mounted) Navigator.of(context).pop(id);
+    await closeAfterTick(context, id);
   }
 
   Future<void> _confirmDelete() async {

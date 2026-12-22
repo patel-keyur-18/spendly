@@ -37,6 +37,7 @@ class AccountDetailScreen extends ConsumerStatefulWidget {
 
 class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
   int _limit = _pageSize;
+  ((DateTime, DateTime), List<ExpenseRow>)? _loaded;
   bool _fullYear = false;
   final _scrollController = ScrollController();
 
@@ -86,7 +87,13 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     final range = _range;
     final id = widget.account.id;
     final expenseKey = (id, _limit, range);
-    final expensesAsync = ref.watch(_accountExpensesProvider(expenseKey));
+    var expensesAsync = ref.watch(_accountExpensesProvider(expenseKey));
+    // Keeps the list, and the place in it, while a longer page loads.
+    if (expensesAsync.hasValue) {
+      _loaded = (range, expensesAsync.value!);
+    } else if (!expensesAsync.hasError && _loaded?.$1 == range) {
+      expensesAsync = AsyncData(_loaded!.$2);
+    }
     final ledger =
         ref.watch(_accountLedgerProvider((id, range))).value ??
         const <LedgerEntryRow>[];
@@ -98,8 +105,6 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     final account = accountById[id] ?? widget.account;
 
     final Widget? state = expensesAsync.when(
-      // Keeps the list up while the next page or period loads.
-      skipLoadingOnReload: true,
       loading: () => const SizedBox(height: 240, child: UiLoading()),
       error: (e, _) => UiError(
         message: "Couldn't load transactions.",

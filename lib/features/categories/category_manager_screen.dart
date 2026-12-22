@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -80,7 +81,6 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
       title: title,
       actions: actions,
       back: false,
-      bottom: uiNavClearance,
       controller: _scroll,
       children: [
         Transform.translate(
@@ -158,6 +158,18 @@ class _TileGridState extends State<_TileGrid> {
   Offset _grab = Offset.zero;
   Offset _finger = Offset.zero;
   Timer? _edge;
+
+  /// Once the saved order has caught up, it leads again — it can also change
+  /// without a drag, by restoring a backup.
+  @override
+  void didUpdateWidget(_TileGrid old) {
+    super.didUpdateWidget(old);
+    final order = _order;
+    if (order == null || _held != null) return;
+    if (listEquals(order, [for (final c in widget.categories) c.id])) {
+      _order = null;
+    }
+  }
 
   @override
   void dispose() {

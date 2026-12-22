@@ -387,7 +387,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           double card(int rows) => 20 + rows * 78.0 + (rows - 1) * 4;
           var rows = categories.length <= 4 ? 1 : 2;
           final free = box.maxHeight - chips - save - minGap * 3;
-          if (rows == 2 && !typingNote && free - card(2) < 4 * 45 + 28) {
+          if (rows == 2 && free - card(2) < 4 * 45 + 28) {
             rows = 1;
           }
           final key = ((free - card(rows) - 28) / 4).clamp(38.0, 54.0);
@@ -396,10 +396,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _detailRow(context, box.maxWidth),
-              _categoryGrid(categories, rows),
+              // The keyboard leaves no room for the categories and Save both,
+              // so while a note is typed past notes take their place.
               if (typingNote)
                 Expanded(child: _noteSuggestions(context))
-              else
+              else ...[
+                _categoryGrid(categories, rows),
                 Padding(
                   // Room for the keys' lower edge.
                   padding: const EdgeInsets.only(bottom: 4),
@@ -412,6 +414,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                     }),
                   ),
                 ),
+              ],
               UiCta(
                 label: _isEdit ? 'Save changes' : 'Save expense',
                 done: _done,
@@ -425,6 +428,8 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   }
 
   Future<void> _closeOrConfirm(BuildContext context) async {
+    // Already saving: nothing to discard, and it closes itself in a moment.
+    if (_saving) return;
     if (!_isDirty) {
       Navigator.of(context).pop();
       return;
@@ -486,14 +491,14 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     );
     final rate = rateToString(tag.fxRateMicros!);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Squash(
         onTap: () => _editRate(tag),
         label:
             'About ${home.show()}. Exchange rate, 1 ${tag.fxCurrency} equals '
             '$rate rupees. Tap to change.',
         child: SizedBox(
-          height: 32,
+          height: 44,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1220,23 +1225,20 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     await _checkBudgetAlerts(categoryId, delta);
     if (!mounted) return;
     setState(() => _done = true);
-    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
-    if (!mounted) return;
     // Only a fresh add gets a confirmation — an edit is a correction, not a
     // habit-loop moment worth celebrating.
-    if (_isEdit) {
-      Navigator.of(context).pop();
-    } else {
+    String? confirmation;
+    if (!_isEdit) {
       final categoryName = _categories
           .where((c) => c.id == categoryId)
           .cast<CategoryRow?>()
           .firstOrNull
           ?.name;
-      Navigator.of(context).pop(
-        '${amount.show()} logged'
-        '${categoryName == null ? '' : ' to $categoryName'}',
-      );
+      confirmation =
+          '${amount.show()} logged'
+          '${categoryName == null ? '' : ' to $categoryName'}';
     }
+    await closeAfterTick(context, confirmation);
   }
 
   /// After a write, compare category + overall month totals against their

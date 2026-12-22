@@ -111,7 +111,9 @@ class ProfileScreen extends ConsumerWidget {
       child: Scaffold(
         body: ListView(
           physics: const ClampingScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: uiNavClearance),
+          padding: EdgeInsets.only(
+            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             _Header(
               profile: profile,

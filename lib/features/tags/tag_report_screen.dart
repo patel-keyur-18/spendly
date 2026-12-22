@@ -340,9 +340,12 @@ class _TagDetailScreenState extends ConsumerState<TagDetailScreen> {
           ),
         )
       else
-        for (final entry in groupExpensesByDay(data.expenses).entries) ...[
+        for (final (i, entry) in groupExpensesByDay(
+          data.expenses,
+        ).entries.indexed) ...[
           DayGroupHeader(
             entry.key,
+            first: i == 0,
             total: entry.value.fold(Money.zero, (sum, e) => sum + e.amount),
           ),
           for (final e in entry.value)
@@ -564,7 +567,12 @@ class _DayCardState extends State<_DayCard> {
     ) {
       days.add(d);
     }
-    Money on(DateTime d) => sumMoney(byDay[d] ?? const []);
+    // Leaves out what the trip's total leaves out.
+    final counted = {for (final (c, _, _) in widget.data.breakdown) c.id};
+    Money on(DateTime d) => sumMoney([
+      for (final e in byDay[d] ?? const <ExpenseRow>[])
+        if (counted.contains(e.categoryId)) e,
+    ]);
     final at = (_picked ?? days.length - 1).clamp(0, days.length - 1);
     final df = DateFormat('d MMMM');
     return UiCard(

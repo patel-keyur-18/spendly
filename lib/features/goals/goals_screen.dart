@@ -412,9 +412,7 @@ class _GoalEditSheetState extends ConsumerState<_GoalEditSheet> {
     }
     if (!mounted) return;
     setState(() => _done = true);
-    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
-    if (!mounted) return;
-    Navigator.of(context).pop(id);
+    await closeAfterTick(context, id);
   }
 
   Future<void> _archive() async {

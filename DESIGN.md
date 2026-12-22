@@ -18,7 +18,7 @@ colors:
   card-dark: "#16161F"
   card-dark-2: "#1D1D28"
   ink-dark: "#F4F4F8"
-  ink-dark-dim: "#8B8B9C"
+  ink-dark-dim: "#9A9AAB"
   hairline-dark: "#26262F"
   nav-plum-light: "#1B1533"
   nav-plum-dark: "#201A3D"
@@ -48,10 +48,10 @@ typography:
     fontWeight: 500
 rounded:
   chip: "100px"
-  card: "22px"
-  hero: "26px"
-  button: "16px"
-  icon: "13px"
+  card: "26px"
+  hero: "32px"
+  button: "18px"
+  icon: "14px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -71,12 +71,12 @@ components:
     rounded: "{rounded.card}"
     padding: "20px"
   chip-selected:
-    backgroundColor: "{colors.ledger-indigo}"
+    backgroundColor: "{colors.ink-light}"
     textColor: "#FFFFFF"
     rounded: "{rounded.chip}"
   chip-ghost:
     backgroundColor: "{colors.card-light}"
-    textColor: "{colors.ink-light-dim}"
+    textColor: "{colors.ink-light}"
     rounded: "{rounded.chip}"
 ---
 

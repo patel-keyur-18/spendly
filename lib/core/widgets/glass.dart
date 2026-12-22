@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 
 /// Frosted glass surface: blurred translucent tint + hairline border. The
-/// shared primitive behind [AppCard] (`app_card.dart`) and [showGlassSheet]
-/// below — anything drawn behind this widget is blurred by
+/// shared primitive behind [AppCard] (`app_card.dart`) — anything drawn behind this widget is blurred by
 /// [AppRadius.glassBlurSigma] before the tint/border paint on top.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({

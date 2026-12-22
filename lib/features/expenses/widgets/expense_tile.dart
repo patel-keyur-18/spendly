@@ -50,6 +50,7 @@ class DayGroupHeader extends StatelessWidget {
     this.day, {
     required this.total,
     this.showTotal = true,
+    this.first = false,
     super.key,
   });
 
@@ -60,11 +61,14 @@ class DayGroupHeader extends StatelessWidget {
   /// Off for a day with no spending in it, such as one holding only income.
   final bool showTotal;
 
+  /// Nothing above it: later ones already get space from the row before.
+  final bool first;
+
   @override
   Widget build(BuildContext context) => UiSection(
     dayHeading(day),
     size: 15,
-    top: 8,
+    top: first ? 8 : 0,
     trailing: !showTotal
         ? null
         : Text(
@@ -126,8 +130,11 @@ class ExpenseTile extends ConsumerWidget {
         ? 'Expense'
         : switch ((showDay, hasNote)) {
             // The icon already says which category, so a dated row is just
-            // its day; search results spell it out, having matched on it.
-            (true, true) when style == ExpenseTileStyle.tinted => '$name, $day',
+            // its day; Home and search results spell it out.
+            (true, true)
+                when style == ExpenseTileStyle.tinted ||
+                    style == ExpenseTileStyle.card =>
+              '$name, $day',
             (true, _) => toBeginningOfSentenceCase(day),
             (false, true) => '$name, $where',
             (false, false) => where,

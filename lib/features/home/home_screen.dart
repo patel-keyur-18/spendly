@@ -60,7 +60,7 @@ class HomeScreen extends ConsumerWidget {
           uiGutter,
           MediaQuery.paddingOf(context).top,
           uiGutter,
-          uiNavClearance + MediaQuery.viewPaddingOf(context).bottom,
+          24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           _Greeting(onOpenProfile: onOpenProfile),
@@ -101,7 +101,7 @@ class HomeScreen extends ConsumerWidget {
             ),
           UiSection(
             'Recent',
-            action: recent.isEmpty ? null : 'View all',
+            action: 'View all',
             onAction: () =>
                 _openTransactions(context, monthBounds(DateTime.now())),
           ),
@@ -371,13 +371,12 @@ class _Tile extends StatelessWidget {
             style: sora(figureSize, 36, color: figureColor ?? ui.text),
           ),
           const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              line,
-              maxLines: 1,
-              style: inter(13, 18, color: lineColor ?? ui.dim),
-            ),
+          Text(
+            line,
+            // Bigger text gets a second line before it gets cut.
+            maxLines: MediaQuery.textScalerOf(context).scale(10) > 12 ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: inter(13, 18, color: lineColor ?? ui.dim),
           ),
         ],
       ),

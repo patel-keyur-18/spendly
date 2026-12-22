@@ -279,7 +279,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
           message:
               'Nothing repeats yet. Add rent, a subscription or your salary '
               "and you'll be reminded when it's due.",
-          action: 'Add something that repeats',
+          action: 'Add something',
           onAction: _add,
         ),
       );
@@ -344,7 +344,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(left: 12, bottom: 10),
             child: Text(
               running.length == 1 ? '1 payment' : '${running.length} payments',
               style: inter(13, 18, color: ui.dim),

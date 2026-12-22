@@ -557,6 +557,9 @@ class UiError extends StatelessWidget {
   );
 }
 
+@visibleForTesting
+const uiSheetFillerKey = ValueKey('sheet-filler');
+
 /// Bottom sheet with a grab handle and a springy rise.
 Future<T?> showUiSheet<T>(
   BuildContext context, {
@@ -581,63 +584,78 @@ Future<T?> showUiSheet<T>(
           ),
     builder: (sheetContext) {
       final ui = sheetContext.ui;
-      return Material(
-        color: ui.card,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              10,
-              20,
-              14 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: ui.line,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // The spring lifts the sheet a little past its place; this keeps
+          // the page from showing underneath while it does.
+          Positioned(
+            key: uiSheetFillerKey,
+            left: 0,
+            right: 0,
+            bottom: -80,
+            height: 81,
+            child: ColoredBox(color: ui.card),
+          ),
+          Material(
+            color: ui.card,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  10,
+                  20,
+                  14 + MediaQuery.viewInsetsOf(sheetContext).bottom,
                 ),
-                const SizedBox(height: 12),
-                if (title != null) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: sora(
-                              20,
-                              28,
-                              weight: FontWeight.w600,
-                              color: ui.text,
-                            ),
-                          ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: ui.line,
+                          borderRadius: BorderRadius.circular(3),
                         ),
                       ),
-                      ?titleTrailing,
+                    ),
+                    const SizedBox(height: 12),
+                    if (title != null) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: sora(
+                                  20,
+                                  28,
+                                  weight: FontWeight.w600,
+                                  color: ui.text,
+                                ),
+                              ),
+                            ),
+                          ),
+                          ?titleTrailing,
+                        ],
+                      ),
+                      const SizedBox(height: 14),
                     ],
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                Flexible(child: Builder(builder: builder)),
-              ],
+                    Flexible(child: Builder(builder: builder)),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       );
     },
   );

@@ -233,8 +233,8 @@ Four scenarios that best show how the pieces interact:
 
 **Quick Add → dashboard → widget.**
 User submits Quick Add → `ExpenseRepository` writes the row → Drift's `.watch()` stream
-re-emits → dashboard `StreamProvider`s (`dashboard_providers.dart`) rebuild the donut/trend/
-budget bar → `quick_add_screen.dart` explicitly calls `refreshWidgets(ref)` → fresh one-shot
+re-emits → dashboard `StreamProvider`s (`dashboard_providers.dart`) rebuild the budget ring,
+bars and tiles → `quick_add_screen.dart` explicitly calls `refreshWidgets(ref)` → fresh one-shot
 reads rebuild the snapshot → `WidgetBridge().write()` saves it and calls
 `HomeWidget.updateWidget` → native `reloadTimelines`/broadcast → widget UI updates.
 

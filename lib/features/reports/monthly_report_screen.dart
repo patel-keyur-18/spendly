@@ -45,12 +45,23 @@ class MonthlyReportScreen extends ConsumerStatefulWidget {
 }
 
 class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
-  late final DateTime _anchor = DateTime(widget.month.year, widget.month.month);
+  late DateTime _anchor = DateTime(widget.month.year, widget.month.month);
   late DateTime _month = _anchor;
 
   /// Last loaded report, kept on screen while the next month loads so the
   /// page doesn't blink between months.
   ReportData? _shown;
+
+  /// The tab stays alive as long as the app does, so a new month has to move
+  /// it on.
+  @override
+  void didUpdateWidget(MonthlyReportScreen old) {
+    super.didUpdateWidget(old);
+    final month = DateTime(widget.month.year, widget.month.month);
+    if (month == _anchor) return;
+    _anchor = month;
+    _month = month;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +90,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
         ? 'Reports'
         : '${DateFormat('MMMM').format(_month)} report';
 
-    if (data == null) {
+    if (data == null || async.hasError) {
       return UiStatePage(
         title: title,
         actions: actions,
@@ -99,7 +110,6 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       title: title,
       actions: actions,
       back: !widget.isTab,
-      bottom: widget.isTab ? uiNavClearance : 24,
       children: [
         Rise(
           child: _MonthsHero(
@@ -119,7 +129,15 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
             ),
           )
         else
-          ..._details(context, data, bounds),
+          // Another month's figures, still up while this one loads: look, but
+          // don't open or export them under the wrong name.
+          IgnorePointer(
+            ignoring: data.start != _month,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _details(context, data, bounds),
+            ),
+          ),
       ],
     );
   }

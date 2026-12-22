@@ -58,8 +58,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         );
     if (!mounted) return;
     setState(() => _done = true);
-    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
-    if (mounted) Navigator.of(context).pop();
+    await closeAfterTick<void>(context);
   }
 
   @override

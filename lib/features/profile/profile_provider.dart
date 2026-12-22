@@ -27,7 +27,7 @@ class Profile {
   /// rendering — see `avatar.dart`.
   final Uint8List? photoBytes;
 
-  /// Index into `avatarGradients` (FR-54); null = default gradient (index 0).
+  /// Index into `avatarColors` (FR-54); null = the default (index 0).
   final int? avatarColorIndex;
 
   bool get isEmpty => name.isEmpty && email.isEmpty && phone.isEmpty;

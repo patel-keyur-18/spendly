@@ -289,9 +289,5 @@ TextStyle sora(
   color: color,
 );
 
-/// Space reserved under scrolling content on the four main tabs so the last
-/// row clears the floating bar.
-const uiNavClearance = 112.0;
-
 /// Side margin of every screen.
 const uiGutter = 16.0;

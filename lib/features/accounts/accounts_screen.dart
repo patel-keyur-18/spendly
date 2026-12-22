@@ -17,7 +17,7 @@ import 'widgets/account_cards.dart';
 /// Curated emoji set for a custom account type's icon (schema v20) — themed
 /// for what an account IS (a loan, a goal, a fund), not what it's spent on
 /// like Categories' set is. No emoji-keyboard dependency, same reasoning as
-/// `category_edit_sheet.dart`'s own list.
+/// `category_edit_screen.dart`'s own list.
 const _accountIconChoices = [
   '🏦',
   '💳',
@@ -471,9 +471,7 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
     }
     if (!mounted) return;
     setState(() => _done = true);
-    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
-    if (!mounted) return;
-    Navigator.of(context).pop((id: id, archived: false));
+    await closeAfterTick(context, (id: id, archived: false));
   }
 
   Future<void> _archive(bool archived) async {

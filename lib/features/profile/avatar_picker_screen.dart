@@ -75,9 +75,7 @@ class _AvatarPickerScreenState extends ConsumerState<AvatarPickerScreen> {
         );
     if (!mounted) return;
     setState(() => _done = true);
-    if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
-    if (!mounted) return;
-    Navigator.of(context).pop();
+    await closeAfterTick<void>(context);
   }
 
   @override
@@ -161,7 +159,7 @@ class _ColourTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  static const _names = ['Pink', 'Amber', 'Teal', 'Indigo', 'Red'];
+  static const _names = ['Pink', 'Amber', 'Teal', 'Indigo', 'Fuchsia'];
 
   @override
   Widget build(BuildContext context) => Squash(

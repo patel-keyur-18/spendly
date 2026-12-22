@@ -287,3 +287,16 @@ class UiReview extends StatelessWidget {
     );
   }
 }
+
+/// Lets a save button's tick land, then closes the screen or sheet with
+/// [result].
+///
+/// Only if it is still the one in front. Someone can leave during the tick —
+/// the cross, a swipe back, a tap outside a sheet — and closing again then
+/// would take the screen underneath with it.
+Future<void> closeAfterTick<T>(BuildContext context, [T? result]) async {
+  final route = ModalRoute.of(context);
+  if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
+  if (!context.mounted || route?.isCurrent != true) return;
+  Navigator.of(context).pop(result);
+}

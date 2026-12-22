@@ -41,9 +41,17 @@ Future<void> refreshWidgets(Ref ref) async {
   };
   final budget = effectiveOverallBudget(rawBudget, perCategoryBudgets, ignored);
 
-  // Trend: reuse the same pure bucketing the dashboard uses.
+  // Trend: reuse the same pure bucketing the dashboard uses, leaving out the
+  // same categories.
   final lastSix = await expenses.watchLastNMonths(6).first;
-  final trend = trendBuckets(lastSix, 6, now);
+  final trend = trendBuckets(
+    [
+      for (final e in lastSix)
+        if (!ignored.contains(e.categoryId)) e,
+    ],
+    6,
+    now,
+  );
 
   // Quick-add: active categories, last-used moved to the front (mirrors Quick
   // Add's own preselection), capped to 4 by the snapshot builder.
