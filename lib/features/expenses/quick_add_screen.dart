@@ -348,7 +348,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
             onBack: () => _closeOrConfirm(context),
           ),
           Transform.translate(
-            offset: const Offset(0, -4),
+            offset: const Offset(0, -6),
             child: UiAmount(
               _amount,
               symbol: _amountSymbol,
@@ -359,10 +359,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           ),
           _conversionLine(),
           Transform.translate(
-            offset: const Offset(0, -4),
+            offset: const Offset(0, -5),
             child: _noteField(context),
           ),
-          SizedBox(height: short ? 8 : 26),
+          SizedBox(height: short ? 8 : 25),
         ],
       ),
     );
@@ -390,7 +390,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           if (rows == 2 && !typingNote && free - card(2) < 4 * 45 + 28) {
             rows = 1;
           }
-          final key = ((free - card(rows) - 28) / 4).clamp(38.0, 56.0);
+          final key = ((free - card(rows) - 28) / 4).clamp(38.0, 54.0);
 
           return Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

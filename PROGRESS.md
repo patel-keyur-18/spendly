@@ -1492,3 +1492,28 @@ the notification body; tap "Add" and confirm it opens the confirm sheet prefille
 Recurring screen instead; confirm iOS shows the same "Add" button (requires the category
 registration to have taken on a real device — untestable in this environment).
 
+---
+
+## Page redesign (phone app and widgets) — done, waiting for review
+
+Requested 2026-12-22: keep the theme, redesign every page. The owner picked one drawing per
+page, with drawn icons instead of emojis. Branch `claude/zen-fermi-4sqrhq`; not merged.
+
+- [x] New shared kit in `lib/core/ui/`; every phone screen rebuilt on it. Repositories, the
+      schema and the backup format are untouched (still v23 / see `docs/backup-schema.md`).
+- [x] Mac app unchanged: it got its own copies of the lock screen, day header and button it
+      used to share with the phone.
+- [x] iPhone and Android widgets redrawn. Snapshot keys and links unchanged; `quickAdd` entries
+      gained `color` and `glyph`, and amounts drop ".00".
+- [x] `test/design/`: every screen drawn on sample data in light, and on a small phone in dark
+      with 150% text; plus the main money actions driven through the real buttons.
+
+Differences from the drawings, on purpose:
+
+- The number pad keeps "." where "00" was drawn, or paise couldn't be typed.
+- Savings goals have no target date in the database, so they say how much is left instead.
+- Insights now shows every comparable category, not only moves of 30% or more.
+- Default and frequently-used accounts are set in the account's edit form, not on the list.
+
+**On-device testing needed:** the feel of the presses and dragging, the widgets on both home
+screens, app lock, camera and photo pickers, notifications.

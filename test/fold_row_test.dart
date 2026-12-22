@@ -31,6 +31,23 @@ void main() {
     });
   });
 
+  group('foldAround', () {
+    const all = ['a', 'b', 'c', 'd', 'e', 'f'];
+
+    test('a visible choice leaves the row as it is', () {
+      expect(foldAround(all, 'b', max: 4), ['a', 'b', 'c', 'd']);
+    });
+
+    test('a choice made in the popup takes the last place', () {
+      expect(foldAround(all, 'f', max: 4), ['a', 'b', 'c', 'f']);
+    });
+
+    test('a value no longer offered still shows as chosen', () {
+      expect(foldAround(all, 'z', max: 4), ['a', 'b', 'c', 'z']);
+      expect(foldAround(['a', 'b'], 'z', max: 4), ['a', 'b', 'z']);
+    });
+  });
+
   group('shareWidth', () {
     test('spare room is shared evenly', () {
       expect(shareWidth([50, 70], 140), [60, 80]);

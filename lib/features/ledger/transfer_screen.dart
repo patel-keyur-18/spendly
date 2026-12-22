@@ -291,7 +291,7 @@ class _TransferScreenState extends ConsumerState<_TransferScreen> {
         ),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.only(top: 6, bottom: 12),
             child: Center(child: UiAmount(_amount, size: 60, lineHeight: 74)),
           ),
         ),
@@ -313,7 +313,7 @@ class _TransferScreenState extends ConsumerState<_TransferScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         UiKeypad(
           onKey: (k) => setState(() => _amount = applyAmountKey(_amount, k)),
         ),

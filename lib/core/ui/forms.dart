@@ -230,7 +230,7 @@ class UiChoiceCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: inter(
                         16,
-                        24,
+                        22,
                         weight: FontWeight.w600,
                         color: ui.text,
                       ),

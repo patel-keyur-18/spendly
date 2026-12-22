@@ -249,6 +249,20 @@ class _Swatch extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
+              if (selected)
+                for (final (reach, ring) in [(5.5, color), (3.0, ui.card)])
+                  Positioned(
+                    left: -reach,
+                    top: -reach,
+                    right: -reach,
+                    bottom: -reach,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: ring,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
               AnimatedContainer(
                 duration: context.calm
                     ? Duration.zero
@@ -258,16 +272,6 @@ class _Swatch extends StatelessWidget {
                 height: 44,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(selected ? 22 : 16),
-                  boxShadow: selected
-                      ? [
-                          BoxShadow(color: color, spreadRadius: 5.5),
-                          BoxShadow(color: ui.card, spreadRadius: 3),
-                        ]
-                      : null,
-                ),
-                foregroundDecoration: BoxDecoration(
                   color: color,
                   borderRadius: BorderRadius.circular(selected ? 22 : 16),
                 ),

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spendly/core/widgets/amount_keypad.dart';
+import 'package:spendly/core/ui/ui.dart';
 
 void main() {
   test('digits replace leading zero, then append', () {

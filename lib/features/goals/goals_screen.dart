@@ -126,7 +126,7 @@ class _GoalCard extends ConsumerWidget {
     final done = goal.isComplete;
     final pct = '${(goal.progressRatio * 100).round()}%';
     final text = inter(14, 20, color: ui.text);
-    return Squash(
+    final card = Squash(
       onTap:
           onTap ??
           () => Navigator.of(context).push(
@@ -208,20 +208,8 @@ class _GoalCard extends ConsumerWidget {
                           iconSize: 28,
                         )
                       else
-                        Squash(
-                          onTap: () => _adjust(context, ref, goal, isAdd: true),
-                          label: 'Add money to ${goal.name}',
-                          sx: 0.84,
-                          sy: 0.8,
-                          child: UiIconBox(
-                            Icons.add_rounded,
-                            color,
-                            size: 54,
-                            radius: 20,
-                            solid: true,
-                            iconSize: 28,
-                          ),
-                        ),
+                        // Its button sits on top, outside the card's own.
+                        const SizedBox.square(dimension: 54),
                     ],
                   ),
                   SizedBox(height: large ? 74 : 23),
@@ -260,6 +248,30 @@ class _GoalCard extends ConsumerWidget {
           ],
         ),
       ),
+    );
+    if (done) return card;
+    return Stack(
+      children: [
+        card,
+        Positioned(
+          top: 20,
+          right: 20,
+          child: Squash(
+            onTap: () => _adjust(context, ref, goal, isAdd: true),
+            label: 'Add money to ${goal.name}',
+            sx: 0.84,
+            sy: 0.8,
+            child: UiIconBox(
+              Icons.add_rounded,
+              color,
+              size: 54,
+              radius: 20,
+              solid: true,
+              iconSize: 28,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

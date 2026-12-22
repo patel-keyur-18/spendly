@@ -61,29 +61,3 @@ class GlassSurface extends StatelessWidget {
     );
   }
 }
-
-/// Bottom sheet with a glass surface instead of a flat opaque one — the
-/// shared shell for every add/edit sheet (Transfer, Account, Income, Goal,
-/// Category, Tag, ...). Drop-in replacement for the repeated
-/// `showModalBottomSheet(context: ..., isScrollControlled: true,
-/// backgroundColor: scaffoldBackgroundColor, shape: RoundedRectangleBorder(
-/// borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.card))))`
-/// boilerplate every one of those screens used to hand-roll — this owns
-/// `backgroundColor`/`shape` so call sites don't repeat them.
-Future<T?> showGlassSheet<T>(
-  BuildContext context, {
-  required WidgetBuilder builder,
-  bool isScrollControlled = true,
-}) {
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: isScrollControlled,
-    backgroundColor: Colors.transparent,
-    builder: (context) => GlassSurface(
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(AppRadius.card),
-      ),
-      child: builder(context),
-    ),
-  );
-}

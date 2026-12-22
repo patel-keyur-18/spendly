@@ -1,13 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../money/money.dart';
-import '../widgets/amount_keypad.dart' show applyAmountKey;
 import 'controls.dart';
 import 'motion.dart';
 import 'surfaces.dart';
 import 'ui_theme.dart';
 
-export '../widgets/amount_keypad.dart' show applyAmountKey;
+/// Apply a keypad key to the current amount string. Pure so it's unit-testable.
+/// Keys: '0'-'9', '.', 'del'. Blocks a 3rd decimal (money is 2 places).
+String applyAmountKey(String amount, String key) {
+  if (key == 'del') {
+    return amount.length > 1 ? amount.substring(0, amount.length - 1) : '0';
+  }
+  if (key == '.') {
+    return amount.contains('.') ? amount : '$amount.';
+  }
+  final dot = amount.indexOf('.');
+  if (dot >= 0 && amount.length - dot > 2) return amount; // already 2 decimals
+  return amount == '0' ? key : amount + key;
+}
 
 /// The number pad. [raised] keys look like real buttons and sink when
 /// pressed; flat ones only show while touched.

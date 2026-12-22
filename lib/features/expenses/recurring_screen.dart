@@ -371,7 +371,12 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
         if (items.isNotEmpty) ...[
           UiSection(
             title,
-            top: due.isEmpty && i == 0 ? 0 : 14,
+            // The last waiting row already leaves ten of the fourteen.
+            top: i > 0
+                ? 14
+                : due.isEmpty
+                ? 0
+                : 4,
             inset: 0,
             bottom: 0,
           ),

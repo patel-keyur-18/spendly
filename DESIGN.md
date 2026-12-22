@@ -12,8 +12,8 @@ colors:
   paper-light: "#F5F5F7"
   card-light: "#FFFFFF"
   ink-light: "#14141C"
-  ink-light-dim: "#6B6B7B"
-  hairline-light: "#ECECF1"
+  ink-light-dim: "#666675"
+  hairline-light: "#E9E9EF"
   void-dark: "#0B0B12"
   card-dark: "#16161F"
   card-dark-2: "#1D1D28"
@@ -84,121 +84,58 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Midnight Ledger"**
+This describes the phone app since the December 2026 redesign, chosen page by page by the
+owner. Code: `lib/core/ui/` (one import, `ui.dart`). The Mac app deliberately keeps the
+earlier look through `lib/core/theme/` and `lib/core/widgets/`; nothing below applies to it.
 
-Spendly reads as a well-kept ledger under lamp light: dark, confident surfaces — near-black indigo (`#0B0B12`) in dark mode, a cool off-white (`#F5F5F7`) in light — punctuated by exactly one recurring warm signature, the indigo→pink brand gradient, reserved for the moments that matter (the hero total, the primary save action, the FAB). Everything else stays quiet: flat neutral cards with hairline borders, Sora for numbers and section titles, Inter for everything read at length. The bottom navigation breaks from both the card surface and the background entirely into its own deep indigo-plum (`#1B1533` / `#201A3D`), a small deliberate departure that gives the app a "home base" distinct from its content screens.
+Bold tiles, big figures, and presses you can feel. Colour carries meaning: a category's own
+colour marks it everywhere, the indigo-to-pink gradient marks the header of a money screen
+and the one action that commits something.
 
-The mood serves the product's actual user: someone actively trying to stay under budget, not idly browsing a ledger. Gradient and shadow are earned by significance (money owed, money saved, the one action that commits an entry) rather than spent everywhere.
+## Colours
 
-**Key Characteristics:**
-- One brand gradient (indigo → pink), used sparingly on hero cards, the primary CTA, and the FAB — never as decoration.
-- Flat, hairline-bordered cards at rest; the gradient hero is the one deliberately "lifted" surface per screen.
-- Sora (display/numbers) paired with Inter (body/labels) — a confident geometric face over a quiet workhorse.
-- A dedicated navy-plum bottom nav surface, distinct from card and background.
-- Full light/dark parity — every token has a light and dark value, not a dark-mode afterthought.
+`UiPalette` (light and dark), read through `context.ui`.
 
-## Colors
+- **Background** #F5F5F7 / #0B0B12. **Card** #FFFFFF / #16161F. "Clean" pages (Income,
+  Recurring, Goals, Insights, Edit profile, Backup) use the card colour edge to edge.
+- **Text** #14141C / #F4F4F8, **dim** #666675 / #9A9AAB. Both pass 4.5:1 on background and card.
+- **Indigo** #6366F1 for controls and charts, #4F46E5 deep. As text or icons use `primaryText`.
+- **Pink** #EC4899 for the current bar in dark charts and gradient ends.
+- **Plum** #1B1533 / #201A3D for the navigation bar and the dark chart tiles.
+- **Green / amber / red** for on track, near the limit, over; always with words, never alone.
+- **Tints**: a tile is its category colour at 13 to 18% over the page. In dark mode the icon on
+  it is lifted towards white (`ui.icon`).
 
-Dark, confident neutrals with one warm gradient signature spent only where money moves.
+## Type
 
-### Primary
-- **Ledger Indigo** (#6366F1): the single brand identity color — icon mark, links, selected states, primary text accents, seed color for Material's `ColorScheme.fromSeed`.
-- **Indigo Deep** (#4F46E5): the dark end of both gradients; also `colorScheme.primary`'s darker anchor.
-- **Indigo Soft** (#818CF8): lighter brand tint, used sparingly for hover/soft states.
+Sora for headings and every amount, Inter for everything read. The bundled Sora has no ₹, so
+`sora()` falls back to Inter for that one glyph; always use the helpers `sora()` and `inter()`,
+which also fix line heights. Amounts show without ".00" (`Money.show()`); exports keep it.
 
-### Secondary
-- **Signal Pink** (#EC4899): the warm end of the brand gradient (paired with indigo); also `colorScheme.secondary`. Never used solo as a flat fill — it exists to gradient against indigo.
-- **Amber Accent** (#F59E0B): budget-warning threshold color (80% of budget) and the "over budget" recap state.
-- **Alert Red** (#EF4444): over-budget / destructive state (100%+ of budget, delete actions, `colorScheme.error`).
+## Shape and depth
 
-### Tertiary
-- **Teal** (#14B8A6): reserved accent, available in the curated category/tag swatch palette (18-swatch picker) but not part of the core UI chrome.
+Corners grow with the thing: 14 to 16 icon boxes, 18 to 20 buttons and fields, 22 to 26 cards,
+28 to 34 tiles and headers. Light cards have a soft two-part shadow and no border; dark cards
+have a hairline inside and no shadow.
 
-### Neutral
-- **Paper** (light #F5F5F7 / dark void #0B0B12): `scaffoldBackgroundColor`.
-- **Card** (light #FFFFFF / dark #16161F, secondary dark surface #1D1D28): the base surface for `AppCard` and all content containers.
-- **Ink** (light #14141C / dark #F4F4F8): primary text.
-- **Ink Dim** (light #6B6B7B / dark #8B8B9C): secondary/caption text — section-title trailing links, dim body text, labels.
-- **Hairline** (light #ECECF1 / dark #26262F): the border on every flat card; never a shadow-only edge.
-- **Nav Plum** (light #1B1533 / dark #201A3D): the bottom navigation's own surface — deliberately distinct from Card, not a darker/lighter step of it.
+## Motion
 
-### Named Rules
-**The One Gradient Rule.** The brand gradient (indigo → pink) appears in exactly three places per screen at most: the month-total hero, the primary save/CTA button, and the FAB ring. It is never used as a section background, a chip fill, or general decoration — its rarity is what makes the hero card read as important.
+- **Squash**: everything tappable sinks a little wider than tall and springs back. One widget
+  (`Squash`) does it, with its label for screen readers.
+- **Rise**: content arrives in order, a beat apart, only on the first screenful.
+- **Grow** for bars and rings, **RollingText** for figures that change, **Pop** for a choice.
+- A save button turns into a tick before the screen closes.
+- With Reduce Motion on, all of it stops.
 
-## Typography
+These widgets keep the same shape at rest and in motion. Swapping wrappers in and out would
+reset whatever is inside them.
 
-**Display Font:** Sora (with system sans-serif fallback)
-**Body Font:** Inter (with system sans-serif fallback)
+## Rules
 
-**Character:** Sora's geometric, slightly condensed forms carry every number and section title with quiet confidence; Inter recedes underneath for anything read at length (transaction notes, dialog copy, labels). The pairing never mixes mid-sentence — a given text run is one or the other.
-
-### Hierarchy
-- **Display** (700, 36px, -0.5 letter-spacing, Sora): the single largest number on screen — currently unused for a dedicated display moment beyond the type scale's ceiling; reserved for a future large money figure.
-- **Headline** (600, 20px, -0.5 letter-spacing, Sora): the home-screen greeting ("Good morning, [Name]").
-- **Title** (600, 18px, Sora): app-bar titles, dialog titles (700 weight), section headers via `titleMedium` (16px).
-- **Body** (400, 14–15px, Inter): transaction rows, dialog content, form fields.
-- **Label** (500, 11px, Inter, dim color): captions, chip labels, nav item labels.
-
-### Named Rules
-**The Sora-For-Money Rule.** Any text presenting a currency amount or a section/screen-level heading is Sora. Anything the user reads rather than scans is Inter. Never render a monetary figure in Inter.
-
-## Layout
-
-Single-column, edge-padded (16–20px horizontal) scrolling screens; no multi-column grid. Section rhythm follows the spacing scale strictly: 24px above a section title, 12px below it, before content begins. Cards stack with consistent vertical spacing rather than being packed edge-to-edge. The FAB is center-docked over the bottom nav (`FloatingActionButtonLocation.centerDocked`), notched by a 4px ring in the scaffold background color so it visually punches through the nav bar rather than sitting on top of it.
-
-## Elevation & Depth
-
-Hybrid, intentional: cards are flat at rest (hairline border + a whisper shadow — 10px blur, 4% black, 2px vertical offset — just enough to lift off the background, not enough to read as "elevated"). Exactly one surface per screen is deliberately heavier: the gradient hero card (30px blur, 35% brand-indigo-tinted shadow, 12px offset) and the primary CTA button (20px blur, 40% indigo, 8px offset). The FAB carries no independent shadow of its own — its 4px background-color ring against the gradient fill is what separates it from the nav bar beneath it.
-
-### Shadow Vocabulary
-- **Card whisper** (`0 2px 10px rgba(0,0,0,0.04)`): default state for every `AppCard` and content container.
-- **Hero lift** (`0 12px 30px rgba(99,102,241,0.35)`): the month-total hero card only.
-- **CTA lift** (`0 8px 20px rgba(99,102,241,0.4)`): the primary gradient button (Save expense, Save changes).
-
-### Named Rules
-**The One Lift Per Screen Rule.** A screen earns exactly one heavier, colored shadow — its hero or its primary CTA, never both loudly at once, and never a second competing lifted card.
-
-## Shapes
-
-Generously rounded throughout, scaled to the surface's importance: chips and pills are fully stadium-shaped (100px), the hero card is the softest rectangle (26px), standard cards and sheets sit at 22px, buttons at 16px, small icon containers at 13px, and the brand icon mark and FAB are true circles. No sharp corners appear anywhere in the system; the smallest radius in active use is 13px.
-
-## Components
-
-Confident and tactile: bold gradient CTAs, generous radius, soft depth — built for fast, satisfying one-thumb entry, not for a dense information-dashboard feel.
-
-### Buttons
-- **Shape:** 16px radius (`AppRadius.button`), except the FAB which is a true circle.
-- **Primary:** brand gradient fill (indigo deep → indigo → pink, 135°), white Sora 15px/600 label, 16px vertical padding, CTA-lift shadow. Used for the single primary commit action per screen (Save expense, Save changes).
-- **FAB:** brand gradient circle, white icon, zero elevation of its own, wrapped in a 4px scaffold-background ring so it reads as "docked into" the nav bar rather than floating over it.
-- **Icon buttons (app bar, nav):** transparent by default, `Colors.white.withValues(alpha: 0.08)` fill when active/selected, no border.
-- **Secondary / Ghost:** not gradient-filled — a card-colored `ActionChip` with a hairline stadium border (`StadiumBorder` + hairline color) is the system's ghost-button equivalent.
-
-### Chips
-- **Selected filter chip:** indigo fill, white Sora-weight (600) label, stadium shape.
-- **Ghost / overflow chip** ("+N more"): card-colored background, hairline stadium border, no fill — used for overflow/expand affordances, never for a primary action.
-
-### Cards / Containers
-- **Corner Style:** 22px radius (`AppCard`), 26px for the hero variant.
-- **Background:** Card neutral (light #FFFFFF / dark #16161F).
-- **Shadow Strategy:** Card whisper at rest (see Elevation & Depth); hero variant uses Hero lift instead.
-- **Border:** 1px hairline, always present even where a shadow also exists — the border, not the shadow, is what defines the card's edge.
-- **Internal Padding:** 20px (`AppSpacing.xl`) default.
-
-### Navigation
-- **Style:** dedicated Nav Plum surface (not a card-colored bar), five compact (40×40) icon buttons, 0.08-alpha white fill on the active item, transparent otherwise, tooltip = label. No text labels shown by default — icon-only with semantic tooltips.
-- **Typography:** N/A (icon-only); any nav copy elsewhere uses Label (11px/500 Inter).
-
-## Do's and Don'ts
-
-### Do:
-- **Do** reserve the brand gradient for the month-total hero, the primary save CTA, and the FAB — nowhere else.
-- **Do** give every card a hairline border regardless of whether it also carries a shadow.
-- **Do** render every monetary figure in Sora, never Inter (The Sora-For-Money Rule).
-- **Do** keep the bottom nav on its own Nav Plum surface, distinct from Card and Background.
-- **Do** define both a light and a dark value for every new token — this system has no dark-mode afterthoughts.
-
-### Don't:
-- **Don't** add a second heavy colored shadow to a screen that already has a hero or lifted CTA (The One Lift Per Screen Rule).
-- **Don't** introduce Cupertino-styled controls to differentiate iOS — the incumbent system is one unified Material-based language across iOS and Android by deliberate choice (see PRODUCT.md Capabilities and Constraints); route any platform-conformance work through `/impeccable adapt` or `/impeccable audit` rather than silently forking the look.
-- **Don't** use Teal, or any swatch-palette color beyond Indigo/Pink/Amber/Red, as a core UI chrome color — those 18 swatches are for user-chosen category/tag colors only, not system chrome.
-- **Don't** fill a chip solid unless it represents an active/selected filter; unselected and overflow chips stay ghost (card background + hairline border).
+- **Folds, never runs off.** What doesn't fit ends in a "More" button that opens a small popup
+  scrolling up and down. No sideways-scrolling rows.
+- **Drawn icons, stored emojis.** The database still holds an emoji per category;
+  `category_icons.dart` maps it to an icon. An unknown emoji shows as itself.
+- **Room for big text.** Every screen is tested at 150% text on a 340-point-wide phone in
+  `test/design/all_screens_test.dart`, which can also save pictures.
+- **Say it plainly.** Sentence case, no jargon, dates as people say them.

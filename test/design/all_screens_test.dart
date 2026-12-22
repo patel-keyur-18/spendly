@@ -1,0 +1,358 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:spendly/core/db/database.dart';
+import 'package:spendly/features/accounts/account_detail_screen.dart';
+import 'package:spendly/features/accounts/accounts_screen.dart';
+import 'package:spendly/features/backup/backup_restore_screen.dart';
+import 'package:spendly/features/backup/restore_screen.dart';
+import 'package:spendly/features/budgets/budget_setup_screen.dart';
+import 'package:spendly/features/categories/archived_categories_screen.dart';
+import 'package:spendly/features/categories/category_edit_screen.dart';
+import 'package:spendly/features/expenses/all_transactions_screen.dart';
+import 'package:spendly/features/expenses/expense_repository.dart';
+import 'package:spendly/features/expenses/quick_add_screen.dart';
+import 'package:spendly/features/expenses/recurring_screen.dart';
+import 'package:spendly/features/goals/goals_screen.dart';
+import 'package:spendly/features/home/app_shell.dart';
+import 'package:spendly/features/insights/insights_screen.dart';
+import 'package:spendly/features/ledger/income_screen.dart';
+import 'package:spendly/features/ledger/transfer_screen.dart';
+import 'package:spendly/features/onboarding/welcome_screen.dart';
+import 'package:spendly/features/profile/avatar_picker_screen.dart';
+import 'package:spendly/features/profile/edit_profile_screen.dart';
+import 'package:spendly/features/recap/monthly_recap_screen.dart';
+import 'package:spendly/features/reports/custom_report_screen.dart';
+import 'package:spendly/features/security/app_lock_provider.dart';
+import 'package:spendly/features/security/lock_screen.dart';
+import 'package:spendly/features/tags/tag_report_screen.dart';
+import 'harness.dart';
+import 'seed.dart';
+
+class NeverUnlocks extends AppLockService {
+  @override
+  Future<bool> authenticate() async => false;
+  @override
+  Future<bool> isSupported() async => true;
+}
+
+Widget opens(Future<Object?> Function(BuildContext) f) => _Opens(f);
+
+class _Opens extends StatefulWidget {
+  const _Opens(this.f);
+  final Future<Object?> Function(BuildContext) f;
+  @override
+  State<_Opens> createState() => _OpensState();
+}
+
+class _OpensState extends State<_Opens> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.f(context));
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold();
+}
+
+/// Every phone screen, opened on a full month of sample data. A layout that
+/// overflows, or anything thrown while drawing, fails the test.
+///
+/// Each runs twice: at an ordinary size in light mode, and on a small phone
+/// in dark mode with text at 150%, where things run out of room first.
+///
+/// To look at them, set SHOTS to a folder and a picture of each is saved
+/// there: `SHOTS=/tmp/shots flutter test test/design/all_screens_test.dart`
+/// (add ONLY=home,add for just some).
+void main() {
+  final now = DateTime.now();
+  final only = Platform.environment['ONLY']?.split(',');
+  final shots = Platform.environment['SHOTS'];
+
+  void shot(
+    String name,
+    Future<Widget> Function(AppDatabase) screen, {
+    double h = 844,
+    Future<void> Function(WidgetTester)? act,
+  }) {
+    if (only != null && !only.contains(name)) return;
+    for (final small in [false, true]) {
+      final variant = small ? 'small-dark' : 'light';
+      testWidgets('$name, $variant', (t) async {
+        await t.runAsync(loadAppFonts);
+        final height = !small
+            ? h
+            : h > 844
+            ? h
+            : 640.0;
+        t.view.physicalSize = Size((small ? 340 : 390) * 2, height * 2);
+        t.view.devicePixelRatio = 2;
+        addTearDown(t.view.reset);
+        addTearDown(() => debugDisableShadows = true);
+        final db = (await t.runAsync(() => seededDatabase(now)))!;
+        await t.pumpWidget(
+          appFor(
+            db,
+            (await t.runAsync(() => screen(db)))!,
+            dark: small,
+            textScale: small ? 1.5 : 1,
+            overrides: [
+              appLockServiceProvider.overrideWithValue(NeverUnlocks()),
+            ],
+          ),
+        );
+        await settle(t);
+        if (act != null) {
+          await act(t);
+          await settle(t);
+        }
+        if (shots != null) {
+          await t.runAsync(() async {
+            for (final e in find.byType(Image).evaluate()) {
+              await precacheImage((e.widget as Image).image, e);
+            }
+          });
+          await t.pump(const Duration(milliseconds: 100));
+          await shoot(t, '$shots/$variant/$name.png');
+        }
+        expect(t.takeException(), isNull);
+        await finish(t, db);
+        debugDisableShadows = true;
+      });
+    }
+  }
+
+  /// Taps what may be below the fold on the small phone.
+  Future<void> tap(WidgetTester t, Finder f) async {
+    await t.ensureVisible(f);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(f, warnIfMissed: false);
+  }
+
+  Future<Widget> s(Widget w) async => w;
+  Future<void> Function(WidgetTester) tab(String l) =>
+      (t) => tap(t, find.bySemanticsLabel(l).last);
+  shot(
+    'home',
+    (_) => s(const AppShell()),
+    act: (t) => tap(t, find.bySemanticsLabel('Show balance')),
+  );
+  shot('home-full', (_) => s(const AppShell()), h: 1500);
+  shot(
+    'add',
+    (_) => s(const QuickAddScreen()),
+    act: (t) async {
+      for (final k in ['4', '5', '0']) {
+        await tap(t, find.text(k));
+        await t.pump();
+      }
+    },
+  );
+  shot(
+    'addmore',
+    (_) => s(const QuickAddScreen()),
+    act: (t) => tap(t, find.text('More')),
+  );
+  shot(
+    'transactions',
+    (_) => s(
+      AllTransactionsScreen(
+        initialRange: monthBounds(now),
+        title: 'All transactions',
+        showRangeSwitcher: true,
+      ),
+    ),
+  );
+  shot(
+    'period',
+    (_) => s(
+      AllTransactionsScreen(
+        initialRange: monthBounds(now),
+        title: 'All transactions',
+        showRangeSwitcher: true,
+      ),
+    ),
+    act: tab('Choose period'),
+  );
+  shot('reports', (_) => s(const AppShell()), act: tab('Reports'));
+  shot(
+    'figures',
+    (_) => s(const AppShell()),
+    act: (t) async {
+      await tab('Reports')(t);
+      await settle(t);
+      await tap(t, find.text('a day'));
+    },
+  );
+  shot(
+    'reports-full',
+    (_) => s(const AppShell()),
+    act: tab('Reports'),
+    h: 1900,
+  );
+  shot('custom', (_) => s(const CustomReportScreen()));
+  shot('insights', (_) => s(const InsightsScreen()));
+  shot(
+    'recap',
+    (_) => s(MonthlyRecapScreen(month: DateTime(now.year, now.month - 1))),
+  );
+  shot(
+    'recap2',
+    (_) => s(MonthlyRecapScreen(month: DateTime(now.year, now.month - 1))),
+    act: (t) => tap(t, find.text('Next')),
+  );
+  shot(
+    'recap3',
+    (_) => s(MonthlyRecapScreen(month: DateTime(now.year, now.month - 1))),
+    act: (t) async {
+      await tap(t, find.text('Next'));
+      await settle(t);
+      await tap(t, find.text('Next'));
+    },
+  );
+  shot('categories', (_) => s(const AppShell()), act: tab('Categories'));
+  shot(
+    'editcategory',
+    (db) async => CategoryEditScreen(
+      existing: await (db.select(
+        db.categories,
+      )..where((c) => c.name.equals('Fitness'))).getSingle(),
+    ),
+  );
+  shot(
+    'moreicons',
+    (db) async => CategoryEditScreen(
+      existing: await (db.select(
+        db.categories,
+      )..where((c) => c.name.equals('Fitness'))).getSingle(),
+    ),
+    act: tab('More icons'),
+  );
+  shot(
+    'morecolours',
+    (db) async => CategoryEditScreen(
+      existing: await (db.select(
+        db.categories,
+      )..where((c) => c.name.equals('Fitness'))).getSingle(),
+    ),
+    act: tab('More colours'),
+  );
+  shot('newcategory', (_) => s(const CategoryEditScreen()));
+  shot('archived', (_) => s(const ArchivedCategoriesScreen()));
+  shot('budgets', (_) => s(const BudgetSetupScreen()));
+  shot('budgets-full', (_) => s(const BudgetSetupScreen()), h: 1300);
+  shot(
+    'budgets-next',
+    (_) =>
+        s(BudgetSetupScreen(initialMonth: DateTime(now.year, now.month + 1))),
+    h: 1300,
+  );
+  shot(
+    'budget-sheet',
+    (_) => s(const BudgetSetupScreen()),
+    act: (t) => tap(t, find.text('Food')),
+  );
+  shot('accounts', (_) => s(const AccountsScreen()));
+  shot(
+    'accounts-next',
+    (_) => s(const AccountsScreen()),
+    act: tab('Next account'),
+  );
+  shot(
+    'accountedit',
+    (_) => s(opens((c) => showAccountEditSheet(c))),
+    act: (t) => tap(t, find.text('Custom')),
+  );
+  shot(
+    'account',
+    (db) async => AccountDetailScreen(
+      account: await (db.select(
+        db.accounts,
+      )..where((c) => c.name.equals('Salary account'))).getSingle(),
+    ),
+  );
+  shot('income', (_) => s(const IncomeScreen()));
+  shot(
+    'incomeyear',
+    (_) => s(const IncomeScreen()),
+    act: (t) => tap(t, find.text('Full year')),
+    h: 1300,
+  );
+  shot('incomeadd', (_) => s(opens((c) => showIncomeEditSheet(c))));
+  shot(
+    'transfer',
+    (db) async {
+      final a = await db.select(db.accounts).get();
+      return opens(
+        (c) => showTransferEditSheet(
+          c,
+          defaultFromAccountId: a
+              .firstWhere((x) => x.name == 'Salary account')
+              .id,
+        ),
+      );
+    },
+    act: (t) async {
+      await tap(t, find.text('Pick an account'));
+      await settle(t);
+      await tap(t, find.text('See all accounts'));
+      await settle(t);
+      await tap(t, find.text('Meal wallet').last);
+      await settle(t);
+      for (final k in ['2', '0', '0', '0']) {
+        await tap(t, find.text(k).last);
+        await t.pump();
+      }
+    },
+  );
+  shot('recurring', (_) => s(const RecurringScreen()));
+  shot('goals', (_) => s(const GoalsScreen()));
+  shot(
+    'goal',
+    (db) async =>
+        GoalDetailScreen(goal: (await db.select(db.savingsGoals).get()).first),
+  );
+  shot('goaledit', (_) => s(opens((c) => showGoalEditSheet(c))));
+  shot('trips', (_) => s(const TagReportScreen()));
+  shot(
+    'trip',
+    (db) async => TagDetailScreen(
+      tag: await (db.select(
+        db.tags,
+      )..where((c) => c.name.equals('Bangkok'))).getSingle(),
+    ),
+  );
+  shot(
+    'trip-full',
+    (db) async => TagDetailScreen(
+      tag: await (db.select(
+        db.tags,
+      )..where((c) => c.name.equals('Bangkok'))).getSingle(),
+    ),
+    h: 1400,
+  );
+  shot(
+    'tripedit',
+    (_) => s(const TagReportScreen()),
+    act: (t) async {
+      await tap(t, find.text('Bangkok'));
+      await settle(t);
+      await tap(t, find.bySemanticsLabel('Edit trip'));
+    },
+  );
+  shot('profile', (_) => s(const AppShell()), act: tab('Profile'));
+  shot(
+    'profile-full',
+    (_) => s(const AppShell()),
+    act: tab('Profile'),
+    h: 1100,
+  );
+  shot('editprofile', (_) => s(const EditProfileScreen()));
+  shot('photo', (_) => s(const AvatarPickerScreen()));
+  shot('backup', (_) => s(const BackupRestoreScreen()));
+  shot('restore', (_) => s(const RestoreScreen()));
+  shot('welcome', (_) => s(const WelcomeScreen()));
+  shot('lock', (_) => s(const AppLockScreen()));
+}

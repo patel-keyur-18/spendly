@@ -273,9 +273,14 @@ class _CategoryEditScreenState extends ConsumerState<CategoryEditScreen> {
               textAlign: TextAlign.center,
               textCapitalization: TextCapitalization.words,
               cursorColor: Colors.white,
-              style: sora(28, 38, color: Colors.white),
+              style: sora(28, 38, color: Colors.white, tracking: 0),
               decoration: uiInput(context, hint: 'Name it').copyWith(
-                hintStyle: sora(28, 38, color: const Color(0xB3FFFFFF)),
+                hintStyle: sora(
+                  28,
+                  38,
+                  color: const Color(0xB3FFFFFF),
+                  tracking: 0,
+                ),
               ),
             ),
           ),

@@ -536,10 +536,20 @@ class _MosaicTile extends StatelessWidget {
             Row(
               children: [
                 icon,
-                const Spacer(),
-                Text(
-                  share,
-                  style: inter(14, 20, weight: FontWeight.w600, color: ui.text),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      share,
+                      style: inter(
+                        14,
+                        20,
+                        weight: FontWeight.w600,
+                        color: ui.text,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
