@@ -73,8 +73,8 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
   than five in one fold behind "Show more"); pick which account an expense was paid from in Quick Add, or let it default — one
   account can be marked the default (the first one you add becomes it automatically),
   prefilled on every fresh expense and still changeable per-entry. Tap an account under
-  Profile for this month's transaction history and total spent by default, with a
-  top-right toggle to switch to the full calendar year. Opening balance is a one-time
+  Profile for this month's transaction history and totals, or switch to "By year" and step
+  back through every year it has anything in. Opening balance is a one-time
   starting point set at account creation (editable any time) that carries forward
   forever — it never resets on its own. Never hard-deleted —
   archived like categories/tags, so history and exports stay intact (archiving the default

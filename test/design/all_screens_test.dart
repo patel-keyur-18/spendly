@@ -415,6 +415,20 @@ void main() {
       )..where((c) => c.name.equals('Salary account'))).getSingle(),
     ),
   );
+  shot('account-year', (db) async {
+    return AccountDetailScreen(
+      account: await (db.select(
+        db.accounts,
+      )..where((c) => c.name.equals('Salary account'))).getSingle(),
+      byYear: true,
+    );
+  });
+  for (final k in ['car', 'nps']) {
+    shot(
+      'year-$k',
+      planned(k, (a, _) => AccountDetailScreen(account: a, byYear: true)),
+    );
+  }
   shot('income', (_) => s(const IncomeScreen()));
   shot(
     'incomeyear',

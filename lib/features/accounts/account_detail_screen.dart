@@ -33,8 +33,15 @@ const _pageSize = 100;
 /// tapping an account in [AccountsScreen]; editing is a button here, since
 /// "see the account" is the more common intent behind a tap.
 class AccountDetailScreen extends ConsumerStatefulWidget {
-  const AccountDetailScreen({super.key, required this.account});
+  const AccountDetailScreen({
+    super.key,
+    required this.account,
+    this.byYear = false,
+  });
   final AccountRow account;
+
+  /// Opens on the whole year rather than this month.
+  final bool byYear;
 
   @override
   ConsumerState<AccountDetailScreen> createState() =>
@@ -44,7 +51,8 @@ class AccountDetailScreen extends ConsumerStatefulWidget {
 class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
   int _limit = _pageSize;
   ((DateTime, DateTime), List<ExpenseRow>)? _loaded;
-  bool _fullYear = false;
+  late bool _byYear = widget.byYear;
+  int _year = DateTime.now().year;
   final _scrollController = ScrollController();
 
   @override
@@ -61,7 +69,10 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
 
   (DateTime, DateTime) get _range {
     final now = DateTime.now();
-    return _fullYear ? yearToDateBounds(now) : monthBounds(now);
+    if (!_byYear) return monthBounds(now);
+    return _year == now.year
+        ? yearToDateBounds(now)
+        : (DateTime(_year), DateTime(_year + 1));
   }
 
   void _onScroll() {
@@ -120,9 +131,11 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
       data: (expenses) => expenses.isEmpty && ledger.isEmpty
           ? UiEmpty(
               icon: Icons.receipt_long_rounded,
-              message: _fullYear
+              message: !_byYear
+                  ? 'No activity on this account this month.'
+                  : _year == DateTime.now().year
                   ? 'No activity on this account this year.'
-                  : 'No activity on this account this month.',
+                  : 'No activity on this account in $_year.',
             )
           : null,
     );
@@ -143,7 +156,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           ),
           itemCount: 1 + (state == null ? days.length : 1),
           itemBuilder: (context, i) {
-            if (i == 0) return _header(context, account, range);
+            if (i == 0) return _header(context, account, range, ledger);
             if (state != null) return state;
             final day = days[i - 1];
             return Padding(
@@ -195,6 +208,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     BuildContext context,
     AccountRow account,
     (DateTime, DateTime) range,
+    List<LedgerEntryRow> ledger,
   ) {
     final ui = context.ui;
     final id = account.id;
@@ -204,11 +218,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     // out, so it falls back to a normal balance.
     final inDebt = account.isLiability && balance.minor < 0;
     final opening = account.openingBalance;
-    final spent =
-        ref.watch(accountTotalsByRangeProvider(range)).value?[id] ?? Money.zero;
-    final cameIn =
-        ref.watch(incomeTotalsByAccountRangeProvider(range)).value?[id] ??
-        Money.zero;
+    final figures = _figures(account, range, ledger);
     final canTransfer =
         (ref.watch(activeAccountsProvider).value ?? const []).length > 1;
     final white = inter(14, 20, color: Colors.white);
@@ -323,12 +333,32 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
               child: Column(
                 children: [
                   UiSegment(
-                    labels: const ['This month', 'Full year'],
-                    index: _fullYear ? 1 : 0,
+                    labels: const ['This month', 'By year'],
+                    index: _byYear ? 1 : 0,
                     onChanged: (i) => setState(() {
-                      _fullYear = i == 1;
+                      _byYear = i == 1;
                       _limit = _pageSize;
                     }),
+                  ),
+                  AnimatedSize(
+                    duration: context.calm
+                        ? Duration.zero
+                        : const Duration(milliseconds: 380),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: _byYear
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: _YearStep(
+                              year: _year,
+                              first: _firstYear(id),
+                              onChanged: (y) => setState(() {
+                                _year = y;
+                                _limit = _pageSize;
+                              }),
+                            ),
+                          )
+                        : const SizedBox(width: double.infinity),
                   ),
                   if (_canPlan(account)) ...[
                     const SizedBox(height: 12),
@@ -337,11 +367,11 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(child: _Figure('Spent', spent.show(), ui.text)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _Figure('Came in', cameIn.show(), ui.green),
-                      ),
+                      for (final (i, (label, amount, color))
+                          in figures.indexed) ...[
+                        if (i > 0) const SizedBox(width: 12),
+                        Expanded(child: _Figure(label, amount.show(), color)),
+                      ],
                     ],
                   ),
                 ],
@@ -351,6 +381,65 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         ),
       ],
     );
+  }
+
+  /// The oldest year there is anything in; this year when there is nothing.
+  int _firstYear(int id) {
+    final first = ref.watch(accountFirstDateProvider(id)).value?.year;
+    final now = DateTime.now().year;
+    return first == null || first > now ? now : first;
+  }
+
+  /// The two totals for [range]: what was spent and came in, or for a loan or
+  /// an investment what went into it and what it added by itself.
+  List<(String, Money, Color)> _figures(
+    AccountRow account,
+    (DateTime, DateTime) range,
+    List<LedgerEntryRow> ledger,
+  ) {
+    final ui = context.ui;
+    final id = account.id;
+    final income =
+        ref.watch(incomeTotalsByAccountRangeProvider(range)).value?[id] ??
+        Money.zero;
+    final group = AccountGroup.of(account);
+    if (group == AccountGroup.everyday || account.type == AccountType.card) {
+      final spent =
+          ref.watch(accountTotalsByRangeProvider(range)).value?[id] ??
+          Money.zero;
+      return [('Spent', spent, ui.text), ('Came in', income, ui.green)];
+    }
+    Money sum(bool Function(LedgerEntryRow) test) => Money.fromMinor(
+      ledger.where(test).fold(0, (s, l) => s + l.amountMinor),
+    );
+    final paidIn =
+        (ref.watch(paidIntoTotalsByAccountProvider(range)).value?[id] ??
+            Money.zero) +
+        income +
+        sum(
+          (l) => l.kind == LedgerEntryKind.transfer && l.counterAccountId == id,
+        );
+    if (group == AccountGroup.owed) {
+      final interest = sum((l) => l.kind == LedgerEntryKind.interest);
+      return [
+        ('Paid', paidIn, ui.green),
+        // Stored as what it does to the balance, so below zero.
+        ('Interest', Money.fromMinor(-interest.minor), ui.red),
+      ];
+    }
+    final earned = sum(
+      (l) =>
+          l.kind == LedgerEntryKind.interest ||
+          l.kind == LedgerEntryKind.valuation,
+    );
+    return [
+      ('Put in', paidIn, ui.text),
+      (
+        earned.minor < 0 ? 'Went down' : 'Earned',
+        earned.abs(),
+        earned.minor < 0 ? ui.red : ui.green,
+      ),
+    ];
   }
 
   /// A loan or an investment with nothing set up yet. A credit card is owed
@@ -387,6 +476,66 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
       ),
     ),
   );
+}
+
+/// Steps through the years an account has anything in.
+class _YearStep extends StatelessWidget {
+  const _YearStep({
+    required this.year,
+    required this.first,
+    required this.onChanged,
+  });
+
+  final int year;
+  final int first;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    Widget button(IconData icon, String label, int by) {
+      final to = year + by;
+      final can = to >= first && to <= DateTime.now().year;
+      return Semantics(
+        enabled: can,
+        child: Opacity(
+          opacity: can ? 1 : 0.35,
+          child: UiIconButton(
+            icon: icon,
+            label: label,
+            background: ui.fill,
+            onTap: () {
+              if (can) onChanged(to);
+            },
+          ),
+        ),
+      );
+    }
+
+    return UiCard(
+      radius: 24,
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        children: [
+          button(Icons.chevron_left_rounded, 'Year before', -1),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Pop(
+                trigger: year,
+                child: Text(
+                  '$year',
+                  textAlign: TextAlign.center,
+                  style: sora(20, 28, color: ui.text),
+                ),
+              ),
+            ),
+          ),
+          button(Icons.chevron_right_rounded, 'Year after', 1),
+        ],
+      ),
+    );
+  }
 }
 
 /// The big balance on an account's page, flying in from its card.
@@ -489,8 +638,8 @@ Map<DateTime, List<Object>> _groupTimelineByDay(
 DateTime _dateOf(Object o) =>
     o is ExpenseRow ? o.date : (o as LedgerEntryRow).date;
 
-/// Paginated expense list for one account, scoped to the current month or
-/// year-to-date per the screen's toggle.
+/// Paginated expense list for one account, scoped to the current month or one
+/// year per the screen's toggle.
 final _accountExpensesProvider =
     StreamProvider.family<List<ExpenseRow>, (int, int, (DateTime, DateTime))>((
       ref,

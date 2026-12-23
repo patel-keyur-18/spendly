@@ -275,8 +275,10 @@ class InvestScreen extends ConsumerWidget {
                               rows: rows,
                               onAll: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      AccountDetailScreen(account: account),
+                                  builder: (_) => AccountDetailScreen(
+                                    account: account,
+                                    byYear: true,
+                                  ),
                                 ),
                               ),
                             ),

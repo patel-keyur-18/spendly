@@ -1563,3 +1563,6 @@ Decided while building:
       No schema change.
 - [x] An expense can be dated up to two years back (was 90 days), when adding and when
       editing. Opening the date of one older than the limit used to fail; it now works.
+- [x] An account's page has "By year", stepping back to its oldest entry. Loans total what was
+      paid and the interest, investments what was put in and earned. "See all" on a loan or
+      investment opens it.

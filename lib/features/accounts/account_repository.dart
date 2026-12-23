@@ -185,6 +185,21 @@ class AccountRepository {
     );
   }
 
+  /// The day of the oldest thing recorded on one account, or null when there
+  /// is nothing: how far back its page can go.
+  Stream<DateTime?> watchFirstDate(int accountId) => _db
+      .customSelect(
+        'SELECT MIN(d) AS first FROM ('
+        'SELECT MIN(date) AS d FROM expenses WHERE template_only = 0 '
+        'AND (account_id = ?1 OR to_account_id = ?1) UNION ALL '
+        'SELECT MIN(date) FROM ledger_entries WHERE template_only = 0 '
+        'AND (account_id = ?1 OR counter_account_id = ?1))',
+        variables: [Variable<int>(accountId)],
+        readsFrom: {_db.expenses, _db.ledgerEntries},
+      )
+      .map((row) => row.readNullable<DateTime>('first'))
+      .watchSingle();
+
   /// What expenses paid INTO each account within [start, end): EMIs that
   /// count as spending ([Expenses.toAccountId], schema v24).
   Stream<Map<int, Money>> watchPaidIntoTotals(DateTime start, DateTime end) {
@@ -246,6 +261,10 @@ final defaultAccountProvider = FutureProvider<AccountRow?>(
 );
 
 /// What expenses paid into each account across a range (EMIs).
+final accountFirstDateProvider = StreamProvider.family<DateTime?, int>(
+  (ref, id) => ref.watch(accountRepositoryProvider).watchFirstDate(id),
+);
+
 final paidIntoTotalsByAccountProvider =
     StreamProvider.family<Map<int, Money>, (DateTime, DateTime)>(
       (ref, range) => ref

@@ -5,6 +5,8 @@ import 'package:spendly/features/plans/plan_past_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:spendly/core/money/money.dart';
 import 'package:spendly/core/ui/ui.dart';
+import 'package:spendly/features/accounts/account_detail_screen.dart';
+import 'package:spendly/features/expenses/expense_repository.dart';
 import 'package:spendly/features/accounts/account_page.dart';
 import 'package:spendly/features/accounts/account_repository.dart';
 import 'package:spendly/features/accounts/accounts_screen.dart';
@@ -452,6 +454,76 @@ void main() {
       await tap(t, label('Add these months'));
       expect(find.byType(LoanScreen), findsOneWidget);
       expect(await read(t, () => balance(db, ids['owed']!)), -30000000);
+    },
+  );
+
+  flow(
+    'last year of a loan: every EMI and its interest, and no further back',
+    (a) => AccountPage(account: a['car']!),
+    (t, db, ids) async {
+      await tap(t, label(RegExp('^Started before')));
+      await tap(t, label('Add these months'));
+      final last = now.year - 1;
+      final had = await read(
+        t,
+        () => PlanRepository(db).readRecord(ids['car']!),
+      );
+      final emis = [
+        for (final e in had.expenses)
+          if (e.date.year == last) e.amountMinor,
+      ];
+      final interest = [
+        for (final l in had.interest)
+          if (l.date.year == last) -l.amountMinor,
+      ];
+      expect(emis, isNotEmpty);
+
+      await tap(t, label('See all'));
+      expect(find.text('${now.year}'), findsOneWidget);
+      await tap(t, label('Year before'));
+      expect(find.text('$last'), findsOneWidget);
+      String sum(List<int> v) =>
+          Money.fromMinor(v.fold(0, (a, b) => a + b)).show();
+      expect(find.text('Paid'), findsOneWidget);
+      expect(find.text(sum(emis)), findsWidgets);
+      expect(find.text(sum(interest)), findsWidgets);
+      expect(find.textContaining('December $last'), findsWidgets);
+      // Nothing older, so it stays where it is.
+      await tap(t, label('Year before'));
+      expect(find.text('$last'), findsOneWidget);
+      await tap(t, label('Year after'));
+      await tap(t, label('Year after'));
+      expect(find.text('${now.year}'), findsOneWidget);
+    },
+  );
+
+  flow(
+    'a bank account goes back as far as its oldest entry',
+    (a) => AccountDetailScreen(account: a['salary']!),
+    (t, db, ids) async {
+      final old = DateTime(now.year - 2, now.month, 1, 10);
+      await t.runAsync(() async {
+        final cat = (await db.select(db.categories).get()).first;
+        await ExpenseRepository(db).add(
+          amount: Money.parse('777'),
+          categoryId: cat.id,
+          date: old,
+          accountId: ids['salary']!,
+        );
+      });
+      await settle(t);
+      await tap(t, find.text('By year'));
+      await tap(t, label('Year before'));
+      expect(
+        find.text('No activity on this account in ${now.year - 1}.'),
+        findsOneWidget,
+      );
+      await tap(t, label('Year before'));
+      expect(find.text('₹777'), findsOneWidget, reason: 'the total');
+      expect(find.text('−₹777'), findsOneWidget, reason: 'the row');
+      await tap(t, find.text('This month'));
+      expect(find.text('₹777'), findsNothing);
+      expect(label('Year before'), findsNothing);
     },
   );
 }
