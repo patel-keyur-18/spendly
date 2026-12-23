@@ -72,6 +72,11 @@ const _icons = <String, IconData>{
   '🌍': Icons.public_rounded,
   '🔒': Icons.lock_rounded,
   '🏢': Icons.apartment_rounded,
+  // Only in the event picker.
+  '🎉': Icons.celebration_rounded,
+  '🏗': Icons.construction_rounded,
+  '🔖': Icons.bookmark_rounded,
+  '🏖': Icons.beach_access_rounded,
   // Placeholders used when an expense's category is missing.
   '🔁': Icons.repeat_rounded,
 };
@@ -142,6 +147,10 @@ const _names = <String, String>{
   '🌍': 'World',
   '🔒': 'Lock',
   '🏢': 'Building',
+  '🎉': 'Party',
+  '🏗': 'Building work',
+  '🔖': 'Bookmark',
+  '🏖': 'Beach',
 };
 
 /// Some emoji are stored with a trailing "show as emoji" mark, some without.

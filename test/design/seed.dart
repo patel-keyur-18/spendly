@@ -451,4 +451,63 @@ Future<Map<String, int>> seedPlans(AppDatabase db, DateTime now) async {
   };
 }
 
+/// Events as the second round drew them: two going on, one of them with money
+/// back from insurance. Returns the hospital's id.
+Future<int> seedEvents(AppDatabase db, DateTime now) async {
+  final tags = TagRepository(db);
+  final all = await db.select(db.categories).get();
+  int cat(String n) => all.firstWhere((c) => c.name == n).id;
+  Future<int> event(
+    String name,
+    String icon,
+    int color,
+    int since, {
+    num? limit,
+  }) => tags.create(
+    name: name,
+    colorValue: color,
+    icon: icon,
+    limitMinor: limit == null ? null : rs(limit).minor,
+    tripStartDate: DateTime(now.year, now.month, now.day - since),
+    autoTag: false,
+  );
+  final hospital = await event(
+    "Papa's surgery",
+    '🏥',
+    0xFF0F766E,
+    21,
+    limit: 250000,
+  );
+  final kitchen = await event(
+    'Kitchen makeover',
+    '🏗️',
+    0xFFB45309,
+    33,
+    limit: 150000,
+  );
+  for (final (tag, c, amount, note, back) in [
+    (hospital, 'Health', 138400, 'Hospital bill', 11),
+    (hospital, 'Health', 1200, 'Follow-up visit', 2),
+    (hospital, 'Health', 26200, 'Medicines', 9),
+    (hospital, 'Travel', 9600, 'Cabs', 6),
+    (hospital, 'Food', 8900, 'Meals', 7),
+    (kitchen, 'Home', 96400, 'Cabinets', 30),
+  ]) {
+    await ExpenseRepository(db).add(
+      amount: rs(amount),
+      categoryId: cat(c),
+      date: DateTime(now.year, now.month, now.day - back, 12),
+      note: note,
+      tagId: tag,
+    );
+  }
+  await LedgerRepository(db).addIncome(
+    amount: rs(120000),
+    date: DateTime(now.year, now.month, now.day - 3),
+    sourceLabel: 'Insurance paid back',
+    tagId: hospital,
+  );
+  return hospital;
+}
+
 String isoDay(DateTime d) => d.toIso8601String().split('T').first;

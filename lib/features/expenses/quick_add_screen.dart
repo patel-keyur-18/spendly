@@ -19,7 +19,8 @@ import '../../core/widgets/repeat_picker.dart';
 import '../budgets/budget_repository.dart';
 import '../categories/category_repository.dart';
 import '../home/dashboard_providers.dart';
-import '../tags/tag_edit_sheet.dart';
+import '../tags/event_edit_screen.dart';
+import '../tags/tag_look.dart';
 import '../tags/tag_repository.dart';
 import '../accounts/account_picker_sheet.dart';
 import '../accounts/account_repository.dart';
@@ -110,24 +111,8 @@ const _backdateWindowDays = 90;
 /// null. Pure matching rule behind Quick Add's auto-tagging — pulled out as a
 /// free function, same as [backdatePickerBounds] and [visibleCategoryTiles],
 /// so it's unit-testable without a widget harness.
-TagRow? tripForDate(List<TagRow> tags, DateTime date) {
-  final d = DateTime(date.year, date.month, date.day);
-  for (final t in tags) {
-    if (t.tripStartDate == null || t.tripEndDate == null) continue;
-    final start = DateTime(
-      t.tripStartDate!.year,
-      t.tripStartDate!.month,
-      t.tripStartDate!.day,
-    );
-    final end = DateTime(
-      t.tripEndDate!.year,
-      t.tripEndDate!.month,
-      t.tripEndDate!.day,
-    );
-    if (!d.isBefore(start) && !d.isAfter(end)) return t;
-  }
-  return null;
-}
+TagRow? tripForDate(List<TagRow> tags, DateTime date) =>
+    tags.where((t) => TagRepository.covers(t, date)).firstOrNull;
 
 /// First [visibleCount] categories, with [selectedId] swapped into the last
 /// slot if it would otherwise be cut off.
@@ -167,7 +152,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
   /// True once the trip has been decided by the user rather than by
   /// auto-tagging — set on any explicit tag-picker action, including picking
-  /// "No trip". [_applyAutoTag] never overrides it, so a manual removal
+  /// "No event". [_applyAutoTag] never overrides it, so a manual removal
   /// stays removed even if the date still falls inside a trip's range.
   late bool _tagManuallySet = widget.editing?.tagId != null;
   final _noteController = TextEditingController();
@@ -596,9 +581,9 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         _openRepeatSheet,
       ),
       (
-        Icons.flight_rounded,
-        trip?.name ?? 'Trip',
-        trip == null ? 'Add trip' : 'Trip, ${trip.name}',
+        trip == null ? Icons.local_activity_rounded : tripIcon(trip),
+        trip?.name ?? 'Event',
+        trip == null ? 'Add to an event' : 'Event, ${trip.name}',
         trip == null ? null : Color(trip.colorValue),
         () => _openTagPicker(tags),
       ),
@@ -610,7 +595,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         UiChip.measure(context, c.$2, icon: true, hPadding: 10, gap: 5),
     ];
     // A long account name needs the space more than the words "Repeat" and
-    // "Trip" do while neither is set, so those shrink to their icons first.
+    // "Event" do while neither is set, so those shrink to their icons first.
     for (final (i, unset) in [(2, _recurrence == null), (3, trip == null)]) {
       if (wanted.fold(0.0, (a, b) => a + b) > room && unset) wanted[i] = square;
     }
@@ -802,26 +787,26 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   Future<void> _openTagPicker(List<TagRow> tags) async {
     final chosen = await showUiSheet<int?>(
       context,
-      title: 'Trip',
+      title: 'Event',
       builder: (sheetContext) => ListView(
         shrinkWrap: true,
         padding: EdgeInsets.zero,
         children: [
           UiOption(
             icon: Icons.add_rounded,
-            title: 'New trip',
+            title: 'New event',
             onTap: () => Navigator.of(sheetContext).pop<int?>(_newTripChoice),
           ),
           UiOption(
             icon: Icons.block_rounded,
             color: const Color(0xFF64748B),
-            title: 'No trip',
+            title: 'No event',
             selected: _tagId == null,
             onTap: () => Navigator.of(sheetContext).pop<int?>(_noTripChoice),
           ),
           for (final t in tags)
             UiOption(
-              icon: t.isTravel ? Icons.flight_rounded : Icons.luggage_rounded,
+              icon: tripIcon(t),
               color: Color(t.colorValue),
               title: t.name,
               selected: t.id == _tagId,
@@ -831,7 +816,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       ),
     );
     // Dismissing without a choice (backdrop tap / back) also yields null,
-    // same as picking "No trip" — distinguish via a sentinel so dismissal
+    // same as picking "No event" — distinguish via a sentinel so dismissal
     // never wipes an existing selection.
     if (chosen == null || !mounted) return;
     if (chosen == _newTripChoice) {

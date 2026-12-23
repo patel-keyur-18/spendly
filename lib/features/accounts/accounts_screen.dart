@@ -404,7 +404,7 @@ class _Total extends StatelessWidget {
 /// archive toggle. Resolves to the created/edited account's id and whether
 /// this call archived it (null if dismissed without saving) — the id lets a
 /// caller like Quick Add's account picker auto-select a freshly created
-/// account, same as the trip picker already does for [showTagEditSheet];
+/// account, same as the event picker already does for an event;
 /// `archived` lets the account detail screen tell "saved, stay here" apart
 /// from "archived, nothing left to show".
 Future<({int id, bool archived})?> showAccountEditSheet(

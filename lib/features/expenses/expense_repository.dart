@@ -324,6 +324,24 @@ class ExpenseRepository {
     return query.watch();
   }
 
+  /// First and last expense date per tag, for events without dates of their
+  /// own.
+  Stream<Map<int, (DateTime, DateTime)>> watchSpanByTag() {
+    final first = _db.expenses.date.min(), last = _db.expenses.date.max();
+    final query = _db.selectOnly(_db.expenses)
+      ..addColumns([_db.expenses.tagId, first, last])
+      ..where(
+        _db.expenses.tagId.isNotNull() & _db.expenses.templateOnly.equals(false),
+      )
+      ..groupBy([_db.expenses.tagId]);
+    return query.watch().map(
+      (rows) => {
+        for (final r in rows)
+          r.read(_db.expenses.tagId)!: (r.read(first)!, r.read(last)!),
+      },
+    );
+  }
+
   /// Distinct category ids with at least one expense in [start, end) — feeds
   /// the category filter chips on [AllTransactionsScreen] so only categories
   /// actually present in the range are offered.
@@ -630,6 +648,11 @@ final currentMonthExpensesProvider = StreamProvider<List<ExpenseRow>>(
 
 final currentMonthTotalProvider = FutureProvider<Money>(
   (ref) => ref.watch(expenseRepositoryProvider).monthTotal(DateTime.now()),
+);
+
+/// First and last expense day of each event.
+final tagSpanProvider = StreamProvider<Map<int, (DateTime, DateTime)>>(
+  (ref) => ref.watch(expenseRepositoryProvider).watchSpanByTag(),
 );
 
 /// Live lifetime spend per tag — feeds the Tags report list.

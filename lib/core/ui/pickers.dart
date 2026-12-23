@@ -63,27 +63,31 @@ const _colourNames = {
 
 String colourName(int value) => _colourNames[value] ?? 'Custom colour';
 
-Widget _fives(List<Widget> tiles, {required double row, required double gap}) =>
-    Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var r = 0; r < tiles.length; r += 5) ...[
-          if (r > 0) SizedBox(height: row),
-          Row(
-            children: [
-              for (var i = r; i < r + 5; i++) ...[
-                if (i > r) SizedBox(width: gap),
-                Expanded(
-                  child: Center(
-                    child: i < tiles.length ? tiles[i] : const SizedBox(),
-                  ),
-                ),
-              ],
-            ],
-          ),
+Widget _fives(
+  List<Widget> tiles, {
+  required double row,
+  required double gap,
+  int across = 5,
+}) => Column(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    for (var r = 0; r < tiles.length; r += across) ...[
+      if (r > 0) SizedBox(height: row),
+      Row(
+        children: [
+          for (var i = r; i < r + across; i++) ...[
+            if (i > r) SizedBox(width: gap),
+            Expanded(
+              child: Center(
+                child: i < tiles.length ? tiles[i] : const SizedBox(),
+              ),
+            ),
+          ],
         ],
-      ],
-    );
+      ),
+    ],
+  ],
+);
 
 /// Colour choice in two rows; "More" opens every colour and a custom one.
 class ColourPicker extends StatelessWidget {
@@ -92,7 +96,11 @@ class ColourPicker extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.usedBy = const {},
+    this.first = _firstColours,
   });
+
+  /// The colours offered before "More". Six or fewer make a single row.
+  final List<Color> first;
 
   final int value;
   final ValueChanged<int> onChanged;
@@ -105,12 +113,13 @@ class ColourPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final shown = foldAround(_firstColours, Color(value), max: _shown);
+    final row = first.length <= 6;
+    final shown = foldAround(first, Color(value), max: row ? 6 : _shown);
     final owner = usedBy[value];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _fives(row: 6, gap: 8, [
+        _fives(row: 6, gap: row ? 0 : 8, across: row ? 7 : 5, [
           for (final c in shown)
             _Swatch(
               color: c,
@@ -311,47 +320,57 @@ class _Swatch extends StatelessWidget {
 class IconPicker extends StatelessWidget {
   const IconPicker({
     super.key,
+    this.dense = false,
     required this.choices,
     required this.value,
     required this.color,
     required this.onChanged,
   });
 
+  /// Six to a row on white cards, instead of five on a grey fill.
+  final bool dense;
   final List<String> choices;
   final String value;
   final Color color;
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) => _fives(row: 8, gap: 8, [
-    for (final e in foldAround(choices, value, max: _shown))
-      _tile(context, e, () => onChanged(e)),
-    UiMore(
-      label: 'More icons',
-      width: double.infinity,
-      height: 56,
-      radius: 19,
-      onTap: (anchor) async {
-        final picked = await showUiPopup<String>(
-          context,
-          anchor: anchor,
-          title: 'Choose an icon',
-          bottom: 176,
-          height: 440,
-          builder: (popup) => _fives(row: 8, gap: 8, [
-            for (final e in choices)
-              _tile(
-                popup,
-                e,
-                () => Navigator.of(popup).pop(e),
-                fill: popup.ui.popupFill,
-              ),
-          ]),
-        );
-        if (picked != null) onChanged(picked);
-      },
-    ),
-  ]);
+  Widget build(BuildContext context) =>
+      _fives(row: 8, gap: 8, across: dense ? 6 : 5, [
+        for (final e in foldAround(choices, value, max: dense ? 11 : _shown))
+          _tile(
+            context,
+            e,
+            () => onChanged(e),
+            fill: dense ? context.ui.card : null,
+          ),
+        UiMore(
+          label: 'More icons',
+          width: double.infinity,
+          height: dense ? 50 : 56,
+          radius: dense ? 17 : 19,
+          color: dense ? context.ui.card : null,
+          onTap: (anchor) async {
+            final picked = await showUiPopup<String>(
+              context,
+              anchor: anchor,
+              title: 'Choose an icon',
+              bottom: 176,
+              height: 440,
+              builder: (popup) => _fives(row: 8, gap: 8, [
+                for (final e in choices)
+                  _tile(
+                    popup,
+                    e,
+                    () => Navigator.of(popup).pop(e),
+                    fill: popup.ui.popupFill,
+                  ),
+              ]),
+            );
+            if (picked != null) onChanged(picked);
+          },
+        ),
+      ]);
 
   Widget _tile(
     BuildContext context,
@@ -369,17 +388,21 @@ class IconPicker extends StatelessWidget {
       sy: 0.8,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
-        height: 56,
+        height: dense ? 50 : 56,
         width: double.infinity,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? color : (fill ?? ui.fill),
-          borderRadius: BorderRadius.circular(19),
+          borderRadius: BorderRadius.circular(dense ? 17 : 19),
         ),
         child: CategoryIcon(
           emoji,
           size: 24,
-          color: selected ? onSolid(color) : ui.dim,
+          color: selected
+              ? onSolid(color)
+              : dense
+              ? ui.text
+              : ui.dim,
         ),
       ),
     );

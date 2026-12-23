@@ -468,6 +468,15 @@ class LedgerRepository {
         );
       });
 
+  /// Money that came back for one event, newest first.
+  Stream<List<LedgerEntryRow>> watchForTag(int tagId) =>
+      (_db.select(_db.ledgerEntries)
+            ..where((t) => t.tagId.equals(tagId) & t.templateOnly.equals(false))
+            ..orderBy([
+              (t) => OrderingTerm(expression: t.date, mode: OrderingMode.desc),
+            ]))
+          .watch();
+
   /// When each account's value was last updated by hand.
   Stream<Map<int, DateTime>> watchLastValued() {
     final last = _db.ledgerEntries.date.max();
@@ -560,6 +569,10 @@ final transfersInTotalsByAccountRangeProvider =
           .watch(ledgerRepositoryProvider)
           .watchTransfersInTotalsByAccount(range.$1, range.$2),
     );
+
+final moneyBackProvider = StreamProvider.family<List<LedgerEntryRow>, int>(
+  (ref, tagId) => ref.watch(ledgerRepositoryProvider).watchForTag(tagId),
+);
 
 final lastValuedProvider = StreamProvider<Map<int, DateTime>>(
   (ref) => ref.watch(ledgerRepositoryProvider).watchLastValued(),

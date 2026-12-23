@@ -137,7 +137,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         const SizedBox(height: 14),
         Text(
           'A backup holds everything: expenses, income, accounts, budgets, '
-          'trips, goals, receipts and settings.',
+          'events, goals, receipts and settings.',
           textAlign: TextAlign.center,
           style: inter(13, 18, color: ui.dim),
         ),

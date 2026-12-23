@@ -3,18 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/db/database.dart';
 import '../../core/ui/ui.dart';
-import 'tag_edit_sheet.dart';
+import 'event_edit_screen.dart';
 import 'tag_look.dart';
 import 'tag_repository.dart';
 
-/// Archived trips: hidden from the trip list and from Add expense, but never
+/// Archived events: hidden from the event list and from Add expense, but never
 /// lost. Tap one to bring it back or delete it for good.
-class ArchivedTripsScreen extends ConsumerWidget {
-  const ArchivedTripsScreen({super.key});
+class ArchivedEventsScreen extends ConsumerWidget {
+  const ArchivedEventsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const title = 'Archived trips';
+    const title = 'Archived events';
     return ref
         .watch(allTagsProvider)
         .when(
@@ -22,7 +22,7 @@ class ArchivedTripsScreen extends ConsumerWidget {
           error: (e, _) => UiStatePage(
             title: title,
             child: UiError(
-              message: "Couldn't load trips.",
+              message: "Couldn't load events.",
               onRetry: () => ref.invalidate(allTagsProvider),
             ),
           ),
@@ -36,7 +36,7 @@ class ArchivedTripsScreen extends ConsumerWidget {
                 title: title,
                 child: UiEmpty(
                   icon: Icons.inventory_2_rounded,
-                  message: 'No archived trips.',
+                  message: 'No archived events.',
                 ),
               );
             }

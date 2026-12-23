@@ -17,7 +17,7 @@ import '../home/widgets/category_tiles.dart' show showAllSlices;
 import '../ledger/cashflow_math.dart';
 import '../ledger/ledger_repository.dart';
 import '../profile/profile_provider.dart';
-import '../tags/tag_report_screen.dart';
+import '../tags/events_screen.dart';
 import '../tags/tag_repository.dart';
 import 'custom_report_screen.dart';
 import 'report_model.dart';
@@ -72,8 +72,8 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
 
     final actions = [
       UiIconButton(
-        icon: Icons.flight_rounded,
-        label: 'Trips',
+        icon: Icons.local_activity_rounded,
+        label: 'Events',
         onTap: () => Navigator.of(
           context,
         ).push(MaterialPageRoute(builder: (_) => const TagReportScreen())),

@@ -1012,14 +1012,20 @@ class UiMore extends StatelessWidget {
           color: color ?? context.ui.fill,
           borderRadius: BorderRadius.circular(radius),
         ),
-        child: Text(
-          'More',
-          maxLines: 1,
-          style: inter(
-            13,
-            18,
-            weight: FontWeight.w600,
-            color: context.ui.primaryText,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'More',
+              maxLines: 1,
+              style: inter(
+                13,
+                18,
+                weight: FontWeight.w600,
+                color: context.ui.primaryText,
+              ),
+            ),
           ),
         ),
       ),

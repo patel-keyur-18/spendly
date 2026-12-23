@@ -3,26 +3,63 @@ import 'package:intl/intl.dart';
 
 import '../../core/db/database.dart';
 import '../../core/db/row_extensions.dart';
+import '../../core/ui/ui.dart';
 
-/// A plane for trips paid in another currency; otherwise a guess from the
-/// name, falling back to a suitcase.
-IconData tripIcon(TagRow t) {
-  if (t.isTravel) return Icons.flight_rounded;
+/// The icon chosen for an event. One made before they could be chosen gets a
+/// guess: a plane when it is paid in another currency, otherwise from its
+/// name.
+IconData tripIcon(TagRow t) => iconForEmoji(eventEmoji(t))!;
+
+String eventEmoji(TagRow t) {
+  if (t.icon != null && iconForEmoji(t.icon!) != null) return t.icon!;
+  if (t.isTravel) return '✈️';
   final s = t.name.toLowerCase();
   bool has(List<String> words) => words.any(s.contains);
-  if (has(['wedding', 'diwali', 'party', 'birthday', 'festival'])) {
-    return Icons.celebration_rounded;
-  }
-  if (has(['beach', 'goa', 'island', 'maldives', 'bali'])) {
-    return Icons.beach_access_rounded;
-  }
-  return Icons.luggage_rounded;
+  if (has(['wedding', 'diwali', 'party', 'birthday', 'festival'])) return '🎉';
+  if (has(['beach', 'goa', 'island', 'maldives', 'bali'])) return '🏖️';
+  if (has(['hospital', 'surgery', 'operation'])) return '🏥';
+  if (has(['renovation', 'kitchen', 'makeover', 'repair'])) return '🏗️';
+  return '🧳';
 }
 
-/// "8 to 13 August", or null when the trip has no dates.
-String? tripDates(TagRow t) => t.tripStartDate == null || t.tripEndDate == null
-    ? null
-    : dateSpan(t.tripStartDate!, t.tripEndDate!);
+/// A pale colour would leave white text unreadable, so deepen those.
+Color eventColor(int value) {
+  final color = Color(value);
+  return color.computeLuminance() > 0.26
+      ? Color.lerp(color, Colors.black, 0.32)!
+      : color;
+}
+
+Gradient eventGradient(Color color, {double angle = 120}) => AngleGradient(
+  angle,
+  colors: [color, Color.lerp(UiPalette.pink, color, 0.7)!],
+);
+
+/// Whether an event is happening now: begun, and not past its last day. One
+/// with no dates at all counts for as long as it is being used, a month from
+/// its latest expense (or from when it was made).
+bool eventIsOn(TagRow t, DateTime now, {DateTime? lastExpense}) {
+  final today = DateUtils.dateOnly(now);
+  if (t.tripEndDate != null) {
+    return !today.isAfter(DateUtils.dateOnly(t.tripEndDate!));
+  }
+  if (t.tripStartDate != null) return true;
+  final last = lastExpense ?? t.createdAt;
+  return today.difference(DateUtils.dateOnly(last)).inDays <= 30;
+}
+
+/// "8 to 13 August", "Since 2 December", "From 4 January", or null when the
+/// event has no dates.
+String? tripDates(TagRow t) {
+  final start = t.tripStartDate, end = t.tripEndDate;
+  if (start == null) return null;
+  if (end != null) return dateSpan(start, end);
+  final now = DateTime.now();
+  final day = DateFormat(
+    start.year == now.year ? 'd MMMM' : 'd MMMM y',
+  ).format(start);
+  return start.isAfter(now) ? 'From $day' : 'Since $day';
+}
 
 /// "13 August", "8 to 13 August", "28 August to 3 September", with the year
 /// once it isn't this one.

@@ -31,7 +31,9 @@ import 'package:spendly/features/recap/monthly_recap_screen.dart';
 import 'package:spendly/features/reports/custom_report_screen.dart';
 import 'package:spendly/features/security/app_lock_provider.dart';
 import 'package:spendly/features/security/lock_screen.dart';
-import 'package:spendly/features/tags/tag_report_screen.dart';
+import 'package:spendly/features/tags/event_edit_screen.dart';
+import 'package:spendly/features/tags/events_screen.dart';
+import 'package:spendly/features/tags/tag_repository.dart';
 import 'harness.dart';
 import 'seed.dart';
 
@@ -156,6 +158,20 @@ void main() {
   };
   Future<void> Function(WidgetTester) tab(String l) =>
       (t) => tap(t, find.bySemanticsLabel(l).last);
+  shot('events', (db) async {
+    await seedEvents(db, now);
+    return const TagReportScreen();
+  }, h: 1040);
+  shot('event', (db) async {
+    final id = await seedEvents(db, now);
+    return TagDetailScreen(tag: (await TagRepository(db).byId(id))!);
+  }, h: 1200);
+  shot('event-new', (_) => s(const EventEditScreen()), h: 940);
+  shot(
+    'event-icons',
+    (_) => s(const EventEditScreen()),
+    act: (t) => tap(t, find.bySemanticsLabel('More icons')),
+  );
   shot('wallet', planned('car', (_, _) => const AccountsScreen()), h: 1100);
   shot(
     'coming-in',
