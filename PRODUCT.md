@@ -20,7 +20,7 @@ Single Flutter codebase, no account, no server, no cloud sync (by design — see
 
 ## Operating Context
 
-- Quick Add: custom numeric keypad (no OS keyboard), top-8 category grid + "More" picker, last-used category preselected, backdate up to 90 days, optional note/event/account.
+- Quick Add: custom numeric keypad (no OS keyboard), top-8 category grid + "More" picker, last-used category preselected, backdate up to 2 years, optional note/event/account.
 - Home: budget ring, tiles for today, daily allowance, payments to confirm and balance, 6-month bars, category tiles, recent transactions.
 - All Transactions: grouped by day/month, custom date range, multi-select category filter, lazy paging, swipe-to-delete.
 - Categories: 18 defaults, create/rename/recolor/reorder, icon + color pickers, archive (never hard-delete referenced categories).

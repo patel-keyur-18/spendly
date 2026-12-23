@@ -1561,3 +1561,5 @@ Decided while building:
       Today's balance is the fixed end; what was borrowed is worked back from it unless typed.
       EMIs already logged as plain expenses are tied to the loan instead of added again.
       No schema change.
+- [x] An expense can be dated up to two years back (was 90 days), when adding and when
+      editing. Opening the date of one older than the limit used to fail; it now works.

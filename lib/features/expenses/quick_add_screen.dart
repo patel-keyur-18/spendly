@@ -104,14 +104,19 @@ enum _ReceiptAction { replace, remove }
 const _visibleWhenCapped = 7;
 
 /// How far back an expense can be backdated.
-const _backdateWindowDays = 90;
+const _backdateYears = 2;
 
 /// [firstDate, lastDate] bounds for the backdate picker: up to
-/// [_backdateWindowDays] days before [now], never a future date.
-(DateTime, DateTime) backdatePickerBounds(DateTime now) {
+/// [_backdateYears] years before [now], never a future date. An expense that
+/// is already older (or was given a later date) stretches them to its own
+/// [selected] day, since the picker can't open outside its bounds.
+(DateTime, DateTime) backdatePickerBounds(DateTime now, {DateTime? selected}) {
+  final day = selected == null ? null : DateUtils.dateOnly(selected);
+  final first = DateTime(now.year - _backdateYears, now.month, now.day);
+  final last = DateTime(now.year, now.month, now.day);
   return (
-    now.subtract(const Duration(days: _backdateWindowDays)),
-    DateTime(now.year, now.month, now.day),
+    day != null && day.isBefore(first) ? day : first,
+    day != null && day.isAfter(last) ? day : last,
   );
 }
 
@@ -570,7 +575,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final tags = ref.watch(activeTagsProvider).value ?? const <TagRow>[];
     final trip = tags.where((t) => t.id == _tagId).cast<TagRow?>().firstOrNull;
     final isToday = DateUtils.isSameDay(_selectedDate, DateTime.now());
-    final date = relativeDayLabel(_selectedDate);
+    // Two years back, the day alone could be any of three.
+    final date = _selectedDate.year == DateTime.now().year
+        ? relativeDayLabel(_selectedDate)
+        : DateFormat.yMMMd().format(_selectedDate);
     final repeat = _recurrence == null
         ? 'Repeat, off'
         : 'Repeats ${recurrenceLabel(_recurrence!)}${_recurrenceEndDate == null ? '' : ', until ${relativeDayLabel(_recurrenceEndDate!)}'}';
@@ -938,7 +946,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   }
 
   Future<void> _pickDate() async {
-    final (firstDate, lastDate) = backdatePickerBounds(DateTime.now());
+    final (firstDate, lastDate) = backdatePickerBounds(
+      DateTime.now(),
+      selected: _selectedDate,
+    );
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,

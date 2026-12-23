@@ -460,4 +460,65 @@ void main() {
       expect(t.getRect(filler).bottom, greaterThanOrEqualTo(height));
     }
   });
+
+  flow(
+    'an expense can be moved back two years, and an older one still opens',
+    (db, ids) => opener((c) async {
+      final row =
+          await (db.select(db.expenses)
+                ..where((e) => e.templateOnly.equals(false))
+                ..limit(1))
+              .getSingle();
+      if (c.mounted) await openQuickAddScreen(c, editing: row);
+    }),
+    (t, db) async {
+      final row = await read(
+        t,
+        () =>
+            (db.select(db.expenses)
+                  ..where((e) => e.templateOnly.equals(false))
+                  ..limit(1))
+                .getSingle(),
+      );
+      Future<DateTime> stored() async => (await read(
+        t,
+        () => (db.select(
+          db.expenses,
+        )..where((e) => e.id.equals(row.id))).getSingle(),
+      )).date;
+      Future<void> type(DateTime day) async {
+        await t.tap(find.bySemanticsLabel(RegExp('^Expense date')));
+        await settle(t);
+        await t.tap(find.byIcon(Icons.edit_outlined));
+        await settle(t);
+        await t.enterText(
+          find.byType(TextField).last,
+          '${day.month}/${day.day}/${day.year}',
+        );
+        await tapText(t, 'OK');
+      }
+
+      final today = DateUtils.dateOnly(DateTime.now());
+      final back = DateTime(today.year - 2, today.month, today.day);
+      await tapText(t, 'open');
+      await type(back);
+      expect(find.textContaining('${back.year}'), findsOneWidget);
+      await tapLabel(t, 'Save changes');
+      expect(DateUtils.dateOnly(await stored()), back);
+
+      // Older than the limit, as an EMI from before the app was used can be.
+      final old = DateTime(today.year - 6, 3, 5, 9, 1);
+      await t.runAsync(
+        () => (db.update(db.expenses)..where((e) => e.id.equals(row.id))).write(
+          ExpensesCompanion(date: Value(old)),
+        ),
+      );
+      await tapText(t, 'open');
+      await t.tap(find.bySemanticsLabel(RegExp('^Expense date')));
+      await settle(t);
+      expect(t.takeException(), isNull);
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tapText(t, 'Cancel');
+    },
+  );
 }

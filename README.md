@@ -18,7 +18,7 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
 ## Features
 
 - **Add expense** — number pad (no OS keyboard), two rows of categories with the rest behind
-  "More", last-used category preselected, backdate up to 90 days, optional note, event,
+  "More", last-used category preselected, backdate up to 2 years, optional note, event,
   account, repeat and receipt photo.
 - **Home** — budget ring with what's left to spend, tiles for today, daily allowance,
   payments to confirm and total balance (hidden until tapped), six-month bars, and where the
