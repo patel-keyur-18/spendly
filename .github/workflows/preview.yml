@@ -1,0 +1,45 @@
+# Temporary: installable builds of the redesign branch for review.
+name: Preview
+
+on:
+  push:
+    branches: ['claude/**']
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Compiles the widget on its own against the iPhone SDK, and checks that
+  # every SF Symbol it names exists. Needs no signing.
+  ios-widget:
+    # Whichever kind of Mac is free first.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
+      - name: Compile the widget
+        run: |
+          xcrun --sdk iphoneos swiftc -typecheck -swift-version 5 -parse-as-library \
+            -application-extension -target arm64-apple-ios18.0 \
+            ios/SpendlyWidget/SpendlyWidget.swift
+      - name: Check icon names
+        run: |
+          python3 - <<'PY' > names.txt
+          import re
+          s = open('ios/SpendlyWidget/SpendlyWidget.swift').read()
+          block = s[s.index('private let symbols'):s.index('struct CategoryIcon')]
+          print('\n'.join(re.findall(r': "([a-z0-9.]+)"', block)))
+          PY
+          cat > check.swift <<'SWIFT'
+          import AppKit
+          let names = try! String(contentsOfFile: "names.txt", encoding: .utf8).split(separator: "\n").map(String.init)
+          let missing = names.filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
+          print("checked \(names.count), missing: \(missing)")
+          exit(missing.isEmpty ? 0 : 1)
+          SWIFT
+          swift check.swift
