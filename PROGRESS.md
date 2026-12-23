@@ -1538,8 +1538,8 @@ not merged. Schema v24, backup v11 (`docs/backup-schema.md`).
       the owner updates). Sums in `plan_math.dart`; catching up in `plan_repository.dart` is
       safe to run twice.
 - [x] Trips became events. Goals got time frames, an ending, and a next stretch.
-- [x] Four animations, on Home, Accounts, Events, Add expense and Reports only. The other
-      screens follow if the owner likes the feel.
+- [x] Four animations, first on Home, Accounts, Events, Add expense and Reports; on every
+      screen since the owner approved the feel (below).
 - [x] Fixed on the way: "Delete all data" left income and goals behind.
 
 Decided while building:
@@ -1566,3 +1566,11 @@ Decided while building:
 - [x] An account's page has "By year", stepping back to its oldest entry. Loans total what was
       paid and the interest, investments what was put in and earned. "See all" on a loan or
       investment opens it.
+- [x] iPhone swipe back works on every page again (pages grown from a card lost it as the swipe
+      began; Add expense had become a page that can't be swiped). `test/design/swipe_back_test.dart`.
+- [x] Popups leave in 130 ms (was 520).
+- [x] The approved motion is on every screen. Rules in `DESIGN.md`, checked by
+      `test/design/motion_test.dart`. No calculation, database or backup code changed for it.
+
+Known, unchanged since before the redesign: the weekly trend chart in Custom report has at most
+twelve bars, so a whole year puts everything after the eleventh week into the last one.

@@ -127,11 +127,22 @@ have a hairline inside and no shadow.
 - A save button turns into a tick before the screen closes.
 - **Tab bar**: one highlight whose front edge leads and whose back edge catches up. No bounce,
   and it turns round smoothly when another tab is tapped halfway.
-- **Chain** and **Beat**: a screen opens as one move, each part setting off as the last lands.
-  Only Home so far.
-- **GrowRoute**: a card grows into its page. Accounts and events so far.
+- **Chain** and **Beat**: every page opens as one move, each part setting off as the last lands.
+  `UiPage`, `UiFooterPage` and `UiFillPage` line their children up by themselves (`inLine` does
+  it for a page built by hand). It plays once: scrolling back up doesn't play it again, and it
+  counts from when the page shows, so a slow phone still sees it in order. A new month or range
+  (`turn`) brings its own rows in.
+- **GrowRoute**: a tile grows into the page it opens, and the page shrinks back into it.
 - **Landing**: a saved expense flies to Home, and figures move when it arrives, not before.
-- **FlowTiles**: tiles travel to their new places, never past the edge. Reports so far.
+- **FlowTiles**: tiles and bars travel to their new places, never past the edge.
+- **UiLiveRows** (and `UiDivided` with keyed rows): a new row makes room for itself, and one
+  dealt with closes up.
+- **UiHold**: the old month stays up until the new one has loaded. No page blinks through a
+  spinner to change what it shows. **SlideText** slides its heading over.
+- Popups and dialogs leave in 130 to 160 ms, whatever they took to arrive.
+- Every page goes back with a swipe from the left edge on an iPhone. A page with something
+  unsaved asks (`UiBackGuard`); no page is a `fullscreenDialog`, which would switch it off, and a
+  route must keep one shape while a swipe is under way or the swipe is lost.
 - With Reduce Motion on, all of it stops.
 
 These widgets keep the same shape at rest and in motion. Swapping wrappers in and out would
