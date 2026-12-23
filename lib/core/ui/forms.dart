@@ -159,33 +159,6 @@ class UiSwipeDelete extends StatelessWidget {
   );
 }
 
-/// "Are you sure?" with a red button. True only when confirmed.
-Future<bool> confirmUiDelete(
-  BuildContext context, {
-  required String title,
-  required String message,
-  String action = 'Delete',
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialog).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: UiPalette.redFill),
-            child: Text(action),
-          ),
-        ],
-      ),
-    ) ??
-    false;
-
 /// A white card naming a choice, e.g. "From / Salary account".
 class UiChoiceCard extends StatelessWidget {
   const UiChoiceCard({

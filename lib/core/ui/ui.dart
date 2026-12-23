@@ -4,6 +4,7 @@ library;
 
 export 'category_icons.dart';
 export 'charts.dart';
+export 'confirm.dart';
 export 'controls.dart';
 export 'forms.dart';
 export 'keypad.dart';

@@ -28,23 +28,61 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with SingleTickerProviderStateMixin {
   ShellTab _current = ShellTab.home;
 
-  /// Tabs the user has actually opened. [IndexedStack] builds every child
-  /// eagerly, which would drag the Reports, Categories and Profile trees —
-  /// and their Drift subscriptions — onto the cold-start path for an app that
-  /// deliberately defers work off it (see `main.dart`). Unvisited tabs render
-  /// as an empty box until first opened; once visited they stay built, which
-  /// is the point of the stack.
+  /// The tab on its way out, while the switch is running.
+  ShellTab? _leaving;
+
+  late final _switch =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 480),
+        value: 1,
+      )..addStatusListener((s) {
+        if (s == AnimationStatus.completed) setState(() => _leaving = null);
+      });
+
+  final Map<ShellTab, ValueNotifier<({int count, int side})>> _arrivals = {
+    for (final t in ShellTab.values) t: ValueNotifier((count: 0, side: 0)),
+  };
+
+  /// Tabs the user has actually opened. Building every one eagerly would drag
+  /// the Reports, Categories and Profile trees — and their Drift
+  /// subscriptions — onto the cold-start path for an app that deliberately
+  /// defers work off it (see `main.dart`). Unvisited tabs render as an empty
+  /// box until first opened; once visited they stay built.
   final Set<ShellTab> _visited = {ShellTab.home};
+
+  @override
+  void dispose() {
+    _switch.dispose();
+    for (final a in _arrivals.values) {
+      a.dispose();
+    }
+    super.dispose();
+  }
 
   void _select(ShellTab tab) {
     if (tab == _current) return;
+    final side = tab.index > _current.index ? 1 : -1;
+    final returning = _visited.contains(tab);
     setState(() {
+      _leaving = context.calm ? null : _current;
       _current = tab;
       _visited.add(tab);
     });
+    if (context.calm) {
+      _switch.value = 1;
+      return;
+    }
+    _switch.forward(from: 0);
+    // A tab opened for the first time plays its own entrance instead.
+    if (returning) {
+      final a = _arrivals[tab]!;
+      a.value = (count: a.value.count + 1, side: side);
+    }
   }
 
   Widget _tabView(ShellTab tab) {
@@ -65,17 +103,81 @@ class _AppShellState extends ConsumerState<AppShell> {
     };
   }
 
+  /// One tab, sliding in or out while the switch runs. The wrappers never
+  /// change shape, so a tab keeps its scroll position and filters.
+  Widget _slot(ShellTab tab) {
+    final here = tab == _current;
+    final leaving = tab == _leaving;
+    return Positioned.fill(
+      child: Offstage(
+        offstage: !here && !leaving,
+        // Animations in a tab you can't see would run for nothing.
+        child: TickerMode(
+          enabled: here,
+          child: IgnorePointer(
+            ignoring: !here,
+            child: ExcludeSemantics(
+              excluding: !here,
+              child: AnimatedBuilder(
+                animation: _switch,
+                builder: (context, child) {
+                  var opacity = 1.0, dx = 0.0;
+                  final from = _leaving;
+                  if (from != null) {
+                    final side = _current.index > from.index ? 1 : -1;
+                    final ms = _switch.value * 480;
+                    if (leaving) {
+                      final t = const Cubic(
+                        0.4,
+                        0,
+                        0.8,
+                        0.4,
+                      ).transform((ms / 260).clamp(0.0, 1.0));
+                      opacity = 1 - t;
+                      dx = -70.0 * side * t;
+                    } else if (here) {
+                      opacity = ((ms - 90) / 240).clamp(0.0, 1.0);
+                      dx =
+                          44.0 *
+                          side *
+                          (1 -
+                              const Cubic(
+                                0.3,
+                                0.7,
+                                0.1,
+                                1,
+                              ).transform(_switch.value));
+                    }
+                  }
+                  return Opacity(
+                    opacity: opacity,
+                    child: Transform.translate(
+                      offset: Offset(dx, 0),
+                      child: child,
+                    ),
+                  );
+                },
+                child: RepaintBoundary(
+                  child: ArrivalScope(
+                    arrival: _arrivals[tab]!,
+                    child: _tabView(tab),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       extendBody: true,
-      body: IndexedStack(
-        index: _current.index,
-        children: [
-          for (final tab in ShellTab.values)
-            // Animations in a tab you can't see would run for nothing.
-            TickerMode(enabled: tab == _current, child: _tabView(tab)),
-        ],
+      body: Stack(
+        fit: StackFit.expand,
+        children: [for (final tab in ShellTab.values) _slot(tab)],
       ),
       bottomNavigationBar: _FloatingBar(
         current: _current,
@@ -93,8 +195,8 @@ const _tabs = {
   ShellTab.profile: ('Profile', Icons.account_circle_rounded),
 };
 
-/// Plum bar with a white highlight that opens up around the current tab, and
-/// the add button beside it.
+/// Plum bar with one white highlight that travels to the current tab, and the
+/// add button beside it.
 class _FloatingBar extends StatelessWidget {
   const _FloatingBar({
     required this.current,
@@ -128,7 +230,7 @@ class _FloatingBar extends StatelessWidget {
                   color: ui.nav,
                   borderRadius: BorderRadius.circular(24),
                 ),
-                child: LayoutBuilder(builder: _items),
+                child: _Tabs(current: current, onSelect: onSelect),
               ),
             ),
             SizedBox(width: narrow ? 8 : 10),
@@ -167,9 +269,116 @@ class _FloatingBar extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _items(BuildContext context, BoxConstraints box) {
-    final (label, _) = _tabs[current]!;
+/// A value easing to its target without ever overshooting. Knows its own
+/// speed, so being sent somewhere else half way bends the movement instead of
+/// restarting it.
+class _Glide {
+  _Glide(this.at);
+
+  double at;
+  double target = 0;
+  double _speed = 0;
+
+  void step(double dt, double rate) {
+    final y = at - target;
+    final c = _speed + rate * y;
+    final fade = math.exp(-rate * dt);
+    at = target + (y + c * dt) * fade;
+    _speed = (_speed - rate * c * dt) * fade;
+  }
+
+  bool get resting => (at - target).abs() < 0.05 && _speed.abs() < 1;
+
+  void finish() {
+    at = target;
+    _speed = 0;
+  }
+}
+
+/// The four tabs and the highlight between them.
+///
+/// The highlight's front edge sets off first and the back edge catches up, so
+/// it stretches across whatever lies between. It carries dark copies of the
+/// icons, cut off at its own edges, which is what makes each icon change
+/// colour exactly where the white passes over it.
+class _Tabs extends StatefulWidget {
+  const _Tabs({required this.current, required this.onSelect});
+
+  final ShellTab current;
+  final ValueChanged<ShellTab> onSelect;
+
+  @override
+  State<_Tabs> createState() => _TabsState();
+}
+
+class _TabsState extends State<_Tabs> with SingleTickerProviderStateMixin {
+  /// How open each tab is, 0 to 1.
+  late final List<_Glide> _open = [
+    for (final t in ShellTab.values)
+      _Glide(t == widget.current ? 1 : 0)..target = t == widget.current ? 1 : 0,
+  ];
+
+  /// The highlight's edges, as fractions of the bar. Null until laid out.
+  _Glide? _left, _right;
+  bool _forward = true;
+
+  late final _ticker = createTicker(_tick);
+  Duration _last = Duration.zero;
+
+  void _tick(Duration now) {
+    // A dropped frame shouldn't make the highlight leap.
+    final dt = math.min(0.032, (now - _last).inMicroseconds / 1e6);
+    _last = now;
+    setState(() {
+      for (final g in _open) {
+        g.step(dt, 13);
+      }
+      const lead = 17.0, trail = 9.5;
+      _left?.step(dt, _forward ? trail : lead);
+      _right?.step(dt, _forward ? lead : trail);
+    });
+    if (_open.every((g) => (g.at - g.target).abs() < 0.001) &&
+        (_left?.resting ?? true) &&
+        (_right?.resting ?? true)) {
+      for (final g in [..._open, ?_left, ?_right]) {
+        g.finish();
+      }
+      _ticker.stop();
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(_Tabs old) {
+    super.didUpdateWidget(old);
+    if (old.current == widget.current) return;
+    _forward = widget.current.index > old.current.index;
+    for (final t in ShellTab.values) {
+      _open[t.index].target = t == widget.current ? 1 : 0;
+    }
+    if (context.calm) {
+      for (final g in _open) {
+        g.finish();
+      }
+      // The edges are placed afresh by the next layout.
+      _left = _right = null;
+      return;
+    }
+    if (!_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  double _labelWidth(String label) {
     final text = TextPainter(
       text: TextSpan(
         text: label,
@@ -178,86 +387,157 @@ class _FloatingBar extends StatelessWidget {
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    var open = text.width.ceilToDouble() + 24 + 7 + 24;
+    final width = text.width.ceilToDouble();
     text.dispose();
-    // Keep every tab big enough to hit; drop the word if there is no room.
-    // Whole points, so widths passing each other mid-switch never add up to
-    // a hair more than the bar.
-    var closed = math.min(48.0, ((box.maxWidth - open) / 3).floorToDouble());
-    final showLabel = closed >= 38;
-    if (!showLabel) {
-      open = 56;
-      closed = math.min(48.0, ((box.maxWidth - open) / 3).floorToDouble());
-    }
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        for (final tab in ShellTab.values)
-          _BarItem(
-            tab: tab,
-            active: tab == current,
-            width: tab == current ? open : closed,
-            showLabel: showLabel,
-            onTap: () => onSelect(tab),
-          ),
-      ],
-    );
+    return width;
   }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final labels = [
+        for (final t in ShellTab.values) _labelWidth(_tabs[t]!.$1),
+      ];
+      final widest = labels.reduce(math.max) + 24 + 7 + 24;
+      // Keep every tab big enough to hit; drop the word if there is no room.
+      final showLabel = (box.maxWidth - widest) / 3 >= 38;
+      final wide = [for (final l in labels) showLabel ? l + 24 + 7 + 24 : 56.0];
+
+      List<(double, double)> places(List<double> open) {
+        final closed = math.min(
+          48.0,
+          (box.maxWidth - wide[widget.current.index]) / 3,
+        );
+        final w = [
+          for (var i = 0; i < 4; i++) closed + (wide[i] - closed) * open[i],
+        ];
+        final gap = (box.maxWidth - w.reduce((a, b) => a + b)) / 3;
+        var x = 0.0;
+        return [
+          for (final v in w)
+            () {
+              final place = (x, v);
+              x += v + gap;
+              return place;
+            }(),
+        ];
+      }
+
+      final (tx, tw) = places([
+        for (final t in ShellTab.values) t == widget.current ? 1 : 0,
+      ])[widget.current.index];
+      if (_left == null || (!_ticker.isActive && _left!.target != tx)) {
+        // First layout, or the bar changed width while standing still.
+        _left = _Glide(tx);
+        _right = _Glide(tx + tw);
+      }
+      _left!.target = tx;
+      _right!.target = tx + tw;
+
+      final open = [for (final g in _open) g.at.clamp(0.0, 1.0)];
+      final at = places(open);
+      final left = _left!.at, width = math.max(0.0, _right!.at - _left!.at);
+      const height = 48.0;
+      final down = (box.maxHeight - height) / 2;
+
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final t in ShellTab.values)
+            Positioned(
+              left: at[t.index].$1,
+              width: at[t.index].$2,
+              top: down,
+              height: height,
+              child: Squash(
+                onTap: () => widget.onSelect(t),
+                label: _tabs[t]!.$1,
+                selected: t == widget.current,
+                sx: 0.84,
+                sy: 0.78,
+                child: Center(
+                  child: Icon(
+                    _tabs[t]!.$2,
+                    size: 24,
+                    color: context.ui.navIcon,
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            left: left,
+            width: width,
+            top: down,
+            height: height,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(17),
+                  ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (final t in ShellTab.values)
+                        Positioned(
+                          left: at[t.index].$1 - left,
+                          width: at[t.index].$2,
+                          top: 0,
+                          height: height,
+                          child: _DarkTab(
+                            tab: t,
+                            open: open[t.index],
+                            labelWidth: showLabel ? labels[t.index] : 0,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
-class _BarItem extends StatelessWidget {
-  const _BarItem({
+/// The dark copy of a tab, seen only through the highlight.
+class _DarkTab extends StatelessWidget {
+  const _DarkTab({
     required this.tab,
-    required this.active,
-    required this.width,
-    required this.showLabel,
-    required this.onTap,
+    required this.open,
+    required this.labelWidth,
   });
 
   final ShellTab tab;
-  final bool active;
-  final double width;
-  final bool showLabel;
-  final VoidCallback onTap;
+  final double open;
+  final double labelWidth;
 
   @override
   Widget build(BuildContext context) {
     final (label, icon) = _tabs[tab]!;
-    final d = context.calm ? Duration.zero : const Duration(milliseconds: 420);
-    return Squash(
-      onTap: onTap,
-      label: label,
-      selected: active,
-      sx: 0.84,
-      sy: 0.78,
-      child: AnimatedContainer(
-        duration: d,
-        curve: Curves.easeOutCubic,
-        width: width,
-        height: 48,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: active ? Colors.white : Colors.white.withValues(alpha: 0),
-          borderRadius: BorderRadius.circular(17),
-        ),
-        child: Pop(
-          trigger: active,
-          amount: active ? 1.14 : 1,
-          child: OverflowBox(
-            minWidth: 0,
-            maxWidth: double.infinity,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 24,
-                  color: active ? UiPalette.navPlum : context.ui.navIcon,
-                ),
-                if (active && showLabel) ...[
-                  const SizedBox(width: 7),
-                  Text(
+    return OverflowBox(
+      minWidth: 0,
+      maxWidth: double.infinity,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 24, color: UiPalette.navPlum),
+          if (labelWidth > 0) ...[
+            SizedBox(width: 7 * open),
+            ClipRect(
+              child: SizedBox(
+                width: labelWidth * open,
+                child: Opacity(
+                  opacity: (open * 1.6 - 0.6).clamp(0.0, 1.0),
+                  child: Text(
                     label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
                     style: inter(
                       14,
                       20,
@@ -265,11 +545,11 @@ class _BarItem extends StatelessWidget {
                       color: UiPalette.navPlum,
                     ),
                   ),
-                ],
-              ],
+                ),
+              ),
             ),
-          ),
-        ),
+          ],
+        ],
       ),
     );
   }

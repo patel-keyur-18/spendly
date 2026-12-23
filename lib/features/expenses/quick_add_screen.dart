@@ -434,26 +434,18 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       Navigator.of(context).pop();
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Discard this expense?'),
-        content: const Text(
-          'The amount, category, and other details you entered will be lost.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmUi(
+      context,
+      icon: Icons.edit_off_rounded,
+      color: const Color(0xFFB45309),
+      title: 'Discard this expense?',
+      message: 'The amount, category and anything else you entered will be '
+          'lost.',
+      keep: 'Keep editing',
+      action: 'Discard',
+      tick: false,
     );
-    if (confirmed == true && context.mounted) Navigator.of(context).pop();
+    if (confirmed && context.mounted) Navigator.of(context).pop();
   }
 
   void _applyDefaultCategory(List<CategoryRow> categories) {
@@ -532,31 +524,30 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final controller = TextEditingController(
       text: rateToString(tag.fxRateMicros!),
     );
-    final micros = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('1 ${tag.fxCurrency} equals'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            suffixText: homeCurrencyCode,
-            helperText: 'Applies to new entries, not ones already saved',
-          ),
-        ),
+    final micros = await showUiDialog<int>(
+      context,
+      builder: (dialog) => UiDialogCard(
+        icon: Icons.currency_exchange_rounded,
+        title: '1 ${tag.fxCurrency} equals',
+        message: 'Used for new entries, not ones already saved.',
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+          UiDialogButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(dialog).pop(),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(
-              dialogContext,
-            ).pop(parseRateMicros(controller.text)),
-            child: const Text('Update'),
+          UiDialogButton(
+            label: 'Update',
+            color: UiPalette.primaryDeep,
+            onTap: () =>
+                Navigator.of(dialog).pop(parseRateMicros(controller.text)),
           ),
         ],
+        child: UiField(
+          controller: controller,
+          autofocus: true,
+          suffix: homeCurrencyCode,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
       ),
     );
     controller.dispose();

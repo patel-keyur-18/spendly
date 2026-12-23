@@ -298,8 +298,8 @@ class _CategoryEditScreenState extends ConsumerState<CategoryEditScreen> {
   }
 
   Future<void> _confirmDelete() async {
-    final resolved = await showDialog<bool>(
-      context: context,
+    final resolved = await showUiDialog<bool>(
+      context,
       builder: (_) => _DeleteCategoryDialog(categoryId: widget.existing!.id),
     );
     if (resolved == true && mounted) Navigator.of(context).pop();
@@ -375,48 +375,42 @@ class _DeleteCategoryDialogState extends ConsumerState<_DeleteCategoryDialog> {
   @override
   Widget build(BuildContext context) {
     if (_phase == _DeletePhase.blocked) {
-      final word = _blockedCount == 1 ? 'expense' : 'expenses';
-      return AlertDialog(
-        title: const Text("Can't delete category"),
-        content: Text(
-          '$_blockedCount $word use this category. Archive it instead to '
-          'hide it from Add expense, or keep it as is.',
-        ),
+      return UiDialogCard(
+        icon: Icons.archive_rounded,
+        color: const Color(0xFFB45309),
+        title: "This category is in use",
+        message:
+            '$_blockedCount ${_blockedCount == 1 ? 'expense uses' : 'expenses use'} '
+            'it. Archive it instead to hide it when you add an expense.',
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep category'),
+          UiDialogButton(
+            label: 'Keep it',
+            onTap: () => Navigator.of(context).pop(false),
           ),
-          FilledButton(
-            onPressed: _archiveInstead,
-            child: const Text('Archive instead'),
+          UiDialogButton(
+            label: 'Archive',
+            color: const Color(0xFFB45309),
+            onTap: _archiveInstead,
           ),
         ],
       );
     }
 
     final deleting = _phase == _DeletePhase.deleting;
-    return AlertDialog(
-      title: const Text('Delete category?'),
-      content: const Text("This can't be undone."),
+    return UiDialogCard(
+      icon: Icons.delete_rounded,
+      color: uiDeleteColor,
+      title: 'Delete this category?',
+      message: "This can't be undone.",
       actions: [
-        TextButton(
-          onPressed: deleting ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+        UiDialogButton(
+          label: 'Keep it',
+          onTap: deleting ? null : () => Navigator.of(context).pop(false),
         ),
-        FilledButton(
-          onPressed: deleting ? null : _attemptDelete,
-          style: FilledButton.styleFrom(backgroundColor: UiPalette.redFill),
-          child: deleting
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : const Text('Delete'),
+        UiDialogButton(
+          label: 'Delete',
+          color: uiDeleteColor,
+          onTap: deleting ? null : _attemptDelete,
         ),
       ],
     );

@@ -15,6 +15,7 @@ AccountRow _account({
   isDefault: false,
   includeInNetWorth: true,
   isLiability: false,
+  isInvestment: false,
   customTypeName: customTypeName,
   customTypeIcon: null,
   customTypeColorValue: null,

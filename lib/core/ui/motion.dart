@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'ui_theme.dart';
@@ -182,6 +183,21 @@ class _SquashState extends State<Squash> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Tells the tiles of a tab that it was just switched to, and from which side
+/// (1: from the right, -1: from the left), so they can follow it in one after
+/// the other. [value] changes with every switch.
+class ArrivalScope extends InheritedWidget {
+  const ArrivalScope({super.key, required this.arrival, required super.child});
+
+  final ValueListenable<({int count, int side})> arrival;
+
+  static ValueListenable<({int count, int side})>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ArrivalScope>()?.arrival;
+
+  @override
+  bool updateShouldNotify(ArrivalScope old) => old.arrival != arrival;
+}
+
 /// Entrance: rises, fades and settles, each [index] a beat after the last.
 class Rise extends StatefulWidget {
   const Rise({super.key, this.index = 0, required this.child});
@@ -199,37 +215,75 @@ class _RiseState extends State<Rise> with SingleTickerProviderStateMixin {
     vsync: this,
     duration: Duration(milliseconds: 700 + _delay),
   );
-  late final Animation<double> _t = CurvedAnimation(
-    parent: _c,
-    curve: Interval(_delay / (700 + _delay), 1, curve: SpringCurve.settle),
-  );
   bool _started = false;
+  ValueListenable<({int count, int side})>? _arrival;
+
+  /// Non-zero while following its tab in sideways instead of rising.
+  int _side = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final arrival = ArrivalScope.of(context);
+    if (arrival != _arrival) {
+      _arrival?.removeListener(_arrive);
+      _arrival = arrival?..addListener(_arrive);
+    }
     if (_started) return;
     _started = true;
     context.calm ? _c.value = 1 : _c.forward();
   }
 
+  void _arrive() {
+    if (!mounted || context.calm) return;
+    _side = _arrival!.value.side;
+    _c.duration = Duration(milliseconds: 480 + _wait);
+    _c.forward(from: 0);
+  }
+
+  int get _wait => 26 * widget.index.clamp(0, 12);
+
   @override
   void dispose() {
+    _arrival?.removeListener(_arrive);
     _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _t,
+    animation: _c,
     child: widget.child,
     builder: (context, child) {
-      final t = _t.value;
+      final Offset offset;
+      final double opacity, scale;
+      if (_side == 0) {
+        final t = Interval(
+          _delay / (700 + _delay),
+          1,
+          curve: SpringCurve.settle,
+        ).transform(_c.value);
+        offset = Offset(0, 22 * (1 - t));
+        opacity = t.clamp(0.0, 1.0);
+        scale = 0.97 + 0.03 * t;
+      } else {
+        final t = Interval(
+          _wait / (480 + _wait),
+          1,
+          curve: const Cubic(0.3, 0.7, 0.1, 1),
+        ).transform(_c.value);
+        offset = Offset(
+          _side * (18.0 + 8 * widget.index.clamp(0, 8)) * (1 - t),
+          0,
+        );
+        opacity = t;
+        scale = 1;
+      }
       return Opacity(
-        opacity: t.clamp(0.0, 1.0),
+        opacity: opacity,
         child: Transform.translate(
-          offset: Offset(0, 22 * (1 - t)),
-          child: Transform.scale(scale: 0.97 + 0.03 * t, child: child),
+          offset: offset,
+          child: Transform.scale(scale: scale, child: child),
         ),
       );
     },

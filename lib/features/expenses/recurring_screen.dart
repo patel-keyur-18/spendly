@@ -174,27 +174,17 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
     String kind,
     Future<void> Function() cancel,
   ) async {
-    final stop = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Stop repeating?'),
-        content: Text(
-          '"$title" will stop reminding you. The $kind you already logged '
+    final stop = await confirmUi(
+      context,
+      icon: Icons.notifications_off_rounded,
+      color: const Color(0xFFB45309),
+      title: 'Stop repeating?',
+      message:
+          '$title will stop reminding you. The $kind you already logged '
           'stays in your history.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Keep it'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Stop'),
-          ),
-        ],
-      ),
+      action: 'Stop',
     );
-    if (stop ?? false) await cancel();
+    if (stop) await cancel();
   }
 
   void _add() => showUiSheet<void>(

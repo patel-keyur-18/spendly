@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/db/database.dart' show monthKeyFor;
 import '../../core/db/providers.dart';
 import '../../core/notify/notifications.dart' show appNavigatorKey;
+import '../../core/ui/ui.dart';
 import 'budget_repository.dart';
 import 'budget_setup_screen.dart';
 
@@ -67,28 +68,26 @@ final budgetNudgeCheckProvider = FutureProvider<void>((ref) async {
 void _showBudgetNudgeDialog(DateTime nextMonth) {
   final context = appNavigatorKey.currentContext;
   if (context == null) return;
-  showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text("Set next month's budget?"),
-      content: const Text(
-        "The month is almost over and next month doesn't have a budget yet.",
-      ),
+  showUiDialog<void>(
+    context,
+    builder: (dialog) => UiDialogCard(
+      icon: Icons.donut_large_rounded,
+      title: "Set next month's budget?",
+      message:
+          "This month is almost over and next month doesn't have a budget yet.",
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Later'),
+        UiDialogButton(
+          label: 'Later',
+          onTap: () => Navigator.of(dialog).pop(),
         ),
-        FilledButton(
-          onPressed: () {
-            Navigator.of(dialogContext).pop();
-            Navigator.of(dialogContext).push(
-              MaterialPageRoute(
-                builder: (_) => BudgetSetupScreen(initialMonth: nextMonth),
-              ),
-            );
-          },
-          child: const Text('Set it now'),
+        UiDialogButton(
+          label: 'Set it now',
+          color: UiPalette.primaryDeep,
+          onTap: () => Navigator.of(dialog).pushReplacement(
+            MaterialPageRoute(
+              builder: (_) => BudgetSetupScreen(initialMonth: nextMonth),
+            ),
+          ),
         ),
       ],
     ),

@@ -13,8 +13,8 @@ enum _BackupChoice { backUp, skip, cancel }
 /// can't lose data by accident. Moved here (from the old SettingsScreen) as
 /// part of folding destructive reset into Profile's "Account actions".
 Future<void> runDeleteAllDataFlow(BuildContext context, WidgetRef ref) async {
-  final choice = await showDialog<_BackupChoice>(
-    context: context,
+  final choice = await showUiDialog<_BackupChoice>(
+    context,
     builder: (_) => const _BackupFirstDialog(),
   );
   if (choice == null || choice == _BackupChoice.cancel) return;
@@ -25,8 +25,8 @@ Future<void> runDeleteAllDataFlow(BuildContext context, WidgetRef ref) async {
     if (!context.mounted) return;
   }
 
-  final confirmed = await showDialog<bool>(
-    context: context,
+  final confirmed = await showUiDialog<bool>(
+    context,
     builder: (_) => const ResetConfirmDialog(),
   );
   if (confirmed != true) return;
@@ -46,24 +46,26 @@ class _BackupFirstDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Back up your data first?'),
-      content: const Text(
-        "Deleting all data can't be undone. We recommend backing up first "
-        'so you can restore it later if needed.',
-      ),
+    return UiDialogCard(
+      icon: Icons.cloud_upload_rounded,
+      title: 'Back up your data first?',
+      message:
+          "Deleting everything can't be undone. With a backup you can bring "
+          'it back later.',
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(_BackupChoice.cancel),
-          child: const Text('Cancel'),
+        UiDialogButton(
+          label: 'Back up now',
+          color: UiPalette.primaryDeep,
+          onTap: () => Navigator.of(context).pop(_BackupChoice.backUp),
         ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(_BackupChoice.skip),
-          child: const Text('Continue without backing up'),
+        UiDialogButton(
+          label: 'Continue without backing up',
+          onTap: () => Navigator.of(context).pop(_BackupChoice.skip),
         ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_BackupChoice.backUp),
-          child: const Text('Back up now'),
+        UiTextButton(
+          label: 'Cancel',
+          height: 44,
+          onTap: () => Navigator.of(context).pop(_BackupChoice.cancel),
         ),
       ],
     );
@@ -93,43 +95,31 @@ class _ResetConfirmDialogState extends State<ResetConfirmDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Delete all data'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'This permanently erases all expenses, budgets, categories, and '
-            'settings on this device. Backups are not affected. This cannot '
-            'be undone.',
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Type ${ResetConfirmDialog._confirmWord} to confirm.',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _controller,
-            autocorrect: false,
-            decoration: const InputDecoration(labelText: 'Confirmation'),
-            onChanged: (v) =>
-                setState(() => _matches = v == ResetConfirmDialog._confirmWord),
-          ),
-        ],
-      ),
+    return UiDialogCard(
+      icon: Icons.delete_forever_rounded,
+      color: uiDeleteColor,
+      title: 'Delete all data?',
+      message:
+          'This erases every expense, income, account, goal, budget, event, '
+          'category and setting on this phone. Backups are not affected.',
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+        UiDialogButton(
+          label: 'Cancel',
+          onTap: () => Navigator.of(context).pop(false),
         ),
-        FilledButton(
-          onPressed: _matches ? () => Navigator.of(context).pop(true) : null,
-          style: FilledButton.styleFrom(backgroundColor: UiPalette.redFill),
-          child: const Text('Delete all data'),
+        UiDialogButton(
+          label: 'Delete all',
+          color: uiDeleteColor,
+          onTap: _matches ? () => Navigator.of(context).pop(true) : null,
         ),
       ],
+      child: UiField(
+        controller: _controller,
+        label: 'Type ${ResetConfirmDialog._confirmWord} to confirm',
+        capitalization: TextCapitalization.characters,
+        onChanged: (v) =>
+            setState(() => _matches = v == ResetConfirmDialog._confirmWord),
+      ),
     );
   }
 }

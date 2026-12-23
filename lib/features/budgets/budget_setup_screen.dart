@@ -327,28 +327,17 @@ class _BudgetSetupScreenState extends ConsumerState<BudgetSetupScreen> {
         .first;
     if (!context.mounted) return;
     if (existing.isNotEmpty) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Overwrite this month\'s budgets?'),
-          content: const Text(
-            'Carrying forward replaces the overall budget and every '
-            'category budget already set for this month with last '
-            'month\'s values.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Overwrite'),
-            ),
-          ],
-        ),
+      final confirmed = await confirmUi(
+        context,
+        icon: Icons.content_copy_rounded,
+        title: "Replace ${_name(_month)}'s budgets?",
+        message:
+            'You already set ${existing.length == 1 ? 'a budget' : '${existing.length} budgets'} '
+            "this month. Last month's amounts will take their place.",
+        keep: 'Keep mine',
+        action: 'Replace',
       );
-      if (confirmed != true) return;
+      if (!confirmed) return;
     }
     final prevMonth = DateTime(_month.year, _month.month - 1, 1);
     await ref
@@ -394,27 +383,13 @@ class _BudgetSetupScreenState extends ConsumerState<BudgetSetupScreen> {
     // Zero clears an existing budget (FR-24) — confirm first, since typing
     // "0" while reconsidering an amount shouldn't silently delete it.
     if (current.minor > 0) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Clear this budget?'),
-          content: const Text(
-            'Setting the amount to zero removes the budget for this month.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Keep budget'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(backgroundColor: UiPalette.redFill),
-              child: const Text('Clear'),
-            ),
-          ],
-        ),
+      final confirmed = await confirmUiDelete(
+        context,
+        title: 'Clear this budget?',
+        message: 'Zero means $name has no budget this month.',
+        action: 'Clear',
       );
-      if (confirmed != true) return;
+      if (!confirmed) return;
     }
     await repo.clearForCategory(_month, categoryId);
   }
@@ -425,25 +400,12 @@ class _BudgetSetupScreenState extends ConsumerState<BudgetSetupScreen> {
     int categoryId,
     String categoryName,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete budget?'),
-        content: Text("Removes $categoryName's budget for this month."),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: UiPalette.redFill),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmUiDelete(
+      context,
+      title: 'Delete this budget?',
+      message: '$categoryName will have no budget this month.',
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     await ref
         .read(budgetRepositoryProvider)
         .clearForCategory(_month, categoryId);

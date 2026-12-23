@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:spendly/core/ui/ui.dart';
 import 'package:spendly/features/profile/delete_all_data_flow.dart';
 
 /// ResetConfirmDialog's type-to-confirm gate (FR-58) had zero coverage —
@@ -8,7 +9,7 @@ import 'package:spendly/features/profile/delete_all_data_flow.dart';
 /// stream involved (ADR-009's exception case), so a plain widget pump is
 /// safe here, same style as `app_card_test.dart`/`buttons_test.dart`.
 void main() {
-  Finder deleteButton() => find.widgetWithText(FilledButton, 'Delete all data');
+  Finder deleteButton() => find.widgetWithText(UiDialogButton, 'Delete all');
 
   // showDialog's Future only resolves once the dialog is popped, so its
   // eventual value is captured on this mutable holder rather than returned
@@ -22,8 +23,8 @@ void main() {
           body: Builder(
             builder: (context) => ElevatedButton(
               onPressed: () async {
-                holder.value = await showDialog<bool>(
-                  context: context,
+                holder.value = await showUiDialog<bool>(
+                  context,
                   builder: (_) => const ResetConfirmDialog(),
                 );
               },
@@ -40,7 +41,7 @@ void main() {
 
   testWidgets('the delete button starts disabled', (tester) async {
     await openDialog(tester);
-    expect(tester.widget<FilledButton>(deleteButton()).onPressed, isNull);
+    expect(tester.widget<UiDialogButton>(deleteButton()).onTap, isNull);
   });
 
   testWidgets('typing the exact confirm word enables the delete button',
@@ -50,7 +51,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'DELETE');
     await tester.pump();
 
-    expect(tester.widget<FilledButton>(deleteButton()).onPressed, isNotNull);
+    expect(tester.widget<UiDialogButton>(deleteButton()).onTap, isNotNull);
   });
 
   testWidgets(
@@ -60,15 +61,15 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'delete');
       await tester.pump();
-      expect(tester.widget<FilledButton>(deleteButton()).onPressed, isNull);
+      expect(tester.widget<UiDialogButton>(deleteButton()).onTap, isNull);
 
       await tester.enterText(find.byType(TextField), 'DELET');
       await tester.pump();
-      expect(tester.widget<FilledButton>(deleteButton()).onPressed, isNull);
+      expect(tester.widget<UiDialogButton>(deleteButton()).onTap, isNull);
 
       await tester.enterText(find.byType(TextField), 'DELETE ');
       await tester.pump();
-      expect(tester.widget<FilledButton>(deleteButton()).onPressed, isNull);
+      expect(tester.widget<UiDialogButton>(deleteButton()).onTap, isNull);
     },
   );
 

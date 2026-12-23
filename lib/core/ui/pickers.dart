@@ -3,6 +3,7 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
 import '../theme/tokens.dart';
 import 'category_icons.dart';
+import 'confirm.dart';
 import 'controls.dart';
 import 'motion.dart';
 import 'surfaces.dart';
@@ -189,30 +190,30 @@ class ColourPicker extends StatelessWidget {
 
   Future<void> _custom(BuildContext context) async {
     var picked = Color(value);
-    final result = await showDialog<Color>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Custom colour'),
-        content: SingleChildScrollView(
-          child: ColorPicker(
-            pickerColor: Color(value),
-            onColorChanged: (c) => picked = c,
-            enableAlpha: false,
-            labelTypes: const [ColorLabelType.hex],
-            pickerAreaHeightPercent: 0.7,
-            pickerAreaBorderRadius: BorderRadius.circular(20),
-          ),
-        ),
+    final result = await showUiDialog<Color>(
+      context,
+      builder: (dialog) => UiDialogCard(
+        icon: Icons.palette_rounded,
+        title: 'Custom colour',
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+          UiDialogButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(dialog).pop(),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(picked),
-            child: const Text('Select'),
+          UiDialogButton(
+            label: 'Select',
+            color: UiPalette.primaryDeep,
+            onTap: () => Navigator.of(dialog).pop(picked),
           ),
         ],
+        child: ColorPicker(
+          pickerColor: Color(value),
+          onColorChanged: (c) => picked = c,
+          enableAlpha: false,
+          labelTypes: const [ColorLabelType.hex],
+          pickerAreaHeightPercent: 0.7,
+          pickerAreaBorderRadius: BorderRadius.circular(20),
+        ),
       ),
     );
     if (result != null) onChanged(result.toARGB32());

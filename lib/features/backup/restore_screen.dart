@@ -216,40 +216,30 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     required bool wrongPassword,
   }) {
     final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('This backup has a password'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (wrongPassword)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Text(
-                  "That password didn't work. Try again.",
-                  style: inter(14, 20, color: dialog.ui.red),
-                ),
-              ),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Password'),
-            ),
-          ],
-        ),
+    return showUiDialog<String>(
+      context,
+      builder: (dialog) => UiDialogCard(
+        icon: Icons.lock_rounded,
+        color: wrongPassword ? uiDeleteColor : UiPalette.primaryDeep,
+        title: 'This backup has a password',
+        message: wrongPassword ? "That password didn't work. Try again." : null,
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(),
-            child: const Text('Cancel'),
+          UiDialogButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(dialog).pop(),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialog).pop(controller.text),
-            child: const Text('Unlock'),
+          UiDialogButton(
+            label: 'Unlock',
+            color: UiPalette.primaryDeep,
+            onTap: () => Navigator.of(dialog).pop(controller.text),
           ),
         ],
+        child: UiField(
+          controller: controller,
+          hint: 'Password',
+          obscure: true,
+          autofocus: true,
+        ),
       ),
     );
   }

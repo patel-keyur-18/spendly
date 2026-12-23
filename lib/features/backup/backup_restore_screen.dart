@@ -190,33 +190,28 @@ Future<bool> performManualBackup(BuildContext context, WidgetRef ref) async {
 /// with, or '' for no password (optional password protection, PRD open Q6).
 Future<String?> _askOptionalPassword(BuildContext context) {
   final controller = TextEditingController();
-  return showDialog<String>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      title: const Text('Back up now'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('You can protect this backup with a password.'),
-          const SizedBox(height: 14),
-          TextField(
-            controller: controller,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Password, optional'),
-          ),
-        ],
-      ),
+  return showUiDialog<String>(
+    context,
+    builder: (dialog) => UiDialogCard(
+      icon: Icons.lock_rounded,
+      title: 'Back up now',
+      message: 'You can protect this backup with a password.',
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialog).pop(),
-          child: const Text('Cancel'),
+        UiDialogButton(
+          label: 'Cancel',
+          onTap: () => Navigator.of(dialog).pop(),
         ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialog).pop(controller.text),
-          child: const Text('Back up'),
+        UiDialogButton(
+          label: 'Back up',
+          color: UiPalette.primaryDeep,
+          onTap: () => Navigator.of(dialog).pop(controller.text),
         ),
       ],
+      child: UiField(
+        controller: controller,
+        hint: 'Password, optional',
+        obscure: true,
+      ),
     ),
   );
 }
