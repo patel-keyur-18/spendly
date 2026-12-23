@@ -616,6 +616,10 @@ Everything here is additive; a file without these keys reads as an app that neve
   the payment, so the two can't disagree.
 - **`ledgerEntries[].kind`** gains `interest` and `valuation`. Both can be negative.
   **`ledgerEntries[].tagId`** — the event a refund or claim belongs to.
+- **`ledgerEntries[]` of kind `transfer` with no `accountId`** — a payment into a loan or
+  investment from before the app was used. It came from no account, because today's bank
+  balance already has it in it. An EMI like that which counts as spending is an `expenses[]`
+  row with a `toAccountId` and no `accountId`.
 - **`accounts[].isInvestment`** — a missing key is guessed from the account's own type name.
 - **`tags[].icon`, `limitMinor`, `autoTag`** — a missing `autoTag` is `true`, which is how
   dated trips behaved before. A `startDate` without an `endDate` is an event still going on.

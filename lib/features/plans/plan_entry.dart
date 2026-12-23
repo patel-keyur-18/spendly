@@ -38,6 +38,8 @@ class LedgerTile extends ConsumerWidget {
     final out =
         entry.kind == LedgerEntryKind.transfer &&
         entry.accountId == thisAccountId;
+    final early =
+        entry.kind == LedgerEntryKind.transfer && entry.accountId == null;
     // What it did to the balance.
     final delta = out ? -entry.amountMinor : entry.amountMinor;
     final owed = accountById[thisAccountId]?.isLiability ?? false;
@@ -62,8 +64,11 @@ class LedgerTile extends ConsumerWidget {
       ),
       LedgerEntryKind.transfer => (
         Icons.south_west_rounded,
-        'From ${name(entry.accountId)}',
-        'Transfer',
+        // From before the app was used, so from no account in it.
+        early
+            ? (asDebt ? 'EMI paid' : 'Put in')
+            : 'From ${name(entry.accountId)}',
+        early ? 'Before Spendly' : 'Transfer',
         asDebt ? UiPalette.greenFill : UiPalette.primary,
       ),
       LedgerEntryKind.interest => (
@@ -91,7 +96,7 @@ class LedgerTile extends ConsumerWidget {
       sy: 0.93,
       onTap: () => switch (entry.kind) {
         LedgerEntryKind.income => showIncomeEditSheet(context, existing: entry),
-        LedgerEntryKind.transfer => showTransferEditSheet(
+        LedgerEntryKind.transfer when !early => showTransferEditSheet(
           context,
           existing: entry,
         ),
@@ -115,14 +120,14 @@ class LedgerTile extends ConsumerWidget {
     String title,
     String shown,
   ) async {
-    final interest = entry.kind == LedgerEntryKind.interest;
+    final editable = entry.kind != LedgerEntryKind.valuation;
     final choice = await showUiSheet<String>(
       context,
       title: title,
       builder: (sheet) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (interest)
+          if (editable)
             UiOption(
               icon: Icons.edit_rounded,
               title: 'Change the amount',

@@ -24,20 +24,83 @@ Color accountCardColor(AccountRow a) {
       : color;
 }
 
-/// The three groups accounts are shown in.
+/// What an account is for: money to spend, money that grows, or money owed.
+/// Decides what its card and page offer; [accountSections] decides where it is
+/// listed.
 enum AccountGroup {
-  everyday('Everyday'),
-  investments('Investments'),
-  owed('You owe');
-
-  const AccountGroup(this.label);
-  final String label;
+  everyday,
+  investments,
+  owed;
 
   static AccountGroup of(AccountRow a) => a.isLiability
       ? owed
       : a.isInvestment
       ? investments
       : everyday;
+}
+
+/// One heading on the accounts page and what is under it.
+typedef AccountSection = ({String title, List<AccountRow> accounts});
+
+/// Accounts by what they are: banks, cash, cards and wallets, then each kind
+/// the user named, investments and loans. The default account comes first in
+/// its section, then the ones used often.
+///
+/// A credit card is owed too, but people look for it among their cards.
+List<AccountSection> accountSections(Iterable<AccountRow> accounts) {
+  const fixed = [
+    'Bank accounts',
+    'Cash',
+    'Cards',
+    'Wallets',
+    'Other',
+    'Investments',
+    'Loans',
+  ];
+  final byTitle = <String, List<AccountRow>>{};
+  final own = <String, String>{};
+  for (final a in accounts) {
+    final name = a.customTypeName?.trim() ?? '';
+    final title = a.type == AccountType.card
+        ? 'Cards'
+        : a.isLiability
+        ? 'Loans'
+        : a.isInvestment
+        ? 'Investments'
+        : switch (a.type) {
+            AccountType.bank => 'Bank accounts',
+            AccountType.cash => 'Cash',
+            AccountType.wallet => 'Wallets',
+            AccountType.card => 'Cards',
+            // "gold" and "Gold" are one kind.
+            AccountType.custom =>
+              name.isEmpty
+                  ? 'Other'
+                  : fixed
+                            .where((f) => f.toLowerCase() == name.toLowerCase())
+                            .firstOrNull ??
+                        own.putIfAbsent(name.toLowerCase(), () => name),
+          };
+    byTitle.putIfAbsent(title, () => []).add(a);
+  }
+  int rank(AccountRow a) => a.isDefault
+      ? 0
+      : a.isFrequent
+      ? 1
+      : 2;
+  return [
+    for (final title in [...fixed.take(4), ...own.values, ...fixed.skip(4)])
+      if (byTitle[title] case final list?)
+        (
+          title: title,
+          // Stable: ties keep the order they came in.
+          accounts: [
+            for (var r = 0; r < 3; r++)
+              for (final a in list)
+                if (rank(a) == r) a,
+          ],
+        ),
+  ];
 }
 
 /// Null for a custom account, which carries its own emoji-backed icon.

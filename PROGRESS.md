@@ -1552,3 +1552,12 @@ Decided while building:
 - The Mac app still says Trips, and shows loans and investments as plain accounts.
 
 **On-device testing needed:** the feel of the animations, EMI and value reminders, the widget.
+
+### After the owner tried it (2026-12-23)
+
+- [x] Accounts are listed under what they are (banks, cash, cards, wallets, own types,
+      investments, loans) instead of one "Everyday" list. A long section folds.
+- [x] Earlier months for loans and investments (`plan_past.dart`, `plan_past_screen.dart`).
+      Today's balance is the fixed end; what was borrowed is worked back from it unless typed.
+      EMIs already logged as plain expenses are tied to the loan instead of added again.
+      No schema change.

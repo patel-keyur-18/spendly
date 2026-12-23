@@ -434,12 +434,14 @@ class BackupRepository {
       final mappedCounterAccountId = e.counterAccountId == null
           ? null
           : accountIdMap[e.counterAccountId];
-      // A transfer needs both ends mapped to a real local account — an
+      // A transfer needs its ends mapped to a real local account (one from
+      // before the app was used has no source to begin with) — an
       // orphan safety net, same reasoning as _mergeExpenses's category
       // check. Should never trigger on a well-formed payload (every
       // transfer's accounts appear in the same payload's accounts array).
       if (e.kind == LedgerEntryKind.transfer &&
-          (mappedAccountId == null || mappedCounterAccountId == null)) {
+          ((e.accountId != null && mappedAccountId == null) ||
+              mappedCounterAccountId == null)) {
         continue;
       }
       final fp = e.fingerprint(

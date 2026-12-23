@@ -13,6 +13,7 @@ import '../ledger/account_balance_provider.dart';
 import 'plan_history.dart';
 import 'plan_look.dart';
 import 'plan_math.dart';
+import 'plan_past_screen.dart';
 import 'plan_providers.dart';
 import 'plan_repository.dart';
 import 'plan_setup.dart';
@@ -362,6 +363,8 @@ class _LoanScreenState extends ConsumerState<LoanScreen> {
             ],
           ),
         ],
+        if (rows != null && !hasEarlierMonths(id, rows))
+          PastInvite(account: account, plan: plan),
         if (rows != null)
           PlanHistory(
             accountId: id,

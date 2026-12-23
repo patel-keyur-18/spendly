@@ -16,6 +16,7 @@ import '../ledger/transfer_screen.dart' show showTransferEditSheet;
 import 'plan_history.dart';
 import 'plan_look.dart';
 import 'plan_math.dart';
+import 'plan_past_screen.dart';
 import 'plan_providers.dart';
 import 'plan_repository.dart';
 import 'plan_setup.dart';
@@ -266,6 +267,8 @@ class InvestScreen extends ConsumerWidget {
                               ],
                             ),
                           ],
+                          if (rows != null && !hasEarlierMonths(id, rows))
+                            PastInvite(account: account, plan: plan),
                           if (rows != null)
                             PlanHistory(
                               accountId: id,

@@ -3,12 +3,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spendly/core/db/database.dart';
+import 'package:spendly/core/money/money.dart';
 import 'package:spendly/features/accounts/account_detail_screen.dart';
 import 'package:spendly/features/accounts/account_page.dart';
 import 'package:spendly/features/accounts/account_repository.dart';
 import 'package:spendly/features/accounts/accounts_screen.dart';
 import 'package:spendly/features/plans/invest_setup_screen.dart';
 import 'package:spendly/features/plans/loan_setup_screen.dart';
+import 'package:spendly/features/plans/plan_past_screen.dart';
 import 'package:spendly/features/plans/plan_repository.dart';
 import 'package:spendly/features/backup/backup_restore_screen.dart';
 import 'package:spendly/features/backup/restore_screen.dart';
@@ -207,6 +209,46 @@ void main() {
     act: (t) => tap(t, find.bySemanticsLabel('More icons')),
   );
   shot('wallet', planned('car', (_, _) => const AccountsScreen()), h: 1100);
+  shot('wallet-many', (db) async {
+    await seedPlans(db, now);
+    final accounts = AccountRepository(db);
+    for (final (i, n) in [
+      'HDFC Regalia',
+      'Amex',
+      'ICICI Coral',
+      'Axis Ace',
+      'SBI Card',
+    ].indexed) {
+      await accounts.create(
+        name: n,
+        type: AccountType.card,
+        openingBalance: Money.fromMinor(-150000 * (i + 1)),
+        isLiability: true,
+      );
+    }
+    for (final n in ['HDFC savings', 'Joint account']) {
+      await accounts.create(name: n, type: AccountType.bank);
+    }
+    return const AccountsScreen();
+  }, h: 1500);
+  for (final k in ['car', 'ppf', 'nps']) {
+    shot(
+      'past-$k',
+      planned(k, (a, _) => PlanPastScreen(account: a)),
+      h: 1300,
+      act: (t) => tap(t, find.bySemanticsLabel(RegExp('^${now.year}')).first),
+    );
+  }
+  shot(
+    'past-invite',
+    planned('car', (a, _) => AccountPage(account: a)),
+    h: 1300,
+  );
+  shot(
+    'past-month',
+    planned('car', (a, _) => PlanPastScreen(account: a)),
+    act: (t) => tap(t, find.bySemanticsLabel(RegExp('^First EMI, [A-Z]'))),
+  );
   shot(
     'coming-in',
     planned('salary', (a, _) => AccountPage(account: a)),

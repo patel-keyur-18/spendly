@@ -69,8 +69,8 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
   expense row itself, so browsing transactions never has to load photo bytes it isn't
   showing. Travels in full-fidelity backups; a device restoring a backup gets every
   attached photo back, correctly matched to its own expense.
-- **Accounts** — track cash, bank, card and wallet balances, grouped by type on the manage
-  screen; pick which account an expense was paid from in Quick Add, or let it default — one
+- **Accounts** — track cash, bank, card and wallet balances under a heading for each type (more
+  than five in one fold behind "Show more"); pick which account an expense was paid from in Quick Add, or let it default — one
   account can be marked the default (the first one you add becomes it automatically),
   prefilled on every fresh expense and still changeable per-entry. Tap an account under
   Profile for this month's transaction history and total spent by default, with a
@@ -102,6 +102,9 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
   on its day from the account it is paid from, or waits to be paid by hand. An EMI is one
   expense that also pays the loan down, so it counts in reports and budgets unless the loan
   says otherwise. The loan's page draws the road to zero and what paying extra would save.
+  Months from before the app was used can be filled in ("Earlier months"): interest and EMIs
+  are worked out from the first EMI to today, any month can be put right by hand, and neither
+  today's figure nor any other account changes. Investments have the same.
 - **Investments** — steady interest (PPF, deposits: any rate, added monthly, quarterly or
   yearly, with the money-in-by-the-5th rule) or a market price the user updates themselves
   (NPS, shares), with a reminder when it has been a while. Changing a rate never changes

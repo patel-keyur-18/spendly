@@ -78,9 +78,9 @@ String accountTypeLabel(AccountRow account) {
   return name != null && name.isNotEmpty ? name : 'Custom';
 }
 
-/// Accounts: everything held and everything owed (schema v12), grouped into
-/// everyday money, investments and debts. Each group is a wallet of cards
-/// that all show their name and balance at once.
+/// Accounts: everything held and everything owed (schema v12), under a heading
+/// for each type. Each section is a wallet of cards that all show their name
+/// and balance at once; a long one folds behind "Show more".
 class AccountsScreen extends ConsumerStatefulWidget {
   const AccountsScreen({super.key});
 
@@ -92,6 +92,13 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   /// The card pulled out; the first one until something is tapped.
   int? _open;
   bool _touched = false;
+
+  /// Sections opened out to show every card.
+  final _all = <String>{};
+
+  /// How many cards a folded section shows. One more than that isn't worth a
+  /// button, so it only folds from two more.
+  static const _shown = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -174,16 +181,8 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     final ui = context.ui;
     final balances = ref.watch(accountBalancesProvider);
     final totals = ref.watch(haveAndOweProvider);
-    final groups = {
-      for (final g in AccountGroup.values)
-        g: [
-          for (final type in AccountType.values)
-            for (final a in active)
-              if (a.type == type && AccountGroup.of(a) == g) a,
-        ]..sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0)),
-    };
-    final first = groups.values.expand((g) => g).first.id;
-    final open = _touched ? _open : first;
+    final sections = accountSections(active);
+    final open = _touched ? _open : sections.first.accounts.first.id;
 
     return [
       Row(
@@ -213,9 +212,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         ],
       ),
       const SizedBox(height: 4),
-      for (final (i, MapEntry(key: group, value: accounts))
-          in groups.entries.where((g) => g.value.isNotEmpty).indexed)
+      for (final (i, (:title, :accounts)) in sections.indexed)
         Rise(
+          key: ValueKey(title),
           index: i * 2 + 2,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -228,7 +227,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          group.label,
+                          title,
                           style: sora(
                             16,
                             22,
@@ -239,12 +238,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        accounts
-                            .fold(
-                              Money.zero,
-                              (s, a) => s + (balances[a.id] ?? Money.zero),
-                            )
-                            .showOwed(group == AccountGroup.owed),
+                        _sum(accounts, balances),
                         style: sora(
                           15,
                           22,
@@ -258,8 +252,16 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
               ),
               AccountWallet(
                 cards: [
-                  for (final a in accounts)
-                    _card(a, group, balances[a.id] ?? Money.zero, active),
+                  for (final a
+                      in _folds(title, accounts)
+                          ? accounts.take(_shown)
+                          : accounts)
+                    _card(
+                      a,
+                      AccountGroup.of(a),
+                      balances[a.id] ?? Money.zero,
+                      active,
+                    ),
                 ],
                 open: open,
                 onToggle: (id) => setState(() {
@@ -269,10 +271,34 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 onOpen: (card, data) =>
                     openAccount(context, data.account, card: card),
               ),
+              if (accounts.length > _shown + 1)
+                UiTextButton(
+                  label: _folds(title, accounts)
+                      ? 'Show ${accounts.length - _shown} more'
+                      : 'Show fewer',
+                  height: 48,
+                  onTap: () => setState(() {
+                    if (!_all.remove(title)) _all.add(title);
+                  }),
+                ),
             ],
           ),
         ),
     ];
+  }
+
+  bool _folds(String title, List<AccountRow> accounts) =>
+      accounts.length > _shown + 1 && !_all.contains(title);
+
+  /// What a section comes to. A debt says so, since cards can be either.
+  String _sum(List<AccountRow> accounts, Map<int, Money> balances) {
+    final sum = accounts.fold(
+      Money.zero,
+      (s, a) => s + (balances[a.id] ?? Money.zero),
+    );
+    return sum.minor < 0 && accounts.any((a) => a.isLiability)
+        ? '${sum.abs().show()} owed'
+        : sum.show();
   }
 
   WalletCard _card(
@@ -359,12 +385,6 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       ],
     ),
   );
-}
-
-extension on Money {
-  /// A debt as a plain amount; a group that is somehow in credit keeps its
-  /// sign.
-  String showOwed(bool debt) => (debt && minor < 0 ? abs() : this).show();
 }
 
 class _Total extends StatelessWidget {

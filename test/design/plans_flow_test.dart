@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spendly/core/db/database.dart';
+import 'package:spendly/features/plans/plan_past_screen.dart';
+import 'package:intl/intl.dart';
 import 'package:spendly/core/money/money.dart';
 import 'package:spendly/core/ui/ui.dart';
 import 'package:spendly/features/accounts/account_page.dart';
@@ -35,6 +37,13 @@ void main() {
       final db = await seededDatabase(now);
       final ids = await seedPlans(db, now);
       final repo = AccountRepository(db);
+      ids['owed'] = await repo.create(
+        name: 'Flat loan',
+        type: AccountType.custom,
+        openingBalance: Money.parse('-300000'),
+        isLiability: true,
+        includeInNetWorth: false,
+      );
       return (
         db,
         ids,
@@ -136,10 +145,17 @@ void main() {
     (_) => const AccountsScreen(),
     (t, db, ids) async {
       for (final name in ['Salary account', 'Cash', 'PPF', 'NPS', 'Car loan']) {
-        expect(find.text(name), findsOneWidget);
+        expect(find.text(name), findsWidgets);
       }
       expect(find.text('₹9,16,765'), findsOneWidget);
-      for (final group in ['Everyday', 'Investments', 'You owe']) {
+      for (final group in [
+        'Bank accounts',
+        'Cash',
+        'Cards',
+        'Wallets',
+        'Investments',
+        'Loans',
+      ]) {
         expect(find.text(group), findsWidgets);
       }
       // Buttons of a card still in the wallet can't be pressed by accident.
@@ -344,6 +360,98 @@ void main() {
       expect(await read(t, () => plans.forAccount(ids['car']!)), isNull);
       expect(await read(t, () => balance(db, ids['car']!)), -91676500);
       expect(find.text('Track interest and EMI'), findsOneWidget);
+    },
+  );
+
+  flow(
+    'earlier months of a loan leave today and the bank account alone',
+    (a) => AccountPage(account: a['car']!),
+    (t, db, ids) async {
+      final car = ids['car']!, salary = ids['salary']!;
+      final plans = PlanRepository(db);
+      final bank = await read(t, () => balance(db, salary));
+      final moves = (await read(t, () => plans.history(car))).moves.length;
+      await tap(t, label(RegExp('^Started before')));
+      expect(find.byType(PlanPastScreen), findsOneWidget);
+      await tap(t, label('First EMI, lower'));
+      await tap(t, label('Add these months'));
+      expect(find.byType(PlanPastScreen), findsNothing);
+      expect(await read(t, () => balance(db, car)), -91676500);
+      expect(await read(t, () => balance(db, salary)), bank);
+      final after = (await read(t, () => plans.history(car))).moves;
+      expect(after.length, greaterThan(moves));
+      // It is in now, so the page stops offering it.
+      expect(label(RegExp('^Started before')), findsNothing);
+
+      // Opened again it offers the same months, nothing to redo.
+      await tap(t, label('Loan details'));
+      await tap(t, label(RegExp('^Earlier months')));
+      await tap(t, label('Save changes'));
+      expect((await read(t, () => plans.history(car))).moves, after);
+    },
+  );
+
+  flow('one month put right by hand', (a) => AccountPage(account: a['car']!), (
+    t,
+    db,
+    ids,
+  ) async {
+    await tap(t, label(RegExp('^Started before')));
+    final year = DateTime(now.year - 1, now.month).year;
+    await tap(t, label(RegExp('^$year')));
+    final month = DateFormat('MMMM').format(DateTime(year, 12));
+    await tap(t, label(RegExp('^$month')));
+    await tap(t, label(RegExp('^EMI paid')));
+    for (var i = 0; i < 6; i++) {
+      await t.tap(label('Delete'));
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    await tap(t, label('Use this'));
+    expect(find.textContaining('changed by you'), findsOneWidget);
+    await tap(t, label('Add these months'));
+    final had = await read(t, () => PlanRepository(db).readRecord(ids['car']!));
+    expect(
+      had.expenses.where((e) => monthOf(e.date) == DateTime(year, 12)),
+      isEmpty,
+    );
+    expect(await read(t, () => balance(db, ids['car']!)), -91676500);
+  });
+
+  flow(
+    'earlier months of a PPF and an NPS keep what they hold today',
+    (a) => Builder(
+      builder: (context) => Column(
+        children: [
+          for (final k in ['ppf', 'nps'])
+            TextButton(
+              onPressed: () => openPlanPast(context, a[k]!),
+              child: Text('open $k'),
+            ),
+        ],
+      ),
+    ),
+    (t, db, ids) async {
+      for (final k in ['ppf', 'nps']) {
+        final before = await read(t, () => balance(db, ids[k]!));
+        await tap(t, find.text('open $k'));
+        await tap(t, label(RegExp('^First month you put money in, lower')));
+        await tap(t, label('Add these months'));
+        expect(await read(t, () => balance(db, ids[k]!)), before, reason: k);
+      }
+    },
+  );
+
+  flow(
+    'a new loan goes straight on to its earlier months',
+    (a) => AccountPage(account: a['owed']!),
+    (t, db, ids) async {
+      await tap(t, label('Track interest and EMI'));
+      await tap(t, find.byType(UiSwitch).first);
+      await tap(t, label('Next, the earlier months'));
+      expect(find.byType(PlanPastScreen), findsOneWidget);
+      await tap(t, label('Add these months'));
+      expect(find.byType(LoanScreen), findsOneWidget);
+      expect(await read(t, () => balance(db, ids['owed']!)), -30000000);
     },
   );
 }

@@ -32,6 +32,15 @@ final accountRowsProvider = Provider.family<AccountRows?, int>((ref, id) {
       : (expenses: expenses, entries: entries);
 });
 
+/// Whether the months before the app was used have been filled in.
+bool hasEarlierMonths(int accountId, AccountRows rows) =>
+    rows.expenses.any(
+      (e) => e.toAccountId == accountId && e.accountId == null,
+    ) ||
+    rows.entries.any(
+      (l) => l.kind == LedgerEntryKind.transfer && l.accountId == null,
+    );
+
 /// Interest and value updates among [entries], as movements.
 List<Movement> growthOf(int accountId, Iterable<LedgerEntryRow> entries) => [
   for (final l in entries)

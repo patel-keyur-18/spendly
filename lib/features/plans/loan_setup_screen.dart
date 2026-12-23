@@ -10,6 +10,7 @@ import '../categories/category_repository.dart';
 import '../ledger/account_balance_provider.dart';
 import 'plan_look.dart';
 import 'plan_math.dart';
+import 'plan_past_screen.dart';
 import 'plan_providers.dart';
 import 'plan_repository.dart';
 import 'plan_setup.dart';
@@ -42,6 +43,9 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
   late bool _spending = _was?.countAsSpending ?? true;
   late int? _from = _was?.payFromAccountId;
   late int? _category = _was?.spendingCategoryId;
+
+  /// A new loan that began before today: its earlier months come next.
+  bool _earlier = false;
   bool _saving = false;
   bool _done = false;
 
@@ -237,7 +241,7 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
             ),
           ),
           UiCta(
-            label: 'Save loan',
+            label: _earlier ? 'Next, the earlier months' : 'Save loan',
             done: _done,
             onTap: _saving
                 ? null
@@ -251,6 +255,13 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
           label: 'You owe today',
           amount: rupees(owed),
           onTap: () => _editOwed(owed),
+        ),
+        const SizedBox(height: 12),
+        EarlierMonths(
+          account: account,
+          isNew: _was == null,
+          value: _earlier,
+          onChanged: (v) => setState(() => _earlier = v),
         ),
         const SizedBox(height: 12),
         Row(
@@ -461,6 +472,10 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
         );
     ref.invalidate(planCatchUpProvider);
     if (!mounted) return;
+    if (_earlier) {
+      await openPlanPast(context, widget.account, replace: true);
+      return;
+    }
     setState(() => _done = true);
     await closeAfterTick<void>(context);
   }

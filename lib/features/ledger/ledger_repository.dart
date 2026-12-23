@@ -298,6 +298,8 @@ class LedgerRepository {
       ..addColumns([_db.ledgerEntries.accountId, sum])
       ..where(
         _db.ledgerEntries.kind.equalsValue(LedgerEntryKind.transfer) &
+            // A payment from before the app was used came from no account.
+            _db.ledgerEntries.accountId.isNotNull() &
             _db.ledgerEntries.date.isBiggerOrEqualValue(start) &
             _db.ledgerEntries.date.isSmallerThanValue(end),
       )

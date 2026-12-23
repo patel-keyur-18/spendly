@@ -408,6 +408,12 @@ class ExpenseRepository {
     return Money.fromMinor(row.read(sum) ?? 0);
   }
 
+  /// Leaves out a loan's EMIs from before the app was used (see
+  /// `PlanRepository.savePast`): they belong in those months' reports, but say
+  /// nothing about how long the user has been keeping track.
+  Expression<bool> get _notFilledIn =>
+      _db.expenses.toAccountId.isNull() | _db.expenses.accountId.isNotNull();
+
   /// Date of the single oldest expense across every category, or null when
   /// there are no expenses at all (fresh install). Feeds the recommendation
   /// engine's "how many of the last 6 months are real usage history" check.
@@ -416,7 +422,7 @@ class ExpenseRepository {
     final row =
         await (_db.selectOnly(_db.expenses)
               ..addColumns([min])
-              ..where(_db.expenses.templateOnly.equals(false)))
+              ..where(_db.expenses.templateOnly.equals(false) & _notFilledIn))
             .getSingle();
     return row.read(min);
   }
@@ -442,7 +448,7 @@ class ExpenseRepository {
   Stream<List<(DateTime, int)>> watchLifetimeStats() {
     final query = _db.selectOnly(_db.expenses)
       ..addColumns([_db.expenses.date, _db.expenses.categoryId])
-      ..where(_db.expenses.templateOnly.equals(false));
+      ..where(_db.expenses.templateOnly.equals(false) & _notFilledIn);
     return query.watch().map(
       (rows) => [
         for (final r in rows)

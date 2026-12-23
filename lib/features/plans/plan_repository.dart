@@ -7,6 +7,7 @@ import '../../core/db/database.dart';
 import '../../core/db/providers.dart';
 import '../../core/money/money.dart';
 import 'plan_math.dart';
+import 'plan_past.dart';
 
 extension PlanRowX on AccountPlanRow {
   List<RateFrom> get rateList => parseRates(rates);
@@ -18,6 +19,17 @@ extension PlanRowX on AccountPlanRow {
 /// An account's dated balance changes, oldest first, with its opening
 /// balance: everything the sums in `plan_math.dart` need.
 typedef AccountHistory = ({int opening, List<Movement> moves});
+
+/// See [PlanRepository.readRecord]. [loose] are plain expenses that pay into no
+/// account, where an EMI may have been logged before the loan was tracked.
+typedef PastRecord = ({
+  List<ExpenseRow> expenses,
+  List<LedgerEntryRow> transfers,
+  List<LedgerEntryRow> interest,
+  List<LedgerEntryRow> values,
+  List<Movement> moves,
+  List<ExpenseRow> loose,
+});
 
 /// Loans, investments and what they add by themselves (schema v24).
 ///
@@ -339,6 +351,215 @@ class PlanRepository {
               ),
             );
       });
+
+  /// What is already in the account, split into what the user logged and what
+  /// filling in earlier months made.
+  Future<PastRecord> readRecord(int accountId) async {
+    final expenses =
+        await (_db.select(_db.expenses)..where(
+              (e) =>
+                  e.templateOnly.equals(false) &
+                  (e.accountId.equals(accountId) |
+                      e.toAccountId.equals(accountId)),
+            ))
+            .get();
+    final entries =
+        await (_db.select(_db.ledgerEntries)..where(
+              (l) =>
+                  l.templateOnly.equals(false) &
+                  (l.accountId.equals(accountId) |
+                      l.counterAccountId.equals(accountId)),
+            ))
+            .get();
+    final madeExpenses = [
+      for (final e in expenses)
+        if (_madeHere(e, accountId)) e,
+    ];
+    final madeTransfers = [
+      for (final l in entries)
+        if (l.kind == LedgerEntryKind.transfer && l.accountId == null) l,
+    ];
+    final loose =
+        await (_db.select(_db.expenses)..where(
+              (e) =>
+                  e.templateOnly.equals(false) &
+                  e.toAccountId.isNull() &
+                  (e.accountId.isNull() | e.accountId.equals(accountId).not()),
+            ))
+            .get();
+    return (
+      expenses: madeExpenses,
+      transfers: madeTransfers,
+      interest: [
+        for (final l in entries)
+          if (l.kind == LedgerEntryKind.interest) l,
+      ],
+      values: [
+        for (final l in entries)
+          if (l.kind == LedgerEntryKind.valuation) l,
+      ],
+      moves: movementsOf(
+        accountId,
+        expenses.where((e) => !madeExpenses.contains(e)),
+        entries.where(
+          (l) =>
+              l.kind == LedgerEntryKind.income ||
+              (l.kind == LedgerEntryKind.transfer && l.accountId != null),
+        ),
+      ),
+      loose: loose,
+    );
+  }
+
+  /// An EMI from before the app was used: from no account, at the minute only
+  /// this repository writes.
+  bool _madeHere(ExpenseRow e, int accountId) =>
+      e.toAccountId == accountId &&
+      e.accountId == null &&
+      e.date == pastPaymentTime(e.date);
+
+  /// Writes the months before today into the account: its opening balance,
+  /// payments, interest and values, and the plan's own start.
+  ///
+  /// Those payments come from no account, because today's bank balance already
+  /// has them in it. [linked] are EMIs the user had logged as plain expenses,
+  /// which now pay the loan too instead of being added a second time.
+  ///
+  /// Can be run again with other figures: only what differs is written, and
+  /// nothing the user logged is ever changed besides those links.
+  Future<void> savePast(
+    int accountId,
+    Past past, {
+    required DateTime first,
+    required List<RateFrom> rates,
+    int correction = 0,
+    bool asSpending = false,
+    List<int> linked = const [],
+  }) => _db.transaction(() async {
+    final plan = await forAccount(accountId);
+    if (plan == null) return;
+    final account = await (_db.select(
+      _db.accounts,
+    )..where((a) => a.id.equals(accountId))).getSingle();
+    final had = await readRecord(accountId);
+
+    if (linked.isNotEmpty) {
+      await (_db.update(_db.expenses)..where((e) => e.id.isIn(linked))).write(
+        ExpensesCompanion(toAccountId: Value(accountId)),
+      );
+    }
+
+    final category = asSpending ? await _spendingCategory(plan) : null;
+    await _settle(
+      had: {for (final e in had.expenses) e.id: (e.date, e.amountMinor)},
+      want: category == null ? const [] : past.payments,
+      add: (m) => _db
+          .into(_db.expenses)
+          .insert(
+            ExpensesCompanion.insert(
+              amountMinor: m.delta,
+              categoryId: category!,
+              date: m.date,
+              note: Value('${account.name} EMI'),
+              toAccountId: Value(accountId),
+            ),
+          ),
+      change: (id, minor) =>
+          (_db.update(_db.expenses)..where((e) => e.id.equals(id))).write(
+            ExpensesCompanion(amountMinor: Value(minor)),
+          ),
+      remove: (id) async {
+        await (_db.delete(
+          _db.expenseReceipts,
+        )..where((r) => r.expenseId.equals(id))).go();
+        return (_db.delete(_db.expenses)..where((e) => e.id.equals(id))).go();
+      },
+    );
+
+    Future<void> entries(
+      List<LedgerEntryRow> had,
+      List<Movement> want,
+      LedgerEntryKind kind,
+    ) => _settle(
+      had: {for (final l in had) l.id: (l.date, l.amountMinor)},
+      want: want,
+      add: (m) => _db
+          .into(_db.ledgerEntries)
+          .insert(
+            LedgerEntriesCompanion.insert(
+              amountMinor: m.delta,
+              date: m.date,
+              kind: Value(kind),
+              accountId: Value(
+                kind == LedgerEntryKind.transfer ? null : accountId,
+              ),
+              counterAccountId: Value(
+                kind == LedgerEntryKind.transfer ? accountId : null,
+              ),
+            ),
+          ),
+      change: (id, minor) =>
+          (_db.update(_db.ledgerEntries)..where((l) => l.id.equals(id))).write(
+            LedgerEntriesCompanion(amountMinor: Value(minor)),
+          ),
+      remove: (id) =>
+          (_db.delete(_db.ledgerEntries)..where((l) => l.id.equals(id))).go(),
+    );
+    await entries(
+      had.transfers,
+      category == null ? past.payments : const [],
+      LedgerEntryKind.transfer,
+    );
+    await entries(had.interest, past.interest, LedgerEntryKind.interest);
+    await entries(had.values, [
+      ...past.values,
+      if (correction != 0) (date: past.correctOn, delta: correction),
+    ], LedgerEntryKind.valuation);
+
+    await (_db.update(_db.accounts)..where((a) => a.id.equals(accountId)))
+        .write(AccountsCompanion(openingBalanceMinor: Value(past.opening)));
+    final loan = plan.kind == PlanKind.loan;
+    await _write(
+      plan,
+      AccountPlansCompanion(
+        startDate: Value(
+          loan ? onDay(first, plan.interestDay, -1) : monthOf(first),
+        ),
+        startBalanceMinor: Value(past.opening.abs()),
+        rates: Value(plan.kind == PlanKind.market ? '' : formatRates(rates)),
+        periodsPosted: Value(past.periods),
+        yearBaseMinor: Value(past.yearBase),
+        // The history says it now.
+        earnedBeforeMinor: const Value(0),
+      ),
+    );
+  });
+
+  /// Makes the rows [had] into [want], matching them by their moment and
+  /// writing only what differs.
+  Future<void> _settle({
+    required Map<int, (DateTime, int)> had,
+    required List<Movement> want,
+    required Future<Object?> Function(Movement) add,
+    required Future<Object?> Function(int id, int minor) change,
+    required Future<Object?> Function(int id) remove,
+  }) async {
+    final left = {...had};
+    for (final m in want) {
+      final match = left.entries
+          .where((e) => e.value.$1.isAtSameMomentAs(m.date))
+          .firstOrNull;
+      if (match == null) {
+        await add(m);
+      } else {
+        left.remove(match.key);
+        if (match.value.$2 != m.delta) await change(match.key, m.delta);
+      }
+    }
+    for (final id in left.keys) {
+      await remove(id);
+    }
+  }
 
   /// Everything touching the account, for its page. Newest first.
   Stream<List<ExpenseRow>> watchExpenses(int accountId) =>

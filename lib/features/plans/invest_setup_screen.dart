@@ -12,6 +12,7 @@ import '../ledger/ledger_repository.dart'
     show growthTotalsByAccountRangeProvider;
 import 'plan_look.dart';
 import 'plan_math.dart';
+import 'plan_past_screen.dart';
 import 'plan_providers.dart';
 import 'plan_repository.dart';
 import 'plan_setup.dart';
@@ -52,6 +53,9 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
   late int? _from = _was?.payFromAccountId;
   late bool _remind = _was?.remindToUpdate ?? true;
   late int? _estimate = _was?.estimateBps;
+
+  /// A new one that began before today: its earlier months come next.
+  bool _earlier = false;
   bool _saving = false;
   bool _done = false;
 
@@ -209,7 +213,7 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
             ),
           ),
           UiCta(
-            label: 'Save',
+            label: _earlier ? 'Next, the earlier months' : 'Save',
             done: _done,
             onTap: _saving ? null : () => _save(value, balance, putIn, growth),
           ),
@@ -243,6 +247,13 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        EarlierMonths(
+          account: account,
+          isNew: _was == null,
+          value: _earlier,
+          onChanged: (v) => setState(() => _earlier = v),
         ),
         const UiFormLabel('How does it grow?'),
         IntrinsicHeight(
@@ -519,6 +530,10 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
         );
     ref.invalidate(planCatchUpProvider);
     if (!mounted) return;
+    if (_earlier) {
+      await openPlanPast(context, widget.account, replace: true);
+      return;
+    }
     setState(() => _done = true);
     await closeAfterTick<void>(context);
   }
