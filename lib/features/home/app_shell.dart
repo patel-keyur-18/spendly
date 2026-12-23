@@ -1,14 +1,18 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ui/ui.dart';
 import '../categories/category_manager_screen.dart';
+import '../expenses/add_route.dart';
 import '../expenses/quick_add_screen.dart';
 import '../profile/profile_screen.dart';
 import '../reports/monthly_report_screen.dart';
 import 'home_screen.dart';
+import 'landing.dart';
 
 /// The four bottom-bar destinations, in bar order. The add button sits after
 /// the last one.
@@ -55,9 +59,15 @@ class _AppShellState extends ConsumerState<AppShell>
   /// box until first opened; once visited they stay built.
   final Set<ShellTab> _visited = {ShellTab.home};
 
+  final _landing = ValueNotifier(LandingPhase.none);
+
+  /// Home's Today tile, where a new expense lands.
+  final _today = GlobalKey();
+
   @override
   void dispose() {
     _switch.dispose();
+    _landing.dispose();
     for (final a in _arrivals.values) {
       a.dispose();
     }
@@ -85,12 +95,65 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
+  /// Where the Today tile is, if it is in full view.
+  Rect? _todayRect() {
+    final box = _today.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    final screen = MediaQuery.sizeOf(context);
+    final safe = MediaQuery.viewPaddingOf(context);
+    return rect.top >= safe.top && rect.bottom <= screen.height - 96
+        ? rect
+        : null;
+  }
+
+  Future<void> _add() async {
+    final lands = _current == ShellTab.home && !context.calm;
+    if (lands) _landing.value = LandingPhase.held;
+    AddedExpense? added;
+    try {
+      added = await Navigator.of(context).push(
+        AddRoute(
+          builder: (_) => const QuickAddScreen(),
+          canLand: (date) =>
+              lands &&
+              DateUtils.isSameDay(date, DateTime.now()) &&
+              _todayRect() != null,
+        ),
+      );
+      if (added?.button case final from? when mounted) {
+        SemanticsService.sendAnnouncement(
+          View.of(context),
+          added!.message,
+          TextDirection.ltr,
+        );
+        await flyExpense(
+          context,
+          from: from,
+          target: _todayRect,
+          category: added.category,
+        );
+      }
+    } finally {
+      if (mounted) {
+        _landing.value = added == null
+            ? LandingPhase.none
+            : LandingPhase.landed;
+      }
+    }
+    if (added != null && added.button == null && mounted) {
+      showAdded(context, added);
+    }
+  }
+
   Widget _tabView(ShellTab tab) {
     if (!_visited.contains(tab)) return const SizedBox.shrink();
     return switch (tab) {
       ShellTab.home => HomeScreen(
         onOpenReports: () => _select(ShellTab.reports),
         onOpenProfile: () => _select(ShellTab.profile),
+        landing: _landing,
+        todayKey: _today,
       ),
       // Built on first open, so "this month" is resolved then rather than at
       // app launch.
@@ -179,13 +242,54 @@ class _AppShellState extends ConsumerState<AppShell>
         fit: StackFit.expand,
         children: [for (final tab in ShellTab.values) _slot(tab)],
       ),
-      bottomNavigationBar: _FloatingBar(
-        current: _current,
-        onSelect: _select,
-        onAdd: () => openQuickAddScreen(context),
+      bottomNavigationBar: _FromBelow(
+        child: _FloatingBar(current: _current, onSelect: _select, onAdd: _add),
       ),
     );
   }
+}
+
+/// Brings the bar up as the first screen opens.
+class _FromBelow extends StatefulWidget {
+  const _FromBelow({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FromBelow> createState() => _FromBelowState();
+}
+
+class _FromBelowState extends State<_FromBelow>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 940),
+  );
+  late final _up = Tween(begin: const Offset(0, 1.4), end: Offset.zero).animate(
+    CurvedAnimation(
+      parent: _c,
+      curve: const Interval(0.255, 1, curve: Cubic(0.3, 0.7, 0.1, 1)),
+    ),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    context.calm ? _c.value = 1 : _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SlideTransition(position: _up, child: widget.child);
 }
 
 const _tabs = {
@@ -324,8 +428,14 @@ class _TabsState extends State<_Tabs> with SingleTickerProviderStateMixin {
   _Glide? _left, _right;
   bool _forward = true;
 
-  late final _ticker = createTicker(_tick);
+  late final Ticker _ticker;
   Duration _last = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tick);
+  }
 
   void _tick(Duration now) {
     // A dropped frame shouldn't make the highlight leap.

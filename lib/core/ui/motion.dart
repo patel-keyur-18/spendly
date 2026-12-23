@@ -183,6 +183,52 @@ class _SquashState extends State<Squash> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Starts the clock that every [Beat] inside it counts from.
+class Chain extends StatefulWidget {
+  const Chain({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<Chain> createState() => _ChainState();
+}
+
+class _ChainState extends State<Chain> {
+  final _clock = Stopwatch()..start();
+
+  @override
+  Widget build(BuildContext context) =>
+      _ChainClock(clock: _clock, child: widget.child);
+}
+
+class _ChainClock extends InheritedWidget {
+  const _ChainClock({required this.clock, required super.child});
+
+  final Stopwatch clock;
+
+  @override
+  bool updateShouldNotify(_ChainClock old) => false;
+}
+
+/// Holds back every entrance inside it until [ms] after its [Chain] opened, so
+/// a screen can open as one chain, each part setting off as the one before it
+/// lands. Anything that turns up once that moment has passed enters at once.
+class Beat extends InheritedWidget {
+  const Beat(this.ms, {super.key, required super.child});
+
+  final int ms;
+
+  /// Milliseconds still to wait. Read once, when an entrance starts.
+  static int of(BuildContext context) {
+    final ms = context.getInheritedWidgetOfExactType<Beat>()?.ms ?? 0;
+    final clock = context.getInheritedWidgetOfExactType<_ChainClock>()?.clock;
+    return math.max(0, ms - (clock?.elapsedMilliseconds ?? 0));
+  }
+
+  @override
+  bool updateShouldNotify(Beat old) => false;
+}
+
 /// Tells the tiles of a tab that it was just switched to, and from which side
 /// (1: from the right, -1: from the left), so they can follow it in one after
 /// the other. [value] changes with every switch.
@@ -200,9 +246,17 @@ class ArrivalScope extends InheritedWidget {
 
 /// Entrance: rises, fades and settles, each [index] a beat after the last.
 class Rise extends StatefulWidget {
-  const Rise({super.key, this.index = 0, required this.child});
+  const Rise({
+    super.key,
+    this.index = 0,
+    this.from = 0.97,
+    required this.child,
+  });
 
   final int index;
+
+  /// Scale it grows from.
+  final double from;
   final Widget child;
 
   @override
@@ -210,7 +264,7 @@ class Rise extends StatefulWidget {
 }
 
 class _RiseState extends State<Rise> with SingleTickerProviderStateMixin {
-  late final int _delay = 45 * widget.index.clamp(0, 12);
+  late int _delay = 45 * widget.index.clamp(0, 12);
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: Duration(milliseconds: 700 + _delay),
@@ -231,6 +285,8 @@ class _RiseState extends State<Rise> with SingleTickerProviderStateMixin {
     }
     if (_started) return;
     _started = true;
+    _delay += Beat.of(context);
+    _c.duration = Duration(milliseconds: 700 + _delay);
     context.calm ? _c.value = 1 : _c.forward();
   }
 
@@ -265,7 +321,7 @@ class _RiseState extends State<Rise> with SingleTickerProviderStateMixin {
         ).transform(_c.value);
         offset = Offset(0, 22 * (1 - t));
         opacity = t.clamp(0.0, 1.0);
-        scale = 0.97 + 0.03 * t;
+        scale = widget.from + (1 - widget.from) * t;
       } else {
         final t = Interval(
           _wait / (480 + _wait),
@@ -310,7 +366,7 @@ class Grow extends StatefulWidget {
 }
 
 class _GrowState extends State<Grow> with SingleTickerProviderStateMixin {
-  late final int _delay = 120 + 40 * widget.index.clamp(0, 30);
+  late int _delay = 120 + 40 * widget.index.clamp(0, 30);
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: Duration(milliseconds: 950 + _delay),
@@ -322,6 +378,8 @@ class _GrowState extends State<Grow> with SingleTickerProviderStateMixin {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
+    _delay += Beat.of(context);
+    _c.duration = Duration(milliseconds: 950 + _delay);
     context.calm ? _c.value = 1 : _c.forward();
   }
 
@@ -413,16 +471,26 @@ StrutStyle exactLine(TextStyle s) => StrutStyle(
 /// A fixed figure in a tile: one line, shrinking to fit, exactly as tall as
 /// its style says.
 class UiFigure extends StatelessWidget {
-  const UiFigure(this.text, {super.key, required this.style});
+  const UiFigure(
+    this.text, {
+    super.key,
+    required this.style,
+    this.rolls = false,
+  });
 
   final String text;
   final TextStyle style;
+
+  /// Rolls to each new value instead of switching to it.
+  final bool rolls;
 
   @override
   Widget build(BuildContext context) => FittedBox(
     fit: BoxFit.scaleDown,
     alignment: Alignment.centerLeft,
-    child: Text(text, maxLines: 1, style: style, strutStyle: exactLine(style)),
+    child: rolls
+        ? RollingText(text, fromZero: false, style: style)
+        : Text(text, maxLines: 1, style: style, strutStyle: exactLine(style)),
   );
 }
 
@@ -480,12 +548,24 @@ class _RollingTextState extends State<RollingText>
   double _from = 0;
   bool _started = false;
 
+  /// Milliseconds the running roll waits before it moves, then takes.
+  int _wait = 0, _run = 900;
+
+  void _roll({required int wait, required int run}) {
+    _wait = wait;
+    _run = run;
+    _c.duration = Duration(milliseconds: wait + run);
+    _c.forward(from: 0);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (widget.fromZero && !context.calm) _c.forward(from: 0);
+    if (widget.fromZero && !context.calm) {
+      _roll(wait: Beat.of(context), run: 900);
+    }
   }
 
   @override
@@ -497,12 +577,16 @@ class _RollingTextState extends State<RollingText>
       _c.value = 1;
       return;
     }
-    _from = _c.isAnimating ? _from + (was - _from) * _eased : was;
-    _c.duration = const Duration(milliseconds: 600);
-    _c.forward(from: 0);
+    // Still waiting to begin: it will simply roll to the newer figure.
+    if (_c.isAnimating && _progress == 0) return;
+    _from = _c.value < 1 ? _from + (was - _from) * _eased : was;
+    _roll(wait: 0, run: 600);
   }
 
-  double get _eased => 1 - math.pow(1 - _c.value, 4).toDouble();
+  double get _progress =>
+      ((_c.value * (_wait + _run) - _wait) / _run).clamp(0.0, 1.0);
+
+  double get _eased => 1 - math.pow(1 - _progress, 4).toDouble();
 
   @override
   void dispose() {

@@ -25,6 +25,7 @@ import '../tags/tag_repository.dart';
 import '../accounts/account_picker_sheet.dart';
 import '../accounts/account_repository.dart';
 import '../accounts/accounts_screen.dart' show showAccountEditSheet;
+import 'add_route.dart';
 import 'expense_repository.dart';
 import 'note_autocomplete.dart';
 import 'receipt_repository.dart';
@@ -43,6 +44,8 @@ class QuickAddScreen extends ConsumerStatefulWidget {
     this.initialCategoryId,
     this.initialAccountId,
     this.initialRecurrence,
+    this.initialAmount,
+    this.initialNote,
   });
 
   final ExpenseRow? editing;
@@ -64,6 +67,11 @@ class QuickAddScreen extends ConsumerStatefulWidget {
 
   /// Repeat already set, when adding from the Recurring screen.
   final Recurrence? initialRecurrence;
+
+  /// Amount and note already filled in, when adding what a savings goal was
+  /// spent on. Ignored when editing or copying.
+  final Money? initialAmount;
+  final String? initialNote;
 
   @override
   ConsumerState<QuickAddScreen> createState() => _QuickAddScreenState();
@@ -192,6 +200,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   /// Saved: the button shows its tick for a beat before the screen closes.
   bool _done = false;
 
+  /// The save button has left for Home.
+  bool _flown = false;
+  final _saveKey = GlobalKey();
+
   bool get _isEdit => widget.editing != null;
 
   bool get _isDirty => _touched || _noteController.text.trim() != _initialNote;
@@ -211,7 +223,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final e = prefill.source;
     // Prefill from the expense being edited; strip trailing ".00".
     _amount = e == null
-        ? '0'
+        ? seedAmount(widget.initialAmount)
         : (e.amount.minor % 100 == 0
               ? (e.amount.minor ~/ 100).toString()
               : e.amount.major.toStringAsFixed(2));
@@ -222,7 +234,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     _tagId = e?.tagId;
     _accountId = e == null ? widget.initialAccountId : e.accountId;
     _selectedDate = prefill.date;
-    _noteController.text = e?.note ?? '';
+    _noteController.text = e?.note ?? widget.initialNote ?? '';
     _initialNote = _noteController.text;
     if (e != null) {
       _loadReceipt(e.id);
@@ -400,10 +412,14 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                   ),
                 ),
               ],
-              UiCta(
-                label: _isEdit ? 'Save changes' : 'Save expense',
-                done: _done,
-                onTap: _saving ? null : _save,
+              Opacity(
+                key: _saveKey,
+                opacity: _flown ? 0 : 1,
+                child: UiCta(
+                  label: _isEdit ? 'Save changes' : 'Save expense',
+                  done: _done,
+                  onTap: _saving ? null : _save,
+                ),
               ),
             ],
           );
@@ -424,7 +440,8 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       icon: Icons.edit_off_rounded,
       color: const Color(0xFFB45309),
       title: 'Discard this expense?',
-      message: 'The amount, category and anything else you entered will be '
+      message:
+          'The amount, category and anything else you entered will be '
           'lost.',
       keep: 'Keep editing',
       action: 'Discard',
@@ -1187,6 +1204,8 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         recurrence: _recurrence,
         nextDueDate: nextDue,
         recurrenceEndDate: _recurrenceEndDate,
+        // Another go at an EMI pays the loan again too.
+        toAccountId: widget.duplicateOf?.toAccountId,
       );
     }
     // set(id, null) when nothing was ever attached is a harmless no-op
@@ -1203,18 +1222,24 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     setState(() => _done = true);
     // Only a fresh add gets a confirmation — an edit is a correction, not a
     // habit-loop moment worth celebrating.
-    String? confirmation;
-    if (!_isEdit) {
-      final categoryName = _categories
-          .where((c) => c.id == categoryId)
-          .cast<CategoryRow?>()
-          .firstOrNull
-          ?.name;
-      confirmation =
-          '${amount.show()} logged'
-          '${categoryName == null ? '' : ' to $categoryName'}';
+    if (_isEdit) return closeAfterTick<AddedExpense>(context);
+    final category = _categories.where((c) => c.id == categoryId).firstOrNull;
+    final message =
+        '${amount.show()} logged'
+        '${category == null ? '' : ' to ${category.name}'}';
+    final route = ModalRoute.of(context);
+    if (route is! AddRoute || !route.canLand(_selectedDate)) {
+      return closeAfterTick(context, AddedExpense(message, category: category));
     }
-    await closeAfterTick(context, confirmation);
+    await Future<void>.delayed(UiCta.doneHold);
+    if (!mounted || !route.isCurrent) return;
+    final button = _saveKey.currentContext!.findRenderObject()! as RenderBox;
+    final from = button.localToGlobal(Offset.zero) & button.size;
+    setState(() => _flown = true);
+    route.land(
+      Navigator.of(context),
+      AddedExpense(message, category: category, button: from),
+    );
   }
 
   /// After a write, compare category + overall month totals against their
@@ -1411,6 +1436,11 @@ Future<ImageSource?> showPhotoSourceSheet(
   ),
 );
 
+void showAdded(BuildContext context, AddedExpense added) =>
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(added.message)));
+
 /// Push Quick Add and show its post-save confirmation (if any) once back on
 /// this screen — the confirmation SnackBar has to live here, not inside
 /// QuickAddScreen itself, since that screen is already gone by the time it
@@ -1422,8 +1452,10 @@ Future<void> openQuickAddScreen(
   int? initialCategoryId,
   int? initialAccountId,
   Recurrence? initialRecurrence,
+  Money? initialAmount,
+  String? initialNote,
 }) async {
-  final confirmation = await Navigator.of(context).push<String>(
+  final added = await Navigator.of(context).push<AddedExpense>(
     MaterialPageRoute(
       builder: (_) => QuickAddScreen(
         editing: editing,
@@ -1431,12 +1463,10 @@ Future<void> openQuickAddScreen(
         initialCategoryId: initialCategoryId,
         initialAccountId: initialAccountId,
         initialRecurrence: initialRecurrence,
+        initialAmount: initialAmount,
+        initialNote: initialNote,
       ),
     ),
   );
-  if (confirmation != null && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(confirmation)));
-  }
+  if (added != null && context.mounted) showAdded(context, added);
 }

@@ -193,11 +193,25 @@ class _TransferScreenState extends ConsumerState<_TransferScreen> {
     await closeAfterTick(context, id);
   }
 
-  Future<void> _confirmDelete() async {
+  Future<void> _confirmDelete(AccountRow? from, AccountRow? to) async {
+    final entry = widget.existing!;
     final confirmed = await confirmUiDelete(
       context,
       title: 'Delete this transfer?',
-      message: 'You would need to enter it again to get it back.',
+      message: 'Both balances go back to what they were without it.',
+      item: (
+        leading: const UiIconBox(
+          Icons.swap_horiz_rounded,
+          UiPalette.primary,
+          solid: true,
+          size: 42,
+        ),
+        title: from == null || to == null
+            ? 'Transfer'
+            : '${from.name} to ${to.name}',
+        subtitle: DateFormat('d MMMM y').format(entry.date),
+        amount: entry.amount.show(),
+      ),
     );
     if (!confirmed) return;
     await ref.read(ledgerRepositoryProvider).delete(widget.existing!.id);
@@ -259,7 +273,7 @@ class _TransferScreenState extends ConsumerState<_TransferScreen> {
           UiIconButton(
             icon: Icons.delete_rounded,
             label: 'Delete transfer',
-            onTap: _confirmDelete,
+            onTap: () => _confirmDelete(from, to),
           ),
       ],
       children: [

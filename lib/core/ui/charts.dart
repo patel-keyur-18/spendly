@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'motion.dart';
@@ -81,25 +82,67 @@ class UiRing extends StatefulWidget {
   State<UiRing> createState() => _UiRingState();
 }
 
-class _UiRingState extends State<UiRing> with SingleTickerProviderStateMixin {
+class _UiRingState extends State<UiRing> with TickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: Duration(
-      milliseconds: 1200 + 70 * widget.slices.length.clamp(0, 8),
-    ),
+    duration: _drawTime(0),
   );
+
+  /// Bends the ring from one set of figures to the next.
+  late final _bend = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    value: 1,
+  );
+  late List<RingSlice> _from = widget.slices;
+  int _beat = 0;
   bool _started = false;
+
+  Duration _drawTime(int beat) => Duration(
+    milliseconds: beat + 1200 + 70 * widget.slices.length.clamp(0, 8),
+  );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
+    _beat = Beat.of(context);
+    _c.duration = _drawTime(_beat);
     context.calm ? _c.value = 1 : _c.forward();
   }
 
   @override
+  void didUpdateWidget(UiRing old) {
+    super.didUpdateWidget(old);
+    if (listEquals(old.slices, widget.slices)) return;
+    // Still drawing itself in, or nothing to show movement to.
+    if (context.calm || !_c.isCompleted) {
+      _from = widget.slices;
+      _bend.value = 1;
+      return;
+    }
+    _from = _now(old.slices);
+    _bend.forward(from: 0);
+  }
+
+  /// What is on screen right now, on the way to [to].
+  List<RingSlice> _now(List<RingSlice> to) {
+    final t = Curves.easeOutCubic.transform(_bend.value);
+    if (t == 1) return to;
+    return [
+      for (var i = 0; i < math.max(to.length, _from.length); i++)
+        () {
+          final a = i < _from.length ? _from[i] : (0.0, to[i].$2);
+          final b = i < to.length ? to[i] : (0.0, _from[i].$2);
+          return (a.$1 + (b.$1 - a.$1) * t, Color.lerp(a.$2, b.$2, t)!);
+        }(),
+    ];
+  }
+
+  @override
   void dispose() {
+    _bend.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -114,16 +157,17 @@ class _UiRingState extends State<UiRing> with SingleTickerProviderStateMixin {
           Positioned.fill(
             child: RepaintBoundary(
               child: AnimatedBuilder(
-                animation: _c,
+                animation: Listenable.merge([_c, _bend]),
                 builder: (context, _) => CustomPaint(
                   painter: _RingPainter(
-                    slices: widget.slices,
+                    slices: _now(widget.slices),
                     stroke: widget.stroke,
                     gap: widget.gap,
                     total: widget.total,
                     track: widget.track,
                     t: _c.value,
                     ms: _c.duration!.inMilliseconds.toDouble(),
+                    beat: _beat,
                   ),
                 ),
               ),
@@ -156,6 +200,7 @@ class _RingPainter extends CustomPainter {
     required this.track,
     required this.t,
     required this.ms,
+    required this.beat,
   });
 
   final List<RingSlice> slices;
@@ -165,6 +210,7 @@ class _RingPainter extends CustomPainter {
   final Color? track;
   final double t;
   final double ms;
+  final int beat;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -185,7 +231,7 @@ class _RingPainter extends CustomPainter {
       final length = value / sum * around;
       final drawn = math.max(0.1, length - gap - stroke * 0.5);
       final start = at + stroke * 0.25 + gap / 2;
-      final from = (100 + 70 * math.min(i, 8)) / ms;
+      final from = (beat + 100 + 70 * math.min(i, 8)) / ms;
       final k = const Cubic(
         0.3,
         0,

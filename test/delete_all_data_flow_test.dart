@@ -89,7 +89,7 @@ void main() {
       (tester) async {
     final holder = await openDialog(tester);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.tap(find.widgetWithText(UiDialogButton, 'Cancel'));
     await tester.pumpAndSettle();
 
     expect(holder.value, isFalse);

@@ -383,10 +383,7 @@ Future<Map<String, int>> seedPlans(AppDatabase db, DateTime now) async {
   final out = h.moves
       .where((m) => m.delta == -2022900 || m.delta == -1250000)
       .fold(0, (s, m) => s - m.delta);
-  await accounts.update(
-    salary,
-    openingBalance: Money.fromMinor(2000000 + out),
-  );
+  await accounts.update(salary, openingBalance: Money.fromMinor(2000000 + out));
 
   Future<int> market(String name, int color, String icon, num opening) async {
     final id = await make(name, opening, color, icon);
@@ -508,6 +505,59 @@ Future<int> seedEvents(AppDatabase db, DateTime now) async {
     tagId: hospital,
   );
   return hospital;
+}
+
+/// Goals as the second round drew them: this year's NPS reached and waiting,
+/// an emergency fund part way, and last year's NPS achieved.
+Future<int> seedGoals(AppDatabase db, DateTime now, {int? nps}) async {
+  await db.delete(db.savingsGoals).go();
+  final goals = GoalRepository(db);
+  final year = now.month >= 4 ? now.year : now.year - 1;
+  Future<int> goal(
+    String name,
+    num target,
+    num saved,
+    DateTime start,
+    DateTime end, {
+    int? to,
+  }) async {
+    final id = await goals.create(
+      name: name,
+      target: rs(target),
+      startDate: start,
+      endDate: end,
+      toAccountId: to,
+    );
+    await goals.adjustSaved(id, rs(saved));
+    return id;
+  }
+
+  final fund = await goal(
+    'Emergency fund',
+    200000,
+    120000,
+    DateTime(year),
+    DateTime(year + 1, 7, 0),
+  );
+  final last = await goal(
+    'NPS for last year',
+    50000,
+    50000,
+    DateTime(year - 1, 4),
+    DateTime(year, 4, 0),
+    to: nps,
+  );
+  await goals.achieve(last, GoalOutcome.moved, DateTime(year, 3, 12), to: nps);
+  final id = await goal(
+    'NPS for this year',
+    50000,
+    50000,
+    DateTime(year, 4),
+    DateTime(year + 1, 4, 0),
+    to: nps,
+  );
+  assert(fund < id);
+  return id;
 }
 
 String isoDay(DateTime d) => d.toIso8601String().split('T').first;

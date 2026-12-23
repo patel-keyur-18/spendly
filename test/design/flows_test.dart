@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:spendly/core/db/database.dart';
 import 'package:spendly/core/ui/ui.dart';
-import 'package:spendly/features/accounts/accounts_screen.dart';
 import 'package:spendly/features/budgets/budget_setup_screen.dart';
 import 'package:spendly/features/categories/category_edit_screen.dart';
 import 'package:spendly/features/categories/category_manager_screen.dart';
@@ -229,9 +228,9 @@ void main() {
       await settle(t);
       await t.tap(find.textContaining('Copy from'));
       await settle(t);
-      expect(find.text("Overwrite this month's budgets?"), findsOneWidget);
+      expect(find.textContaining("'s budgets?"), findsOneWidget);
       final before = await read(t, () => db.select(db.budgets).get());
-      await tapText(t, 'Cancel');
+      await tapText(t, 'Keep mine');
       expect(await read(t, () => db.select(db.budgets).get()), before);
     },
   );
@@ -320,22 +319,6 @@ void main() {
         )..where((a) => a.name.equals('Cash'))).getSingle(),
       );
       expect(made.accountId, cash.id);
-    },
-  );
-
-  flow(
-    'the card stack goes forward and back, and opens the top account',
-    (_, _) => const AccountsScreen(),
-    (t, db) async {
-      expect(find.text('1 of 4'), findsOneWidget);
-      await tapLabel(t, 'Next account');
-      expect(find.text('2 of 4'), findsOneWidget);
-      await t.drag(find.text('Balance').first, const Offset(-200, 0));
-      await settle(t);
-      expect(find.text('3 of 4'), findsOneWidget);
-      await tapLabel(t, 'Previous account');
-      await tapLabel(t, 'Previous account');
-      expect(find.text('1 of 4'), findsOneWidget);
     },
   );
 

@@ -223,15 +223,18 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
         onTap: (c) => openList(categories: {c.id}),
       ),
       UiSection('Top 5 expenses', action: 'View all', onAction: openList),
-      for (final e in data.top5)
+      for (final (i, e) in data.top5.indexed)
         Padding(
+          key: ValueKey('top-${e.id}'),
           padding: const EdgeInsets.only(bottom: 8),
-          child: ExpenseTile(
-            key: ValueKey('top-${e.id}'),
-            expense: e,
-            category: byId[e.categoryId],
-            style: ExpenseTileStyle.solidCard,
-            showDay: true,
+          child: Rise(
+            index: i + 1,
+            child: ExpenseTile(
+              expense: e,
+              category: byId[e.categoryId],
+              style: ExpenseTileStyle.solidCard,
+              showDay: true,
+            ),
           ),
         ),
       ExportRow(
@@ -336,7 +339,7 @@ class _MonthsHero extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(name, style: inter(14, 20, color: Colors.white)),
+                      _MonthName(name: name, month: month),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         child: RollingText(
@@ -392,6 +395,54 @@ class _MonthsHero extends StatelessWidget {
   }
 }
 
+/// The month's name, sliding in from the side it was reached from.
+class _MonthName extends StatefulWidget {
+  const _MonthName({required this.name, required this.month});
+
+  final String name;
+  final DateTime month;
+
+  @override
+  State<_MonthName> createState() => _MonthNameState();
+}
+
+class _MonthNameState extends State<_MonthName> {
+  int _side = 1;
+
+  @override
+  void didUpdateWidget(_MonthName old) {
+    super.didUpdateWidget(old);
+    if (old.month != widget.month) {
+      _side = widget.month.isAfter(old.month) ? 1 : -1;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: context.calm ? Duration.zero : const Duration(milliseconds: 460),
+    switchInCurve: const Cubic(0.2, 0.8, 0.2, 1),
+    switchOutCurve: const Threshold(0.99),
+    layoutBuilder: (now, before) =>
+        Stack(alignment: Alignment.centerLeft, children: [?now]),
+    transitionBuilder: (child, t) => FadeTransition(
+      opacity: t,
+      child: AnimatedBuilder(
+        animation: t,
+        child: child,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(28.0 * _side * (1 - t.value), 0),
+          child: child,
+        ),
+      ),
+    ),
+    child: Text(
+      widget.name,
+      key: ValueKey(widget.month),
+      style: inter(14, 20, color: Colors.white),
+    ),
+  );
+}
+
 class _Stat extends StatelessWidget {
   const _Stat(this.value, this.label, this.color, this.index, this.onTap);
 
@@ -417,7 +468,11 @@ class _Stat extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            UiFigure(value, style: sora(20, 28, color: context.ui.text)),
+            UiFigure(
+              value,
+              rolls: true,
+              style: sora(20, 28, color: context.ui.text),
+            ),
             Text(
               label,
               maxLines: 1,
@@ -443,7 +498,7 @@ class _CategoryMosaic extends StatelessWidget {
   Widget build(BuildContext context) {
     final folds = slices.length > 6;
     final shown = folds ? slices.take(5).toList() : slices;
-    Widget tile(int i, double height, double size) {
+    Widget tile(int i, double size) {
       if (i >= shown.length) {
         return Builder(
           builder: (anchor) => _MosaicTile(
@@ -456,7 +511,6 @@ class _CategoryMosaic extends StatelessWidget {
             amount: '+${slices.length - shown.length}',
             name: 'More',
             share: '',
-            height: height,
             size: size,
             label: 'More categories',
             onTap: () => showAllSlices(context, anchor, slices),
@@ -475,7 +529,6 @@ class _CategoryMosaic extends StatelessWidget {
         amount: total.show(),
         name: category.name,
         share: pct,
-        height: height,
         size: size,
         label: '${category.name}, ${total.show()}, $pct',
         onTap: () => onTap(category),
@@ -483,27 +536,23 @@ class _CategoryMosaic extends StatelessWidget {
     }
 
     final n = folds ? 6 : shown.length;
-    final rows = <List<Widget>>[
-      if (n > 0) [tile(0, 116, 30)],
-      if (n > 1) [for (var i = 1; i < n && i < 3; i++) tile(i, 128, 21)],
-      if (n > 3) [for (var i = 3; i < n; i++) tile(i, 112, 17)],
+    const rows = [
+      (count: 1, height: 116.0),
+      (count: 2, height: 128.0),
+      (count: 3, height: 112.0),
     ];
-    var index = 2;
-    return Column(
-      children: [
-        for (final (r, row) in rows.indexed)
-          Padding(
-            padding: EdgeInsets.only(top: r == 0 ? 0 : 8),
-            child: Row(
-              children: [
-                for (final (i, t) in row.indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: Rise(index: index++, child: t),
-                  ),
-                ],
-              ],
-            ),
+    return FlowTiles(
+      firstIndex: 2,
+      rows: rows,
+      tiles: [
+        for (var i = 0; i < n; i++)
+          (
+            id: i < shown.length ? shown[i].$1.id : 'more',
+            child: switch (i) {
+              0 => tile(i, 30),
+              < 3 => tile(i, 21),
+              _ => tile(i, 17),
+            },
           ),
       ],
     );
@@ -517,7 +566,6 @@ class _MosaicTile extends StatelessWidget {
     required this.amount,
     required this.name,
     required this.share,
-    required this.height,
     required this.size,
     required this.label,
     required this.onTap,
@@ -528,7 +576,6 @@ class _MosaicTile extends StatelessWidget {
   final String amount;
   final String name;
   final String share;
-  final double height;
   final double size;
   final String label;
   final VoidCallback onTap;
@@ -542,10 +589,10 @@ class _MosaicTile extends StatelessWidget {
       sx: 0.96,
       sy: 0.92,
       child: Container(
-        constraints: BoxConstraints(minHeight: height),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: tint(color, 18),
+          // Solid, so one tile can pass over another.
+          color: Color.alphaBlend(tint(color, 18), ui.bg),
           borderRadius: BorderRadius.circular(28),
         ),
         child: Column(
@@ -571,10 +618,20 @@ class _MosaicTile extends StatelessWidget {
                 ),
               ],
             ),
-            SizedBox(
-              height: (height - 28 - 26 - size * 1.35 - 20).clamp(0, 60),
+            const Spacer(),
+            // Grows or shrinks with the tile as it changes place.
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: size),
+              duration: context.calm
+                  ? Duration.zero
+                  : const Duration(milliseconds: 520),
+              curve: Curves.easeOutCubic,
+              builder: (context, s, _) => UiFigure(
+                amount,
+                rolls: true,
+                style: sora(s, s * 1.35, color: ui.text),
+              ),
             ),
-            UiFigure(amount, style: sora(size, size * 1.35, color: ui.text)),
             Text(
               name,
               maxLines: 1,

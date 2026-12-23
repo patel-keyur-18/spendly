@@ -219,7 +219,9 @@ class _Card extends StatelessWidget {
                       ),
                       AnimatedOpacity(
                         opacity: pulled ? 1 : 0,
-                        duration: d,
+                        // Gone before the card has closed far enough for them to meet.
+                        duration: pulled ? d : d * 0.25,
+                        curve: pulled ? const Interval(0.35, 1) : Curves.linear,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -252,7 +254,9 @@ class _Card extends StatelessWidget {
               excluding: !pulled,
               child: AnimatedOpacity(
                 opacity: pulled ? 1 : 0,
-                duration: d,
+                // Gone before the card has closed far enough for them to meet.
+                duration: pulled ? d : d * 0.25,
+                curve: pulled ? const Interval(0.35, 1) : Curves.linear,
                 child: Row(
                   children: [
                     _Pill(

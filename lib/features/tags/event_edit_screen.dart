@@ -8,6 +8,7 @@ import '../../core/money/fx.dart';
 import '../../core/money/fx_rate_service.dart';
 import '../../core/ui/ui.dart';
 import '../../core/money/money.dart';
+import '../expenses/expense_repository.dart' show tagTotalsProvider;
 import '../plans/plan_setup.dart' show PlanRow;
 import 'currency_picker_screen.dart';
 import 'tag_look.dart';
@@ -200,6 +201,11 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
                   when: when,
                   icon: _icon,
                   color: eventColor(_color),
+                  spent:
+                      ref
+                          .watch(tagTotalsProvider)
+                          .value?[widget.existing?.id] ??
+                      Money.zero,
                   limit: _limit,
                 ),
                 if (_kind != null) ...[
@@ -591,6 +597,7 @@ class _Preview extends StatelessWidget {
     required this.when,
     required this.icon,
     required this.color,
+    required this.spent,
     required this.limit,
   });
 
@@ -598,6 +605,7 @@ class _Preview extends StatelessWidget {
   final String when;
   final String icon;
   final Color color;
+  final Money spent;
   final int? limit;
 
   @override
@@ -695,8 +703,8 @@ class _Preview extends StatelessWidget {
                   const SizedBox(height: 32),
                   Text(
                     limit == null
-                        ? '₹0'
-                        : '₹0 of ${Money.fromMinor(limit!).show()}',
+                        ? spent.show()
+                        : '${spent.show()} of ${Money.fromMinor(limit!).show()}',
                     maxLines: 1,
                     style: sora(26, 34, color: Colors.white),
                   ),

@@ -19,6 +19,9 @@ import 'package:spendly/features/expenses/all_transactions_screen.dart';
 import 'package:spendly/features/expenses/expense_repository.dart';
 import 'package:spendly/features/expenses/quick_add_screen.dart';
 import 'package:spendly/features/expenses/recurring_screen.dart';
+import 'package:spendly/features/goals/goal_done.dart';
+import 'package:spendly/features/goals/goal_edit_screen.dart';
+import 'package:spendly/features/goals/goal_repository.dart';
 import 'package:spendly/features/goals/goals_screen.dart';
 import 'package:spendly/features/home/app_shell.dart';
 import 'package:spendly/features/insights/insights_screen.dart';
@@ -147,6 +150,7 @@ void main() {
   }
 
   Future<Widget> s(Widget w) async => w;
+
   /// A page that needs one of the second round's accounts.
   Future<Widget> Function(AppDatabase) planned(
     String account,
@@ -158,6 +162,36 @@ void main() {
   };
   Future<void> Function(WidgetTester) tab(String l) =>
       (t) => tap(t, find.bySemanticsLabel(l).last);
+  shot('goals-now', (db) async {
+    final ids = await seedPlans(db, now);
+    await seedGoals(db, now, nps: ids['nps']);
+    return const GoalsScreen();
+  });
+  shot('goal-use', (db) async {
+    final ids = await seedPlans(db, now);
+    await seedGoals(db, now, nps: ids['nps']);
+    return const GoalsScreen();
+  }, act: (t) => tap(t, find.bySemanticsLabel(RegExp('^Use the money'))));
+  shot('goal-new', (db) async {
+    final ids = await seedPlans(db, now);
+    final id = await seedGoals(db, now, nps: ids['nps']);
+    return GoalEditScreen(existing: await GoalRepository(db).byId(id));
+  });
+  shot('goal-done', (db) async {
+    final ids = await seedPlans(db, now);
+    final id = await seedGoals(db, now, nps: ids['nps']);
+    final goals = GoalRepository(db);
+    await goals.achieve(id, GoalOutcome.moved, now, to: ids['nps']);
+    return GoalDoneScreen(goal: (await goals.byId(id))!);
+  });
+  shot('goals-achieved', (db) async {
+    final ids = await seedPlans(db, now);
+    final id = await seedGoals(db, now, nps: ids['nps']);
+    await GoalRepository(
+      db,
+    ).achieve(id, GoalOutcome.moved, now, to: ids['nps']);
+    return const GoalsScreen();
+  });
   shot('events', (db) async {
     await seedEvents(db, now);
     return const TagReportScreen();
@@ -327,11 +361,6 @@ void main() {
   );
   shot('accounts', (_) => s(const AccountsScreen()));
   shot(
-    'accounts-next',
-    (_) => s(const AccountsScreen()),
-    act: tab('Next account'),
-  );
-  shot(
     'accountedit',
     (_) => s(opens((c) => showAccountEditSheet(c))),
     act: (t) => tap(t, find.text('Custom')),
@@ -410,7 +439,7 @@ void main() {
     act: (t) async {
       await tap(t, find.text('Bangkok'));
       await settle(t);
-      await tap(t, find.bySemanticsLabel('Edit trip'));
+      await tap(t, find.bySemanticsLabel('Edit event'));
     },
   );
   shot('profile', (_) => s(const AppShell()), act: tab('Profile'));

@@ -10,11 +10,7 @@ import '../categories/category_repository.dart';
 /// "no search" and every field is inert.
 typedef ExpenseQuery = ({String? text, int? amountMinor, Set<int> categoryIds});
 
-const _emptyQuery = (
-  text: null,
-  amountMinor: null,
-  categoryIds: <int>{},
-);
+const _emptyQuery = (text: null, amountMinor: null, categoryIds: <int>{});
 
 /// Splits a raw search box into a note match, an amount match, and the set of
 /// categories whose name matches — combined with OR when the query runs, so
@@ -71,6 +67,7 @@ class ExpenseRepository {
     String? fxCurrency,
     Money? fxAmount,
     bool templateOnly = false,
+    int? toAccountId,
   }) {
     return _db
         .into(_db.expenses)
@@ -90,6 +87,7 @@ class ExpenseRepository {
             fxCurrency: Value(fxCurrency),
             fxAmountMinor: Value(fxAmount?.minor),
             templateOnly: Value(templateOnly),
+            toAccountId: Value(toAccountId),
           ),
         );
   }
@@ -118,6 +116,7 @@ class ExpenseRepository {
     Recurrence? recurrence,
     DateTime? nextDueDate,
     DateTime? recurrenceEndDate,
+    int? toAccountId,
   }) {
     return _db.transaction(() async {
       final id = await add(
@@ -130,6 +129,7 @@ class ExpenseRepository {
         accountId: accountId,
         fxCurrency: fxCurrency,
         fxAmount: fxAmount,
+        toAccountId: toAccountId,
       );
       if (recurrence != null && nextDueDate != null) {
         await add(
@@ -331,7 +331,8 @@ class ExpenseRepository {
     final query = _db.selectOnly(_db.expenses)
       ..addColumns([_db.expenses.tagId, first, last])
       ..where(
-        _db.expenses.tagId.isNotNull() & _db.expenses.templateOnly.equals(false),
+        _db.expenses.tagId.isNotNull() &
+            _db.expenses.templateOnly.equals(false),
       )
       ..groupBy([_db.expenses.tagId]);
     return query.watch().map(
@@ -412,10 +413,11 @@ class ExpenseRepository {
   /// engine's "how many of the last 6 months are real usage history" check.
   Future<DateTime?> earliestExpenseDate() async {
     final min = _db.expenses.date.min();
-    final row = await (_db.selectOnly(_db.expenses)
-          ..addColumns([min])
-          ..where(_db.expenses.templateOnly.equals(false)))
-        .getSingle();
+    final row =
+        await (_db.selectOnly(_db.expenses)
+              ..addColumns([min])
+              ..where(_db.expenses.templateOnly.equals(false)))
+            .getSingle();
     return row.read(min);
   }
 
@@ -492,9 +494,7 @@ class ExpenseRepository {
   /// Expenses tagged with [tagId] (e.g. all spend on one trip), newest first.
   Stream<List<ExpenseRow>> watchByTag(int tagId) {
     return (_db.select(_db.expenses)
-          ..where(
-            (t) => t.tagId.equals(tagId) & t.templateOnly.equals(false),
-          )
+          ..where((t) => t.tagId.equals(tagId) & t.templateOnly.equals(false))
           ..orderBy([
             (t) => OrderingTerm(expression: t.date, mode: OrderingMode.desc),
           ]))
@@ -546,8 +546,7 @@ class ExpenseRepository {
     final query = _db.selectOnly(_db.expenses)
       ..addColumns([_db.expenses.note, count])
       ..where(
-        _db.expenses.note.isNotNull() &
-            _db.expenses.templateOnly.equals(false),
+        _db.expenses.note.isNotNull() & _db.expenses.templateOnly.equals(false),
       )
       ..groupBy([_db.expenses.note])
       ..orderBy([OrderingTerm(expression: count, mode: OrderingMode.desc)])
@@ -569,7 +568,11 @@ class ExpenseRepository {
 /// never counts a future date.
 (DateTime, DateTime) yearToDateBounds(DateTime day) {
   final start = DateTime(day.year, 1, 1);
-  final end = DateTime(day.year, day.month, day.day).add(const Duration(days: 1));
+  final end = DateTime(
+    day.year,
+    day.month,
+    day.day,
+  ).add(const Duration(days: 1));
   return (start, end);
 }
 

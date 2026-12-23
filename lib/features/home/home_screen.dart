@@ -24,120 +24,227 @@ import '../profile/avatar.dart';
 import '../profile/profile_provider.dart';
 import '../reports/report_providers.dart';
 import 'dashboard_providers.dart';
+import 'landing.dart';
 import 'widgets/category_tiles.dart';
 
 /// Home dashboard (FR-12–16): what's left to spend, today, the pace, what
 /// needs confirming, the balance, six months of spending, where it went, and
 /// the latest expenses.
 class HomeScreen extends ConsumerWidget {
-  const HomeScreen({super.key, this.onOpenReports, this.onOpenProfile});
+  const HomeScreen({
+    super.key,
+    this.onOpenReports,
+    this.onOpenProfile,
+    this.landing,
+    this.todayKey,
+  });
 
   /// Switch to the matching tab of the shell.
   final VoidCallback? onOpenReports;
   final VoidCallback? onOpenProfile;
 
+  /// Holds the figures back while a new expense flies in.
+  final ValueListenable<LandingPhase>? landing;
+  final Key? todayKey;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final recent = ref.watch(recentExpensesProvider);
     final accountCount =
         (ref.watch(activeAccountsProvider).value ?? const []).length;
     final hasDue =
         ref.watch(dueRecurringProvider).isNotEmpty ||
         ref.watch(dueIncomeRecurringProvider).isNotEmpty;
-    final breakdown = ref.watch(categoryBreakdownProvider);
 
     // Each of these can be absent, so they pair up two to a row and a lone
-    // last one takes the full width.
-    final small = <Widget>[
-      const _TodayTile(),
-      const _PaceTile(),
-      if (hasDue) const _DueTile(),
-      if (accountCount > 0) const _BalanceTile(),
+    // last one takes the full width. With the moment each catches up in when
+    // an expense lands.
+    final small = <(int, Widget)>[
+      (0, _TodayTile(key: todayKey)),
+      (330, const _PaceTile()),
+      if (hasDue) (330, const _DueTile()),
+      if (accountCount > 0) (330, const _BalanceTile()),
     ];
+    Widget tile(int i) => Expanded(
+      child: _enter(
+        620 + 85 * i,
+        i + 1,
+        from: 0.92,
+        Landing(
+          phase: landing,
+          after: small[i].$1,
+          pops: i == 0,
+          child: small[i].$2,
+        ),
+      ),
+    );
 
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          uiGutter,
-          MediaQuery.paddingOf(context).top,
-          uiGutter,
-          24 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
-          _Greeting(onOpenProfile: onOpenProfile),
-          const Rise(child: _BudgetTile()),
-          for (var i = 0; i < small.length; i += 2)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Rise(index: i + 1, child: small[i]),
-                    ),
-                    if (i + 1 < small.length) ...[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Rise(index: i + 2, child: small[i + 1]),
-                      ),
+      body: Chain(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            uiGutter,
+            MediaQuery.paddingOf(context).top,
+            uiGutter,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: [
+            Rise(child: _Greeting(onOpenProfile: onOpenProfile)),
+            _enter(
+              90,
+              0,
+              from: 0.9,
+              Landing(
+                phase: landing,
+                after: 170,
+                child: const Beat(230, child: _BudgetTile()),
+              ),
+            ),
+            for (var i = 0; i < small.length; i += 2)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      tile(i),
+                      if (i + 1 < small.length) ...[
+                        const SizedBox(width: 12),
+                        tile(i + 1),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-          // Nothing to move money between with only one account.
-          if (accountCount > 1)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Rise(
-                index: 5,
-                child: UiButton(
-                  label: 'Transfer money',
-                  icon: Icons.swap_horiz_rounded,
-                  iconColor: context.ui.primaryText,
-                  background: context.ui.card,
-                  radius: 20,
-                  raised: true,
-                  onTap: () => showTransferEditSheet(context),
+            // Nothing to move money between with only one account.
+            if (accountCount > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _enter(
+                  960,
+                  5,
+                  UiButton(
+                    label: 'Transfer money',
+                    icon: Icons.swap_horiz_rounded,
+                    iconColor: context.ui.primaryText,
+                    background: context.ui.card,
+                    radius: 20,
+                    raised: true,
+                    onTap: () => showTransferEditSheet(context),
+                  ),
                 ),
               ),
+            const SizedBox(height: 12),
+            _enter(
+              1010,
+              6,
+              Landing(
+                phase: landing,
+                after: 330,
+                child: const Beat(1040, child: _MonthsTile()),
+              ),
             ),
-          const SizedBox(height: 12),
-          const Rise(index: 6, child: _MonthsTile()),
+            Landing(
+              phase: landing,
+              after: 330,
+              child: _WhereItWent(onOpenReports: onOpenReports),
+            ),
+            Landing(phase: landing, after: 300, child: const _Recent()),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// [child] coming in [at] milliseconds after Home opened, and [index] in line
+/// when Home is returned to from another tab.
+Widget _enter(int at, int index, Widget child, {double from = 0.97}) => Beat(
+  at - 45 * index,
+  child: Rise(index: index, from: from, child: child),
+);
+
+class _WhereItWent extends ConsumerWidget {
+  const _WhereItWent({this.onOpenReports});
+
+  final VoidCallback? onOpenReports;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final breakdown = ref.watch(categoryBreakdownProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _enter(
+          1240,
+          7,
           UiSection(
             'Where it went',
             action: breakdown.isEmpty ? null : 'See report',
             onAction: onOpenReports,
           ),
-          if (breakdown.isEmpty)
-            const _Hint('Your categories show up here once you add an expense.')
-          else
-            CategoryTiles(
+        ),
+        if (breakdown.isEmpty)
+          _enter(
+            1280,
+            8,
+            const _Hint(
+              'Your categories show up here once you add an expense.',
+            ),
+          )
+        else
+          // The tiles count on from 5 themselves.
+          Beat(
+            1080,
+            child: CategoryTiles(
               slices: breakdown,
               onTap: (_) => onOpenReports?.call(),
             ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Recent extends ConsumerWidget {
+  const _Recent();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final recent = ref.watch(recentExpensesProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _enter(
+          1320,
+          9,
           UiSection(
             'Recent',
             action: 'View all',
             onAction: () =>
                 _openTransactions(context, monthBounds(DateTime.now())),
           ),
-          if (recent.isEmpty)
-            const _Hint('No expenses yet. Tap + to add your first one.')
-          else
-            for (final (expense, category) in recent)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: ExpenseTile(
-                  key: ValueKey('recent-${expense.id}'),
-                  expense: expense,
-                  category: category,
-                  showDay: true,
+        ),
+        _enter(
+          1400,
+          10,
+          recent.isEmpty
+              ? const _Hint('No expenses yet. Tap + to add your first one.')
+              : LandingRows(
+                  rows: [
+                    for (final (expense, category) in recent)
+                      Padding(
+                        key: ValueKey('recent-${expense.id}'),
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: ExpenseTile(
+                          expense: expense,
+                          category: category,
+                          showDay: true,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -386,6 +493,7 @@ class _Tile extends StatelessWidget {
           const SizedBox(height: 4),
           UiFigure(
             figure,
+            rolls: true,
             style: sora(figureSize, 36, color: figureColor ?? ui.text),
           ),
           const SizedBox(height: 4),
@@ -405,7 +513,7 @@ class _Tile extends StatelessWidget {
 }
 
 class _TodayTile extends ConsumerWidget {
-  const _TodayTile();
+  const _TodayTile({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

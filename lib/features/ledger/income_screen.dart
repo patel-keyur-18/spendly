@@ -608,10 +608,22 @@ class _IncomeEditScreenState extends ConsumerState<_IncomeEditScreen> {
   }
 
   Future<void> _confirmDelete() async {
+    final entry = widget.existing!;
     final confirmed = await confirmUiDelete(
       context,
-      title: 'Delete this entry?',
+      title: 'Delete this income?',
       message: 'You would need to enter it again to get it back.',
+      item: (
+        leading: UiIconBox(
+          incomeIcon(entry.sourceLabel),
+          UiPalette.greenFill,
+          solid: true,
+          size: 42,
+        ),
+        title: entry.sourceLabel ?? 'Income',
+        subtitle: DateFormat('d MMMM y').format(entry.date),
+        amount: '+${entry.amount.show()}',
+      ),
     );
     if (!confirmed) return;
     await ref.read(ledgerRepositoryProvider).delete(widget.existing!.id);

@@ -6,6 +6,7 @@ export 'category_icons.dart';
 export 'charts.dart';
 export 'confirm.dart';
 export 'controls.dart';
+export 'flow_tiles.dart';
 export 'footer_page.dart';
 export 'forms.dart';
 export 'grow_route.dart';

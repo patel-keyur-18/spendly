@@ -552,6 +552,9 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final hasPlan = ref
+        .watch(plansByAccountProvider)
+        .containsKey(widget.existing?.id);
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -564,13 +567,17 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
             autofocus: !_isEdit,
             capitalization: TextCapitalization.words,
           ),
-          const UiFormLabel('What is it?'),
-          UiSegment(
-            labels: const ['Everyday', 'Investment', 'I owe it'],
-            index: _group.index,
-            onChanged: (i) =>
-                setState(() => _pickGroup(AccountGroup.values[i])),
-          ),
+          // A loan or an investment that grows by itself can't become
+          // something else underneath its own plan.
+          if (!hasPlan) ...[
+            const UiFormLabel('What is it?'),
+            UiSegment(
+              labels: const ['Everyday', 'Investment', 'I owe it'],
+              index: _group.index,
+              onChanged: (i) =>
+                  setState(() => _pickGroup(AccountGroup.values[i])),
+            ),
+          ],
           const UiFormLabel('Type'),
           Wrap(
             spacing: 8,
@@ -615,8 +622,12 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
             controller: _openingBalance,
             label: switch (_group) {
               AccountGroup.everyday => 'Opening balance',
-              AccountGroup.investments => 'Worth now',
-              AccountGroup.owed => 'Amount owed',
+              // Once it exists this is only where it began; what it is worth
+              // today is changed on its own page.
+              AccountGroup.investments =>
+                _isEdit ? 'Started with' : 'Worth now',
+              AccountGroup.owed =>
+                _isEdit ? 'Owed at the start' : 'Amount owed',
             },
             prefix: '₹',
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
