@@ -189,8 +189,11 @@ class _SquashState extends State<Squash> with SingleTickerProviderStateMixin {
 /// Once [opening] has passed the page is open, and whatever is built after
 /// that is simply there. Scrolling back up must not play it all again.
 class Chain extends StatefulWidget {
-  const Chain({super.key, required this.child});
+  const Chain({super.key, this.turn, required this.child});
 
+  /// What the page is showing: a month, a range. When it changes the clock
+  /// starts over, so whatever is new for it comes in the same way.
+  final Object? turn;
   final Widget child;
 
   static const opening = Duration(milliseconds: 1500);
@@ -213,6 +216,12 @@ class Chain extends StatefulWidget {
 
 class _ChainState extends State<Chain> {
   final _clock = Stopwatch()..start();
+
+  @override
+  void didUpdateWidget(Chain old) {
+    super.didUpdateWidget(old);
+    if (old.turn != widget.turn) _clock.reset();
+  }
 
   @override
   Widget build(BuildContext context) =>

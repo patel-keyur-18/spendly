@@ -891,7 +891,7 @@ class UiPickerField extends StatelessWidget {
 }
 
 /// ‹ December › — one control for stepping through months.
-class UiMonthStepper extends StatelessWidget {
+class UiMonthStepper extends StatefulWidget {
   const UiMonthStepper({
     super.key,
     required this.label,
@@ -904,8 +904,22 @@ class UiMonthStepper extends StatelessWidget {
   final VoidCallback? onNext;
 
   @override
+  State<UiMonthStepper> createState() => _UiMonthStepperState();
+}
+
+class _UiMonthStepperState extends State<UiMonthStepper> {
+  /// Where it is relative to where it began, for the label to slide by.
+  int _at = 0;
+
+  @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    VoidCallback? step(int by, VoidCallback? then) => then == null
+        ? null
+        : () {
+            _at += by;
+            then();
+          };
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -921,17 +935,17 @@ class UiMonthStepper extends StatelessWidget {
             iconSize: 24,
             label: 'Previous month',
             background: ui.fill,
-            onTap: onPrevious,
+            onTap: step(-1, widget.onPrevious),
           ),
           Expanded(
             child: Semantics(
               liveRegion: true,
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sora(17, 20, weight: FontWeight.w600, color: ui.text),
+              child: Center(
+                child: SlideText(
+                  widget.label,
+                  order: _at,
+                  style: sora(17, 20, weight: FontWeight.w600, color: ui.text),
+                ),
               ),
             ),
           ),
@@ -940,7 +954,7 @@ class UiMonthStepper extends StatelessWidget {
             iconSize: 24,
             label: 'Next month',
             background: ui.fill,
-            onTap: onNext,
+            onTap: step(1, widget.onNext),
           ),
         ],
       ),

@@ -169,17 +169,12 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
         ? '${(data.total.ratioOf(overall) * 100).round()}%'
         : null;
 
-    void openList({Set<int> categories = const {}}) =>
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => AllTransactionsScreen(
-              initialRange: bounds,
-              title: 'All transactions',
-              showRangeSwitcher: true,
-              initialCategoryIds: categories,
-            ),
-          ),
-        );
+    Widget list(Set<int> categories) => AllTransactionsScreen(
+      initialRange: bounds,
+      title: 'All transactions',
+      showRangeSwitcher: true,
+      initialCategoryIds: categories,
+    );
 
     final count = data.txnCount == 1 ? 'expense' : 'expenses';
     final perDay = Money.fromMinor(data.dailyAverage.minor ~/ 100 * 100);
@@ -220,9 +215,20 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       const UiSection('By category'),
       _CategoryMosaic(
         slices: data.breakdown,
-        onTap: (c) => openList(categories: {c.id}),
+        onTap: (card, c) => pushGrowing<void>(
+          card,
+          page: (_) => list({c.id}),
+          color: tint(c.color, 18),
+          radius: 28,
+        ),
       ),
-      UiSection('Top 5 expenses', action: 'View all', onAction: openList),
+      UiSection(
+        'Top 5 expenses',
+        action: 'View all',
+        onAction: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => list(const {}))),
+      ),
       for (final (i, e) in data.top5.indexed)
         Padding(
           key: ValueKey('top-${e.id}'),
@@ -445,7 +451,9 @@ class _CategoryMosaic extends StatelessWidget {
   const _CategoryMosaic({required this.slices, required this.onTap});
 
   final List<CategorySlice> slices;
-  final ValueChanged<CategoryRow> onTap;
+
+  /// Given the tile's own context, for the list to grow out of.
+  final void Function(BuildContext card, CategoryRow category) onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -472,19 +480,21 @@ class _CategoryMosaic extends StatelessWidget {
       }
       final (category, total, fraction) = shown[i];
       final pct = '${(fraction * 100).round()}%';
-      return _MosaicTile(
-        icon: CategoryIcon(
-          category.icon,
-          size: 26,
-          color: context.ui.icon(category.color),
+      return Builder(
+        builder: (card) => _MosaicTile(
+          icon: CategoryIcon(
+            category.icon,
+            size: 26,
+            color: context.ui.icon(category.color),
+          ),
+          color: category.color,
+          amount: total.show(),
+          name: category.name,
+          share: pct,
+          size: size,
+          label: '${category.name}, ${total.show()}, $pct',
+          onTap: () => onTap(card, category),
         ),
-        color: category.color,
-        amount: total.show(),
-        name: category.name,
-        share: pct,
-        size: size,
-        label: '${category.name}, ${total.show()}, $pct',
-        onTap: () => onTap(category),
       );
     }
 

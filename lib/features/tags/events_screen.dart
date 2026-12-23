@@ -121,6 +121,7 @@ class TagReportScreen extends ConsumerWidget {
           children: [
             for (final (i, t) in on.indexed)
               Padding(
+                key: ValueKey(t.id),
                 padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
                 child: Rise(
                   index: i,
@@ -132,31 +133,24 @@ class TagReportScreen extends ConsumerWidget {
                 ),
               ),
             if (over.isNotEmpty && on.isNotEmpty) const UiSection('Finished'),
-            for (var r = 0; r < over.length; r += 2)
-              Padding(
-                padding: EdgeInsets.only(top: r == 0 ? 0 : 12),
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final k in [r, r + 1]) ...[
-                        if (k > r) const SizedBox(width: 12),
-                        Expanded(
-                          child: k < over.length
-                              ? Rise(
-                                  index: on.length + k,
-                                  child: _FinishedCard(
-                                    tag: over[k],
-                                    total: totals[over[k].id] ?? Money.zero,
-                                    dates: dates(over[k]),
-                                  ),
-                                )
-                              : const SizedBox(),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+            if (over.isNotEmpty)
+              FlowTiles(
+                firstIndex: on.length,
+                gap: 12,
+                rows: const [(count: 2, height: 158)],
+                words: 70,
+                keepWidth: true,
+                tiles: [
+                  for (final t in over)
+                    (
+                      id: t.id,
+                      child: _FinishedCard(
+                        tag: t,
+                        total: totals[t.id] ?? Money.zero,
+                        dates: dates(t),
+                      ),
+                    ),
+                ],
               ),
             ?archivedLink,
           ],
@@ -306,7 +300,8 @@ class _OngoingCard extends ConsumerWidget {
                     Row(
                       children: [
                         Expanded(child: Text(dates ?? '', style: white)),
-                        if (leftText != null) Text(leftText, style: white),
+                        if (leftText != null)
+                          RollingText(leftText, fromZero: false, style: white),
                       ],
                     ),
                   ],
@@ -420,102 +415,102 @@ class _TagDetailScreenState extends ConsumerState<TagDetailScreen> {
 
     return UiLightStatusBar(
       child: Scaffold(
-        body: ListView(
-          physics: const ClampingScrollPhysics(),
-          padding: EdgeInsets.only(
-            bottom: 24 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            Stack(
-              children: [
-                Positioned.fill(
-                  bottom: 40,
-                  child: ClipRect(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: AngleGradient(
-                          150,
-                          colors: [
-                            Color.lerp(color, Colors.black, 0.18)!,
-                            color,
-                            UiPalette.primary,
-                          ],
-                          stops: const [0, 0.6, 1.3],
+        body: Chain(
+          child: ListView(
+            physics: const ClampingScrollPhysics(),
+            padding: EdgeInsets.only(
+              bottom: 24 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              Stack(
+                children: [
+                  Positioned.fill(
+                    bottom: 40,
+                    child: ClipRect(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: AngleGradient(
+                            150,
+                            colors: [
+                              Color.lerp(color, Colors.black, 0.18)!,
+                              color,
+                              UiPalette.primary,
+                            ],
+                            stops: const [0, 0.6, 1.3],
+                          ),
                         ),
-                      ),
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            right: -40,
-                            top: 40 + MediaQuery.paddingOf(context).top,
-                            child: Transform.rotate(
-                              angle: -0.21,
-                              child: Icon(
-                                tripIcon(tag),
-                                size: 230,
-                                color: const Color(0x1FFFFFFF),
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              right: -40,
+                              top: 40 + MediaQuery.paddingOf(context).top,
+                              child: Transform.rotate(
+                                angle: -0.21,
+                                child: Icon(
+                                  tripIcon(tag),
+                                  size: 230,
+                                  color: const Color(0x1FFFFFFF),
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Column(
-                  children: [
-                    _header(context, tag, data),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(
-                        uiGutter,
-                        18,
-                        uiGutter,
-                        0,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.ui.bg,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(34),
+                  Column(
+                    children: [
+                      _header(context, tag, data),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(
+                          uiGutter,
+                          18,
+                          uiGutter,
+                          0,
                         ),
-                      ),
-                      child: Column(
-                        children: [
-                          if (async.hasError)
-                            UiError(
-                              message: "Couldn't load this event.",
-                              onRetry: () =>
-                                  ref.invalidate(tagReportProvider(tag.id)),
-                            )
-                          else if (data == null)
-                            const SizedBox(height: 240, child: UiLoading())
-                          else ...[
-                            if (data.txnCount > 0 || back.isNotEmpty)
-                              Rise(
-                                child: _MoneyBack(
+                        decoration: BoxDecoration(
+                          color: context.ui.bg,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(34),
+                          ),
+                        ),
+                        child: Column(
+                          children: inLine([
+                            if (async.hasError)
+                              UiError(
+                                message: "Couldn't load this event.",
+                                onRetry: () =>
+                                    ref.invalidate(tagReportProvider(tag.id)),
+                              )
+                            else if (data == null)
+                              const SizedBox(height: 240, child: UiLoading())
+                            else ...[
+                              if (data.txnCount > 0 || back.isNotEmpty)
+                                _MoneyBack(
                                   tag: tag,
                                   back: back,
                                   total: data.total,
                                 ),
-                              ),
-                            if (data.txnCount == 0)
-                              const UiEmpty(
-                                icon: Icons.receipt_long_rounded,
-                                message:
-                                    'No expenses here yet. Pick this event '
-                                    'when you add one.',
-                              )
-                            else
-                              ..._body(context, tag, data),
-                          ],
-                        ],
+                              if (data.txnCount == 0)
+                                const UiEmpty(
+                                  icon: Icons.receipt_long_rounded,
+                                  message:
+                                      'No expenses here yet. Pick this event '
+                                      'when you add one.',
+                                )
+                              else
+                                ..._body(context, tag, data),
+                            ],
+                          ]),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -865,55 +860,48 @@ class _EventCategories extends StatelessWidget {
       ),
     );
 
-    final tiles = [
+    final tiles = <FlowTile>[
       for (final (c, total, _) in shown)
-        tile(
-          UiIconBox.category(
-            c.icon,
+        (
+          id: c.id,
+          child: tile(
+            UiIconBox.category(
+              c.icon,
+              c.color,
+              size: 42,
+              radius: 15,
+              solid: true,
+            ),
             c.color,
-            size: 42,
-            radius: 15,
-            solid: true,
+            total.show(),
+            c.name,
           ),
-          c.color,
-          total.show(),
-          c.name,
         ),
       if (folds)
-        tile(
-          const UiIconBox(
-            Icons.more_horiz_rounded,
+        (
+          id: 'more',
+          child: tile(
+            const UiIconBox(
+              Icons.more_horiz_rounded,
+              UiPalette.primary,
+              size: 42,
+              radius: 15,
+              solid: true,
+            ),
             UiPalette.primary,
-            size: 42,
-            radius: 15,
-            solid: true,
+            '+${slices.length - shown.length}',
+            'More',
+            onTap: (anchor) => showAllSlices(context, anchor, slices),
           ),
-          UiPalette.primary,
-          '+${slices.length - shown.length}',
-          'More',
-          onTap: (anchor) => showAllSlices(context, anchor, slices),
         ),
     ];
-    return Column(
-      children: [
-        for (var r = 0; r < tiles.length; r += 2)
-          Padding(
-            padding: EdgeInsets.only(top: r == 0 ? 0 : 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Rise(index: r + 1, child: tiles[r]),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: r + 1 < tiles.length
-                      ? Rise(index: r + 2, child: tiles[r + 1])
-                      : const SizedBox(),
-                ),
-              ],
-            ),
-          ),
-      ],
+    return FlowTiles(
+      firstIndex: 2,
+      gap: 12,
+      rows: const [(count: 2, height: 130)],
+      words: 48,
+      keepWidth: true,
+      tiles: tiles,
     );
   }
 }

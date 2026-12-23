@@ -44,49 +44,55 @@ class ArchivedCategoriesScreen extends ConsumerWidget {
     return UiPage(
       title: title,
       children: [
-        for (final (i, c) in archived.indexed)
-          Padding(
-            key: ValueKey(c.id),
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Rise(
-              index: i,
-              child: UiCard(
-                radius: 24,
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Squash(
-                        sx: 0.97,
-                        sy: 0.93,
-                        onTap: () => openCategoryEdit(context, existing: c),
-                        child: UiRow(
-                          leading: UiIconBox.category(
-                            c.icon,
-                            c.color,
-                            size: 46,
-                            radius: 16,
+        UiLiveRows(
+          leaves: true,
+          rows: [
+            for (final (i, c) in archived.indexed)
+              Padding(
+                key: ValueKey(c.id),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Rise(
+                  index: i,
+                  child: UiCard(
+                    radius: 24,
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Squash(
+                            sx: 0.97,
+                            sy: 0.93,
+                            onTap: () => openCategoryEdit(context, existing: c),
+                            child: UiRow(
+                              leading: UiIconBox.category(
+                                c.icon,
+                                c.color,
+                                size: 46,
+                                radius: 16,
+                              ),
+                              title: c.name,
+                              subtitle: 'Hidden from Add expense',
+                            ),
                           ),
-                          title: c.name,
-                          subtitle: 'Hidden from Add expense',
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        UiButton(
+                          label: 'Bring back',
+                          semanticLabel: 'Bring back ${c.name}',
+                          height: 44,
+                          radius: 15,
+                          color: context.ui.primaryText,
+                          onTap: () => ref
+                              .read(categoryRepositoryProvider)
+                              .unarchive(c.id),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    UiButton(
-                      label: 'Bring back',
-                      semanticLabel: 'Bring back ${c.name}',
-                      height: 44,
-                      radius: 15,
-                      color: context.ui.primaryText,
-                      onTap: () =>
-                          ref.read(categoryRepositoryProvider).unarchive(c.id),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
+          ],
+        ),
       ],
     );
   }

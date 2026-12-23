@@ -80,72 +80,80 @@ class CategoryBars extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
       child: Column(
         children: [
-          for (final (i, (category, total, fraction)) in shown.indexed)
-            Rise(
-              index: i,
-              child: Squash(
-                sx: 0.98,
-                sy: 0.94,
-                onTap: onTap == null ? null : () => onTap!(category),
-                label:
-                    '${category.name}, ${total.show()}, '
-                    '${(fraction * 100).round()} percent',
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 11),
-                  child: Row(
-                    children: [
-                      UiIconBox.category(
-                        category.icon,
-                        category.color,
-                        size: 42,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Row(
+          FlowTiles(
+            gap: 0,
+            rows: const [(count: 1, height: 64)],
+            words: 20,
+            tiles: [
+              for (final (category, total, fraction) in shown)
+                (
+                  id: category.id,
+                  child: Squash(
+                    sx: 0.98,
+                    sy: 0.94,
+                    onTap: onTap == null ? null : () => onTap!(category),
+                    label:
+                        '${category.name}, ${total.show()}, '
+                        '${(fraction * 100).round()} percent',
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      child: Row(
+                        children: [
+                          UiIconBox.category(
+                            category.icon,
+                            category.color,
+                            size: 42,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    category.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: inter(
-                                      14,
-                                      20,
-                                      weight: FontWeight.w600,
-                                      color: ui.text,
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        category.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: inter(
+                                          14,
+                                          20,
+                                          weight: FontWeight.w600,
+                                          color: ui.text,
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    RollingText(
+                                      total.show(),
+                                      fromZero: false,
+                                      style: sora(14, 20, color: ui.text),
+                                    ),
+                                    SizedBox(
+                                      width: 40,
+                                      child: Text(
+                                        '${(fraction * 100).round()}%',
+                                        textAlign: TextAlign.end,
+                                        maxLines: 1,
+                                        style: inter(13, 18, color: ui.dim),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  total.show(),
-                                  style: sora(14, 20, color: ui.text),
-                                ),
-                                SizedBox(
-                                  width: 40,
-                                  child: Text(
-                                    '${(fraction * 100).round()}%',
-                                    textAlign: TextAlign.end,
-                                    maxLines: 1,
-                                    style: inter(13, 18, color: ui.dim),
-                                  ),
+                                const SizedBox(height: 7),
+                                UiBar(
+                                  value: top <= 0 ? 0 : fraction / top,
+                                  color: category.color,
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 7),
-                            UiBar(
-                              value: top <= 0 ? 0 : fraction / top,
-                              color: category.color,
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
+            ],
+          ),
           if (slices.length > _max)
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 9),

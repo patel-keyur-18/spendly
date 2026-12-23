@@ -99,7 +99,11 @@ class GrowRoute<T> extends MaterialPageRoute<T> {
                       gradient: gradient,
                       color: gradient != null
                           ? null
-                          : Color.lerp(color, context.ui.bg, t),
+                          : Color.lerp(
+                              Color.alphaBlend(color!, context.ui.bg),
+                              context.ui.bg,
+                              t,
+                            ),
                       borderRadius: BorderRadius.circular(
                         lerpDouble(radius, 0, t)!,
                       ),

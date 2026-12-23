@@ -219,10 +219,10 @@ class UiDivided extends StatelessWidget {
     final line = Border(top: BorderSide(color: context.ui.line));
     final rows = [
       for (final (i, child) in children.indexed)
-        i == 0 && child.key == null
+        i == 0 && _ownKey(child) == null
             ? child
             : DecoratedBox(
-                key: child.key,
+                key: _ownKey(child),
                 decoration: BoxDecoration(border: i == 0 ? null : line),
                 child: Padding(
                   padding: EdgeInsets.only(top: i == 0 ? 0 : 1),
@@ -230,7 +230,7 @@ class UiDivided extends StatelessWidget {
                 ),
               ),
     ];
-    return children.isNotEmpty && children.every((c) => c.key != null)
+    return children.isNotEmpty && children.every((c) => _ownKey(c) != null)
         ? UiLiveRows(rows: rows)
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -393,11 +393,15 @@ class UiPage extends StatelessWidget {
     this.bottom = 24,
     this.controller,
     this.footer,
+    this.turn,
   });
 
   final String title;
   final List<Widget> actions;
   final List<Widget> children;
+
+  /// See [Chain.turn].
+  final Object? turn;
   final bool back;
   final bool close;
 
@@ -431,6 +435,7 @@ class UiPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: white ? ui.card : ui.bg,
       body: Chain(
+        turn: turn,
         child: footer == null
             ? list
             : Column(
@@ -452,6 +457,10 @@ class UiPage extends StatelessWidget {
   }
 }
 
+/// A key that can be shared with a wrapper: one that only means something among
+/// siblings.
+Key? _ownKey(Widget child) => child.key is GlobalKey ? null : child.key;
+
 /// [children] coming in one after another as their page opens. Gaps don't take
 /// a turn, and anything flexible keeps filling its space.
 List<Widget> inLine(List<Widget> children, {int from = 0}) {
@@ -461,12 +470,12 @@ List<Widget> inLine(List<Widget> children, {int from = 0}) {
       switch (child) {
         SizedBox(child: null) || Spacer() => child,
         Flexible() => Flexible(
-          key: child.key,
+          key: _ownKey(child),
           flex: child.flex,
           fit: child.fit,
           child: Rise.step(index: i++, child: child.child),
         ),
-        _ => Rise.step(key: child.key, index: i++, child: child),
+        _ => Rise.step(key: _ownKey(child), index: i++, child: child),
       },
   ];
 }

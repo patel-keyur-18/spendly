@@ -100,6 +100,7 @@ class _IncomeScreenState extends ConsumerState<IncomeScreen> {
                   title: title,
                   actions: actions,
                   white: true,
+                  turn: _fullYear ? _now.year : _month,
                   children: _body(context, entries),
                 ),
         );
@@ -128,9 +129,13 @@ class _IncomeScreenState extends ConsumerState<IncomeScreen> {
     ).format(_month);
 
     return [
-      Text(
-        _fullYear ? '${_now.year}' : name,
-        style: inter(14, 20, color: ui.dim),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: SlideText(
+          _fullYear ? '${_now.year}' : name,
+          order: _fullYear ? DateTime(_now.year, 13) : _month,
+          style: inter(14, 20, color: ui.dim),
+        ),
       ),
       Align(
         alignment: Alignment.centerLeft,
@@ -188,7 +193,11 @@ class _IncomeScreenState extends ConsumerState<IncomeScreen> {
           ),
         )
       else if (!_fullYear)
-        UiDivided(children: [for (final e in shown) _tile(e)])
+        Rise(
+          key: ValueKey(_month),
+          index: 3,
+          child: UiDivided(children: [for (final e in shown) _tile(e)]),
+        )
       else
         for (final month in (groupByMonth(
           shown,
@@ -255,10 +264,12 @@ class _LeftOver extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                RollingText(
                   over
                       ? '${left.abs().show()} more went out'
                       : '${left.show()} still with you',
+                  fromZero: false,
+                  maxLines: 2,
                   style: inter(15, 21, weight: FontWeight.w600, color: ui.text),
                 ),
                 Text(

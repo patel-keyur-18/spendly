@@ -148,57 +148,65 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
 
     return UiLightStatusBar(
       child: Scaffold(
-        body: ListView.builder(
-          controller: _scrollController,
-          physics: const ClampingScrollPhysics(),
-          padding: EdgeInsets.only(
-            bottom: 24 + MediaQuery.paddingOf(context).bottom,
-          ),
-          itemCount: 1 + (state == null ? days.length : 1),
-          itemBuilder: (context, i) {
-            if (i == 0) return _header(context, account, range, ledger);
-            if (state != null) return state;
-            final day = days[i - 1];
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: uiGutter),
-              child: Column(
-                children: [
-                  UiSection(_heading(day.key), size: 15, top: 6),
-                  UiCard(
-                    radius: 24,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 2,
-                    ),
-                    child: UiDivided(
-                      children: [
-                        for (final item in day.value)
-                          item is ExpenseRow
-                              ? ExpenseTile(
-                                  key: ValueKey('e${item.id}'),
-                                  expense: item,
-                                  category: byId[item.categoryId],
-                                  style: ExpenseTileStyle.plain,
-                                  signed: true,
-                                  paidInto: item.toAccountId == id,
-                                  asDebt: asDebt,
-                                )
-                              : LedgerTile(
-                                  key: ValueKey(
-                                    'l${(item as LedgerEntryRow).id}',
-                                  ),
-                                  entry: item,
-                                  thisAccountId: id,
-                                  asDebt: asDebt,
-                                  accountById: accountById,
-                                ),
-                      ],
-                    ),
+        body: Chain(
+          turn: range,
+          child: ListView.builder(
+            controller: _scrollController,
+            physics: const ClampingScrollPhysics(),
+            padding: EdgeInsets.only(
+              bottom: 24 + MediaQuery.paddingOf(context).bottom,
+            ),
+            itemCount: 1 + (state == null ? days.length : 1),
+            itemBuilder: (context, i) {
+              if (i == 0) return _header(context, account, range, ledger);
+              if (state != null) return Rise(index: 4, child: state);
+              final day = days[i - 1];
+              return Rise(
+                // Another month or year brings its own days in.
+                key: ValueKey((range, day.key)),
+                index: i.clamp(1, 6) + 3,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: uiGutter),
+                  child: Column(
+                    children: [
+                      UiSection(_heading(day.key), size: 15, top: 6),
+                      UiCard(
+                        radius: 24,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 2,
+                        ),
+                        child: UiDivided(
+                          children: [
+                            for (final item in day.value)
+                              item is ExpenseRow
+                                  ? ExpenseTile(
+                                      key: ValueKey('e${item.id}'),
+                                      expense: item,
+                                      category: byId[item.categoryId],
+                                      style: ExpenseTileStyle.plain,
+                                      signed: true,
+                                      paidInto: item.toAccountId == id,
+                                      asDebt: asDebt,
+                                    )
+                                  : LedgerTile(
+                                      key: ValueKey(
+                                        'l${(item as LedgerEntryRow).id}',
+                                      ),
+                                      entry: item,
+                                      thisAccountId: id,
+                                      asDebt: asDebt,
+                                      accountById: accountById,
+                                    ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            );
-          },
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -331,7 +339,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
               ),
               padding: const EdgeInsets.fromLTRB(uiGutter, 18, uiGutter, 0),
               child: Column(
-                children: [
+                children: inLine([
                   UiSegment(
                     labels: const ['This month', 'By year'],
                     index: _byYear ? 1 : 0,
@@ -374,7 +382,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                       ],
                     ],
                   ),
-                ],
+                ]),
               ),
             ),
           ],
@@ -521,11 +529,10 @@ class _YearStep extends StatelessWidget {
           Expanded(
             child: Semantics(
               liveRegion: true,
-              child: Pop(
-                trigger: year,
-                child: Text(
+              child: Center(
+                child: SlideText(
                   '$year',
-                  textAlign: TextAlign.center,
+                  order: year,
                   style: sora(20, 28, color: ui.text),
                 ),
               ),

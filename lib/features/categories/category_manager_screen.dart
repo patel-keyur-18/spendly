@@ -336,7 +336,7 @@ class _TileGridState extends State<_TileGrid> {
                   duration: duration,
                   curve: SpringCurve.bounce,
                   scale: held ? 1.05 : 1,
-                  child: widget.tile(c, held),
+                  child: Rise(index: i, child: widget.tile(c, held)),
                 ),
               ),
             ),
@@ -357,7 +357,7 @@ class _TileGridState extends State<_TileGrid> {
               top: place(items.length).dy,
               width: w,
               height: h,
-              child: const _AddTile(),
+              child: Rise(index: items.length, child: const _AddTile()),
             ),
             for (var i = 0; i < items.length; i++)
               if (i != top) positioned(i),
@@ -397,7 +397,7 @@ class _CategoryTile extends StatelessWidget {
     return Squash(
       sx: 0.95,
       sy: 0.91,
-      onTap: () => openCategoryEdit(context, existing: category),
+      onTap: () => openCategoryEdit(context, existing: category, card: context),
       label:
           '${category.name}, $status'
           '${pct == null ? '' : ', $pct percent used'}',
@@ -490,7 +490,7 @@ class _AddTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     return Squash(
-      onTap: () => openCategoryEdit(context),
+      onTap: () => openCategoryEdit(context, card: context),
       label: 'Add a category',
       sx: 0.95,
       sy: 0.91,

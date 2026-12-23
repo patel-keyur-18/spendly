@@ -180,140 +180,148 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
         : 'Since ${DateFormat('d MMMM').format(start)}';
 
     return Scaffold(
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                uiGutter,
-                MediaQuery.paddingOf(context).top,
-                uiGutter,
-                16,
-              ),
-              children: [
-                UiTopBar(title: _isEdit ? 'Edit event' : 'New event'),
-                _Preview(
-                  name: name.isNotEmpty
-                      ? name
-                      : _kind == null
-                      ? 'Event'
-                      : _kinds[_kind!].hint,
-                  when: when,
-                  icon: _icon,
-                  color: eventColor(_color),
-                  spent:
-                      ref
-                          .watch(tagTotalsProvider)
-                          .value?[widget.existing?.id] ??
-                      Money.zero,
-                  limit: _limit,
+      body: Chain(
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  uiGutter,
+                  MediaQuery.paddingOf(context).top,
+                  uiGutter,
+                  16,
                 ),
-                if (_kind != null) ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 48,
-                    child: OverflowBox(
-                      maxWidth: MediaQuery.sizeOf(context).width,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: uiGutter,
-                          vertical: 4,
-                        ),
-                        itemCount: _kinds.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, i) => UiChip(
-                          icon: iconForEmoji(_kinds[i].icon),
-                          label: _kinds[i].name,
-                          selected: _kind == i,
-                          isToggle: true,
-                          onTap: () => _pickKind(i),
-                        ),
-                      ),
+                children: [
+                  UiTopBar(title: _isEdit ? 'Edit event' : 'New event'),
+                  ...inLine([
+                    _Preview(
+                      name: name.isNotEmpty
+                          ? name
+                          : _kind == null
+                          ? 'Event'
+                          : _kinds[_kind!].hint,
+                      when: when,
+                      icon: _icon,
+                      color: eventColor(_color),
+                      spent:
+                          ref
+                              .watch(tagTotalsProvider)
+                              .value?[widget.existing?.id] ??
+                          Money.zero,
+                      limit: _limit,
                     ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                UiField(
-                  controller: _name,
-                  label: 'Name',
-                  hint: _kind == null ? 'Its name' : _kinds[_kind!].hint,
-                  capitalization: TextCapitalization.words,
-                ),
-                const UiFormLabel('Icon', top: 16),
-                IconPicker(
-                  dense: true,
-                  choices: _eventIcons,
-                  value: _icon,
-                  color: color,
-                  onChanged: (v) => setState(() => _icon = v),
-                ),
-                const UiFormLabel('Colour', top: 16),
-                ColourPicker(
-                  first: _eventColours,
-                  value: _color,
-                  onChanged: (v) => setState(() => _color = v),
-                ),
-                const SizedBox(height: 16),
-                _dates(),
-                const SizedBox(height: 12),
-                UiSettingsCard(
-                  children: [
-                    if (start != null)
-                      UiSwitchRow(
-                        title: 'Collect expenses by date',
-                        subtitle: _autoTag
-                            ? 'Anything you add on its days goes in here'
-                            : 'Pick the event when you add an expense',
-                        value: _autoTag,
-                        onChanged: (v) => setState(() {
-                          _autoTag = v;
-                          _autoTagTouched = true;
-                        }),
-                      ),
-                    PlanRow(
-                      title: 'Spending limit',
-                      subtitle: _limit == null
-                          ? 'Optional'
-                          : 'Shows how much is left',
-                      value: _limit == null
-                          ? 'None'
-                          : Money.fromMinor(_limit!).show(),
-                      onTap: _editLimit,
-                    ),
-                    if (showTravel) _travelSection(),
-                  ],
-                ),
-                if (_isEdit) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(child: _archiveButton()),
-                      Expanded(
-                        child: UiTextButton(
-                          label: 'Delete event',
-                          color: ui.red,
-                          onTap: _confirmDelete,
+                    if (_kind != null) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 48,
+                        child: OverflowBox(
+                          maxWidth: MediaQuery.sizeOf(context).width,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: uiGutter,
+                              vertical: 4,
+                            ),
+                            itemCount: _kinds.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (context, i) => UiChip(
+                              icon: iconForEmoji(_kinds[i].icon),
+                              label: _kinds[i].name,
+                              selected: _kind == i,
+                              isToggle: true,
+                              onTap: () => _pickKind(i),
+                            ),
+                          ),
                         ),
                       ),
                     ],
-                  ),
+                    const SizedBox(height: 12),
+                    UiField(
+                      controller: _name,
+                      label: 'Name',
+                      hint: _kind == null ? 'Its name' : _kinds[_kind!].hint,
+                      capitalization: TextCapitalization.words,
+                    ),
+                    const UiFormLabel('Icon', top: 16),
+                    IconPicker(
+                      dense: true,
+                      choices: _eventIcons,
+                      value: _icon,
+                      color: color,
+                      onChanged: (v) => setState(() => _icon = v),
+                    ),
+                    const UiFormLabel('Colour', top: 16),
+                    ColourPicker(
+                      first: _eventColours,
+                      value: _color,
+                      onChanged: (v) => setState(() => _color = v),
+                    ),
+                    const SizedBox(height: 16),
+                    _dates(),
+                    const SizedBox(height: 12),
+                    UiSettingsCard(
+                      children: [
+                        if (start != null)
+                          UiSwitchRow(
+                            title: 'Collect expenses by date',
+                            subtitle: _autoTag
+                                ? 'Anything you add on its days goes in here'
+                                : 'Pick the event when you add an expense',
+                            value: _autoTag,
+                            onChanged: (v) => setState(() {
+                              _autoTag = v;
+                              _autoTagTouched = true;
+                            }),
+                          ),
+                        PlanRow(
+                          title: 'Spending limit',
+                          subtitle: _limit == null
+                              ? 'Optional'
+                              : 'Shows how much is left',
+                          value: _limit == null
+                              ? 'None'
+                              : Money.fromMinor(_limit!).show(),
+                          onTap: _editLimit,
+                        ),
+                        if (showTravel) _travelSection(),
+                      ],
+                    ),
+                    if (_isEdit) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(child: _archiveButton()),
+                          Expanded(
+                            child: UiTextButton(
+                              label: 'Delete event',
+                              color: ui.red,
+                              onTap: _confirmDelete,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ]),
                 ],
-              ],
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(uiGutter, 8, uiGutter, 18),
-              child: UiCta(
-                label: _isEdit ? 'Save event' : 'Create event',
-                done: _done,
-                onTap: _saving ? null : _save,
               ),
             ),
-          ),
-        ],
+            FromBelow(
+              after: 120,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(uiGutter, 8, uiGutter, 18),
+                  child: UiCta(
+                    label: _isEdit ? 'Save event' : 'Create event',
+                    done: _done,
+                    onTap: _saving ? null : _save,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

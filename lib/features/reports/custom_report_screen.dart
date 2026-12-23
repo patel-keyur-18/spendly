@@ -95,6 +95,7 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
 
     return UiPage(
       title: 'Custom report',
+      turn: _range,
       children: [
         const SizedBox(height: 4),
         LayoutBuilder(
@@ -195,7 +196,6 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
     return [
       Rise(
         child: Container(
-          key: ValueKey(_range),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
           decoration: BoxDecoration(
             gradient: UiGradients.hero,
@@ -219,6 +219,7 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
                           fit: BoxFit.scaleDown,
                           child: RollingText(
                             data.total.show(),
+                            fromZero: false,
                             style: sora(38, 50, color: Colors.white),
                           ),
                         ),
@@ -239,8 +240,9 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
                   alignment: WrapAlignment.spaceBetween,
                   spacing: 16,
                   children: [
-                    Text(
+                    RollingText(
                       '${perDay.show()} a day',
+                      fromZero: false,
                       style: inter(14, 20, color: Colors.white),
                     ),
                     // Only shown once income has actually been logged for this
@@ -272,12 +274,9 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
         ),
         for (final e in entry.value)
           Padding(
+            key: ValueKey((_range, e.id)),
             padding: const EdgeInsets.only(bottom: 8),
-            child: ExpenseTile(
-              key: ValueKey('c${e.id}'),
-              expense: e,
-              category: byId[e.categoryId],
-            ),
+            child: ExpenseTile(expense: e, category: byId[e.categoryId]),
           ),
       ],
       ExportRow(

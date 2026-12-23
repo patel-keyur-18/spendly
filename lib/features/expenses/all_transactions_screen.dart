@@ -380,16 +380,19 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
           ),
         ),
         if (inRange.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 4),
-            child: _FilterRow(
-              categories: inRange,
-              selected: _selectedCategoryIds,
-              onToggle: _toggleCategory,
-              onClear: () => setState(() {
-                _selectedCategoryIds = {};
-                _limit = _pageSize;
-              }),
+          Rise(
+            index: 1,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 4),
+              child: _FilterRow(
+                categories: inRange,
+                selected: _selectedCategoryIds,
+                onToggle: _toggleCategory,
+                onClear: () => setState(() {
+                  _selectedCategoryIds = {};
+                  _limit = _pageSize;
+                }),
+              ),
             ),
           ),
       ],
@@ -417,45 +420,53 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
 
     final pad = MediaQuery.paddingOf(context);
     return Scaffold(
-      body: ListView.builder(
-        controller: _scrollController,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: EdgeInsets.fromLTRB(
-          uiGutter,
-          pad.top,
-          uiGutter,
-          24 + pad.bottom,
-        ),
-        itemCount: top.length + (state == null ? items.length : 1),
-        itemBuilder: (context, i) {
-          if (i < top.length) return top[i];
-          if (state != null) return state;
-          final at = i - top.length;
-          final item = items[at];
-          if (item is DateTime) {
-            return DayGroupHeader(
-              item,
-              total: dayTotals[item]!,
-              first: at == 0,
+      body: Chain(
+        turn: _range,
+        child: ListView.builder(
+          controller: _scrollController,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(
+            uiGutter,
+            pad.top,
+            uiGutter,
+            24 + pad.bottom,
+          ),
+          itemCount: top.length + (state == null ? items.length : 1),
+          itemBuilder: (context, i) {
+            if (i < top.length) return top[i];
+            if (state != null) return state;
+            final at = i - top.length;
+            final item = items[at];
+            if (item is DateTime) {
+              return Rise(
+                key: ValueKey((_range, item)),
+                index: math.min(at + 1, 10),
+                child: DayGroupHeader(
+                  item,
+                  total: dayTotals[item]!,
+                  first: at == 0,
+                ),
+              );
+            }
+            final e = item as ExpenseRow;
+            final tile = Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ExpenseTile(
+                expense: e,
+                category: byId[e.categoryId],
+                style: ExpenseTileStyle.tinted,
+                // Search results come from any time, so say when.
+                showDay: _isSearching,
+              ),
             );
-          }
-          final e = item as ExpenseRow;
-          final tile = Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: ExpenseTile(
-              expense: e,
-              category: byId[e.categoryId],
-              style: ExpenseTileStyle.tinted,
-              // Search results come from any time, so say when.
-              showDay: _isSearching,
-            ),
-          );
-          // Only the first screenful makes an entrance; rows met while
-          // scrolling should simply be there.
-          return at < 10
-              ? Rise(key: ValueKey('t${e.id}'), index: at + 1, child: tile)
-              : tile;
-        },
+            return Rise(
+              // The same expense in another period is a new arrival there.
+              key: ValueKey((_range, e.id)),
+              index: math.min(at + 1, 10),
+              child: tile,
+            );
+          },
+        ),
       ),
     );
   }
@@ -593,8 +604,9 @@ class _DaysCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    SlideText(
                       DateFormat('EEEE d').format(day),
+                      order: day,
                       style: inter(14, 20, color: dim),
                     ),
                     FittedBox(
@@ -614,8 +626,10 @@ class _DaysCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     if (!singleDay)
-                      Text(
+                      RollingText(
                         '${total.show()} $period',
+                        fromZero: false,
+                        maxLines: 2,
                         textAlign: TextAlign.end,
                         style: inter(14, 20, color: dim),
                       )

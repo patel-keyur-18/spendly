@@ -60,12 +60,27 @@ const _iconChoices = [
 ];
 
 /// Opens the add or edit screen for a category.
-Future<void> openCategoryEdit(BuildContext context, {CategoryRow? existing}) =>
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => CategoryEditScreen(existing: existing),
-      ),
-    );
+///
+/// With [card], the tile that was tapped, it grows out of that.
+Future<void> openCategoryEdit(
+  BuildContext context, {
+  CategoryRow? existing,
+  BuildContext? card,
+}) => card == null
+    ? Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CategoryEditScreen(existing: existing),
+        ),
+      )
+    : pushGrowing<void>(
+        card,
+        page: (_) => CategoryEditScreen(existing: existing),
+        color: tint(
+          existing == null ? UiPalette.primary : Color(existing.colorValue),
+          16,
+        ),
+        radius: 30,
+      );
 
 /// Add or edit a category. [existing] null = create mode. Save/archive/
 /// unarchive go through [CategoryRepository]; archive never deletes (FR-11).
@@ -118,103 +133,108 @@ class _CategoryEditScreenState extends ConsumerState<CategoryEditScreen> {
         color: _header,
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          body: SafeArea(
-            bottom: false,
-            child: LayoutBuilder(
-              builder: (context, box) => SingleChildScrollView(
-                physics: const ClampingScrollPhysics(),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: box.maxHeight),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _preview(),
-                        Expanded(
-                          child: Container(
-                            padding: EdgeInsets.fromLTRB(
-                              20,
-                              22,
-                              20,
-                              14 + MediaQuery.paddingOf(context).bottom,
-                            ),
-                            decoration: BoxDecoration(
-                              color: ui.card,
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(34),
+          body: Chain(
+            child: SafeArea(
+              bottom: false,
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight),
+                    child: IntrinsicHeight(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _preview(),
+                          Expanded(
+                            child: Container(
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                22,
+                                20,
+                                14 + MediaQuery.paddingOf(context).bottom,
                               ),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const UiFormLabel('Colour', top: 0),
-                                    ColourPicker(
-                                      value: _color,
-                                      usedBy: usedBy,
-                                      onChanged: (v) =>
-                                          setState(() => _color = v),
-                                    ),
-                                  ],
+                              decoration: BoxDecoration(
+                                color: ui.card,
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(34),
                                 ),
-                                const SizedBox(height: 12),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const UiFormLabel('Icon', top: 0),
-                                    IconPicker(
-                                      choices: _iconChoices,
-                                      value: _icon,
-                                      color: color,
-                                      onChanged: (v) =>
-                                          setState(() => _icon = v),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                if (_isEdit) ...[
-                                  UiSwitchRow(
-                                    title: 'Show in quick add',
-                                    subtitle:
-                                        'Turn off to hide it from the grid',
-                                    value: _shown,
-                                    onChanged: (v) =>
-                                        setState(() => _shown = v),
-                                  ),
-                                  const SizedBox(height: 12),
-                                ],
-                                Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    UiCta(
-                                      label: _isEdit
-                                          ? 'Save category'
-                                          : 'Add category',
-                                      done: _done,
-                                      onTap: _saving ? null : _save,
-                                    ),
-                                    if (_isEdit) ...[
-                                      const SizedBox(height: 4),
-                                      UiTextButton(
-                                        label: widget.existing!.isArchived
-                                            ? 'Bring this category back'
-                                            : 'Archive this category',
-                                        color: ui.dim,
-                                        height: 46,
-                                        onTap: _toggleArchived,
+                              ),
+                              child: Column(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: inLine([
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const UiFormLabel('Colour', top: 0),
+                                      ColourPicker(
+                                        value: _color,
+                                        usedBy: usedBy,
+                                        onChanged: (v) =>
+                                            setState(() => _color = v),
                                       ),
                                     ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const UiFormLabel('Icon', top: 0),
+                                      IconPicker(
+                                        choices: _iconChoices,
+                                        value: _icon,
+                                        color: color,
+                                        onChanged: (v) =>
+                                            setState(() => _icon = v),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  if (_isEdit) ...[
+                                    UiSwitchRow(
+                                      title: 'Show in quick add',
+                                      subtitle:
+                                          'Turn off to hide it from the grid',
+                                      value: _shown,
+                                      onChanged: (v) =>
+                                          setState(() => _shown = v),
+                                    ),
+                                    const SizedBox(height: 12),
                                   ],
-                                ),
-                              ],
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      UiCta(
+                                        label: _isEdit
+                                            ? 'Save category'
+                                            : 'Add category',
+                                        done: _done,
+                                        onTap: _saving ? null : _save,
+                                      ),
+                                      if (_isEdit) ...[
+                                        const SizedBox(height: 4),
+                                        UiTextButton(
+                                          label: widget.existing!.isArchived
+                                              ? 'Bring this category back'
+                                              : 'Archive this category',
+                                          color: ui.dim,
+                                          height: 46,
+                                          onTap: _toggleArchived,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ]),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -305,151 +305,161 @@ class GoalCard extends ConsumerWidget {
     };
     final size = large ? 40.0 : 36.0;
 
-    final card = Squash(
-      onTap:
-          onTap ??
-          () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => GoalDetailScreen(goal: goal),
+    final card = Builder(
+      builder: (tile) => Squash(
+        onTap:
+            onTap ??
+            () => pushGrowing<void>(
+              tile,
+              page: (_) => GoalDetailScreen(goal: goal),
+              color: done ? color : tint(color, 20),
+              radius: 34,
             ),
+        sx: 0.97,
+        sy: 0.95,
+        label:
+            '${goal.name}, ${goal.saved.show()} of ${goal.target.show()}, $pct, '
+            '$under, $status',
+        child: Container(
+          constraints: BoxConstraints(minHeight: large ? 212 : 196),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: tint(color, 16),
+            borderRadius: BorderRadius.circular(34),
           ),
-      sx: 0.97,
-      sy: 0.95,
-      label:
-          '${goal.name}, ${goal.saved.show()} of ${goal.target.show()}, $pct, '
-          '$under, $status',
-      child: Container(
-        constraints: BoxConstraints(minHeight: large ? 212 : 196),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: tint(color, 16),
-          borderRadius: BorderRadius.circular(34),
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: done ? 1 : goal.progressRatio,
-                  heightFactor: 1,
-                  child: Grow(
-                    child: AnimatedContainer(
-                      duration: d,
-                      decoration: BoxDecoration(
-                        color: done ? color : tint(color, 24),
-                        borderRadius: goal.isComplete || done
-                            ? null
-                            : const BorderRadius.horizontal(
-                                right: Radius.circular(26),
-                              ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SmoothFraction(
+                    width: done ? 1 : goal.progressRatio,
+                    child: Grow(
+                      child: AnimatedContainer(
+                        duration: d,
+                        decoration: BoxDecoration(
+                          color: done ? color : tint(color, 24),
+                          borderRadius: goal.isComplete || done
+                              ? null
+                              : const BorderRadius.horizontal(
+                                  right: Radius.circular(26),
+                                ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            if (done && now.difference(goal.achievedAt!).inSeconds < 20)
-              const Positioned.fill(child: _Shine()),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+              if (done && now.difference(goal.achievedAt!).inSeconds < 20)
+                const Positioned.fill(child: _Shine()),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                goal.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: sora(
+                                  18,
+                                  26,
+                                  weight: FontWeight.w600,
+                                  color: fg,
+                                ),
+                              ),
+                              Text(under, style: inter(13, 20, color: fg)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        switch (stage) {
+                          GoalStage.achieved => _Stamp(
+                            icon: Icons.check_rounded,
+                            background: Colors.white,
+                            color: color,
+                            round: true,
+                          ),
+                          GoalStage.reached => _Stamp(
+                            icon: Icons.flag_rounded,
+                            background: color,
+                            color: Colors.white,
+                          ),
+                          // Its button sits on top, outside the card's own.
+                          _ => const SizedBox.square(dimension: 54),
+                        },
+                      ],
+                    ),
+                    SizedBox(height: large ? 26 : 30),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: RollingText(
+                        goal.saved.show(),
+                        fromZero: false,
+                        style: sora(
+                          size,
+                          size * 1.3,
+                          color: fg,
+                          tracking: -0.04,
+                        ),
+                      ),
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: action == null ? 20 : 46,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              status,
+                              style: inter(14, 20, color: fg),
+                            ),
+                          ),
+                          if (need != null) ...[
+                            const SizedBox(width: 10),
                             Text(
-                              goal.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sora(
-                                18,
-                                26,
+                              '${need.show()} a month',
+                              style: inter(
+                                14,
+                                20,
                                 weight: FontWeight.w600,
                                 color: fg,
                               ),
                             ),
-                            Text(under, style: inter(13, 20, color: fg)),
-                          ],
-                        ),
+                          ] else if (action == null && !done)
+                            Text(
+                              pct,
+                              style: inter(
+                                14,
+                                20,
+                                weight: FontWeight.w600,
+                                color: fg,
+                              ),
+                            ),
+                          // Room for the button laid over this corner.
+                          if (action != null)
+                            Visibility.maintain(
+                              visible: false,
+                              child: ExcludeSemantics(
+                                child: _Action(label: action.$1, color: color),
+                              ),
+                            ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      switch (stage) {
-                        GoalStage.achieved => _Stamp(
-                          icon: Icons.check_rounded,
-                          background: Colors.white,
-                          color: color,
-                          round: true,
-                        ),
-                        GoalStage.reached => _Stamp(
-                          icon: Icons.flag_rounded,
-                          background: color,
-                          color: Colors.white,
-                        ),
-                        // Its button sits on top, outside the card's own.
-                        _ => const SizedBox.square(dimension: 54),
-                      },
-                    ],
-                  ),
-                  SizedBox(height: large ? 26 : 30),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: RollingText(
-                      goal.saved.show(),
-                      fromZero: false,
-                      style: sora(size, size * 1.3, color: fg, tracking: -0.04),
                     ),
-                  ),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: action == null ? 20 : 46,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(status, style: inter(14, 20, color: fg)),
-                        ),
-                        if (need != null) ...[
-                          const SizedBox(width: 10),
-                          Text(
-                            '${need.show()} a month',
-                            style: inter(
-                              14,
-                              20,
-                              weight: FontWeight.w600,
-                              color: fg,
-                            ),
-                          ),
-                        ] else if (action == null && !done)
-                          Text(
-                            pct,
-                            style: inter(
-                              14,
-                              20,
-                              weight: FontWeight.w600,
-                              color: fg,
-                            ),
-                          ),
-                        // Room for the button laid over this corner.
-                        if (action != null)
-                          Visibility.maintain(
-                            visible: false,
-                            child: ExcludeSemantics(
-                              child: _Action(label: action.$1, color: color),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

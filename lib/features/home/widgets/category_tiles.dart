@@ -13,65 +13,57 @@ class CategoryTiles extends StatelessWidget {
   final List<CategorySlice> slices;
   final ValueChanged<CategoryRow> onTap;
 
-  static const _perRow = 3;
   static const _max = 6;
 
   @override
   Widget build(BuildContext context) {
     final folds = slices.length > _max;
     final shown = folds ? slices.take(_max - 1).toList() : slices;
-    final tiles = <Widget>[
+    final tiles = <FlowTile>[
       for (final (category, total, fraction) in shown)
-        _tile(
-          context,
-          category.name,
-          total.show(),
-          category.color,
-          UiIconBox.category(
-            category.icon,
+        (
+          id: category.id,
+          child: _tile(
+            context,
+            category.name,
+            total.show(),
             category.color,
-            size: 40,
-            solid: true,
+            UiIconBox.category(
+              category.icon,
+              category.color,
+              size: 40,
+              solid: true,
+            ),
+            '${category.name}, ${total.show()}, '
+            '${(fraction * 100).round()} percent',
+            (_) => onTap(category),
           ),
-          '${category.name}, ${total.show()}, '
-          '${(fraction * 100).round()} percent',
-          (_) => onTap(category),
         ),
       if (folds)
-        _tile(
-          context,
-          'More',
-          '+${slices.length - shown.length}',
-          UiPalette.primary,
-          const UiIconBox(
-            Icons.more_horiz_rounded,
+        (
+          id: 'more',
+          child: _tile(
+            context,
+            'More',
+            '+${slices.length - shown.length}',
             UiPalette.primary,
-            size: 40,
-            solid: true,
+            const UiIconBox(
+              Icons.more_horiz_rounded,
+              UiPalette.primary,
+              size: 40,
+              solid: true,
+            ),
+            'More categories',
+            (anchor) => showAllSlices(context, anchor, slices),
           ),
-          'More categories',
-          (anchor) => showAllSlices(context, anchor, slices),
         ),
     ];
-    return Column(
-      children: [
-        for (var r = 0; r < tiles.length; r += _perRow)
-          Padding(
-            padding: EdgeInsets.only(top: r == 0 ? 0 : 8),
-            child: Row(
-              children: [
-                for (var i = r; i < r + _perRow; i++) ...[
-                  if (i > r) const SizedBox(width: 8),
-                  Expanded(
-                    child: i < tiles.length
-                        ? Rise(index: i + 5, child: tiles[i])
-                        : const SizedBox(),
-                  ),
-                ],
-              ],
-            ),
-          ),
-      ],
+    return FlowTiles(
+      firstIndex: 5,
+      rows: const [(count: 3, height: 120)],
+      words: 38,
+      keepWidth: true,
+      tiles: tiles,
     );
   }
 

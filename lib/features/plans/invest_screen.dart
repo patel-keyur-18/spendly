@@ -110,186 +110,191 @@ class InvestScreen extends ConsumerWidget {
 
     return UiLightStatusBar(
       child: Scaffold(
-        body: ListView(
-          physics: const ClampingScrollPhysics(),
-          padding: EdgeInsets.only(
-            bottom: 24 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            Stack(
-              children: [
-                Positioned.fill(
-                  bottom: 40,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: accountGradient(account, angle: 150),
+        body: Chain(
+          child: ListView(
+            physics: const ClampingScrollPhysics(),
+            padding: EdgeInsets.only(
+              bottom: 24 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              Stack(
+                children: [
+                  Positioned.fill(
+                    bottom: 40,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: accountGradient(account, angle: 150),
+                      ),
                     ),
                   ),
-                ),
-                Column(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        uiGutter,
-                        MediaQuery.paddingOf(context).top,
-                        uiGutter,
-                        20,
-                      ),
-                      child: Column(
-                        children: [
-                          UiTopBar(
-                            title: account.name,
-                            onColor: true,
-                            actions: [
-                              UiIconButton(
-                                icon: Icons.tune_rounded,
-                                label: 'How it grows',
-                                background: glassOnColor,
-                                color: Colors.white,
-                                onTap: () =>
-                                    openPlanSetup(context, account, plan: plan),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            steady
-                                ? 'In it today'
-                                : DateUtils.isSameDay(valuedOn, now)
-                                ? 'Worth today'
-                                : 'Worth on ${dayLabel(valuedOn)}',
-                            style: white,
-                          ),
-                          AccountBalance(
-                            accountId: id,
-                            text: rupees(balance).show(),
-                            size: 44,
-                          ),
-                          if (estimate != null && estimate != balance)
+                  Column(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          uiGutter,
+                          MediaQuery.paddingOf(context).top,
+                          uiGutter,
+                          20,
+                        ),
+                        child: Column(
+                          children: [
+                            UiTopBar(
+                              title: account.name,
+                              onColor: true,
+                              actions: [
+                                UiIconButton(
+                                  icon: Icons.tune_rounded,
+                                  label: 'How it grows',
+                                  background: glassOnColor,
+                                  color: Colors.white,
+                                  onTap: () => openPlanSetup(
+                                    context,
+                                    account,
+                                    plan: plan,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
                             Text(
-                              'About ${rupees(estimate).show()} today, an '
-                              'estimate',
+                              steady
+                                  ? 'In it today'
+                                  : DateUtils.isSameDay(valuedOn, now)
+                                  ? 'Worth today'
+                                  : 'Worth on ${dayLabel(valuedOn)}',
                               style: white,
                             ),
-                          const SizedBox(height: 16),
-                          _Split(putIn: putIn, earned: earned),
-                          const SizedBox(height: 9),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${rupees(putIn).show()} put in',
-                                  style: white,
-                                ),
-                              ),
-                              Text(
-                                steady && earned >= 0
-                                    ? '${rupees(earned).show()} earned'
-                                    : '${earned < 0 ? 'Down' : 'Up'} '
-                                          '${rupees(earned.abs()).show()}',
-                                style: inter(
-                                  14,
-                                  20,
-                                  weight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(
-                        uiGutter,
-                        18,
-                        uiGutter,
-                        0,
-                      ),
-                      decoration: BoxDecoration(
-                        color: ui.bg,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(34),
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          if (steady)
-                            ..._steady(
-                              context,
-                              account,
-                              moves,
-                              deposits,
-                              growth,
-                              openingPutIn,
-                              now,
-                            )
-                          else
-                            ..._market(
-                              context,
-                              ref,
-                              account,
-                              balance,
-                              putIn,
-                              earned,
-                              moves,
-                              deposits,
-                              openingPutIn,
-                              valuedOn,
-                              lastValued != null,
-                              now,
+                            AccountBalance(
+                              accountId: id,
+                              text: rupees(balance).show(),
+                              size: 44,
                             ),
-                          if (canMove) ...[
-                            const SizedBox(height: 12),
+                            if (estimate != null && estimate != balance)
+                              Text(
+                                'About ${rupees(estimate).show()} today, an '
+                                'estimate',
+                                style: white,
+                              ),
+                            const SizedBox(height: 16),
+                            _Split(putIn: putIn, earned: earned),
+                            const SizedBox(height: 9),
                             Row(
                               children: [
                                 Expanded(
-                                  child: UiCta(
-                                    label: 'Add money',
-                                    onTap: () => showTransferEditSheet(
-                                      context,
-                                      defaultToAccountId: id,
-                                    ),
+                                  child: Text(
+                                    '${rupees(putIn).show()} put in',
+                                    style: white,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: UiButton(
-                                    label: 'Take out',
-                                    display: true,
-                                    background: ui.fill,
-                                    onTap: () => showTransferEditSheet(
-                                      context,
-                                      defaultFromAccountId: id,
-                                    ),
+                                Text(
+                                  steady && earned >= 0
+                                      ? '${rupees(earned).show()} earned'
+                                      : '${earned < 0 ? 'Down' : 'Up'} '
+                                            '${rupees(earned.abs()).show()}',
+                                  style: inter(
+                                    14,
+                                    20,
+                                    weight: FontWeight.w600,
+                                    color: Colors.white,
                                   ),
                                 ),
                               ],
                             ),
                           ],
-                          if (rows != null && !hasEarlierMonths(id, rows))
-                            PastInvite(account: account, plan: plan),
-                          if (rows != null)
-                            PlanHistory(
-                              accountId: id,
-                              rows: rows,
-                              onAll: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => AccountDetailScreen(
-                                    account: account,
-                                    byYear: true,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(
+                          uiGutter,
+                          18,
+                          uiGutter,
+                          0,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ui.bg,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(34),
+                          ),
+                        ),
+                        child: Column(
+                          children: inLine([
+                            if (steady)
+                              ..._steady(
+                                context,
+                                account,
+                                moves,
+                                deposits,
+                                growth,
+                                openingPutIn,
+                                now,
+                              )
+                            else
+                              ..._market(
+                                context,
+                                ref,
+                                account,
+                                balance,
+                                putIn,
+                                earned,
+                                moves,
+                                deposits,
+                                openingPutIn,
+                                valuedOn,
+                                lastValued != null,
+                                now,
+                              ),
+                            if (canMove) ...[
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: UiCta(
+                                      label: 'Add money',
+                                      onTap: () => showTransferEditSheet(
+                                        context,
+                                        defaultToAccountId: id,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: UiButton(
+                                      label: 'Take out',
+                                      display: true,
+                                      background: ui.fill,
+                                      onTap: () => showTransferEditSheet(
+                                        context,
+                                        defaultFromAccountId: id,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (rows != null && !hasEarlierMonths(id, rows))
+                              PastInvite(account: account, plan: plan),
+                            if (rows != null)
+                              PlanHistory(
+                                accountId: id,
+                                rows: rows,
+                                onAll: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => AccountDetailScreen(
+                                      account: account,
+                                      byYear: true,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ]),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

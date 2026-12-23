@@ -254,15 +254,19 @@ void _openTransactions(
   (DateTime, DateTime) range, {
   String title = 'All transactions',
   bool today = false,
-}) => Navigator.of(context).push(
-  MaterialPageRoute(
-    builder: (_) => AllTransactionsScreen(
-      initialRange: range,
-      title: title,
-      showRangeSwitcher: !today,
-    ),
-  ),
-);
+  bool grow = false,
+}) {
+  Widget page(BuildContext _) => AllTransactionsScreen(
+    initialRange: range,
+    title: title,
+    showRangeSwitcher: !today,
+  );
+  if (grow) {
+    pushGrowing<void>(context, page: page, color: context.ui.card, radius: 28);
+  } else {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: page));
+  }
+}
 
 class _Hint extends StatelessWidget {
   const _Hint(this.text);
@@ -373,77 +377,85 @@ class _BudgetTile extends ConsumerWidget {
             '${total.show()} spent of ${budget.show()}',
           );
 
-    return Squash(
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const BudgetSetupScreen())),
-      label:
-          '$heading $figure. $line'
-          '${hasBudget ? '. ${(ratio * 100).round()} percent used' : ''}',
-      hint: 'Opens budgets',
-      sx: 0.97,
-      sy: 0.95,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
+    return Builder(
+      builder: (card) => Squash(
+        onTap: () => pushGrowing<void>(
+          card,
+          page: (_) => const BudgetSetupScreen(),
           color: UiPalette.primaryDeep,
-          borderRadius: BorderRadius.circular(32),
+          radius: 32,
         ),
-        child: Row(
-          children: [
-            UiRing(
-              slices: hasBudget && total.minor > 0
-                  ? [(ratio.clamp(0.0, 1.0), ringColor)]
-                  : const [],
-              total: 1,
-              size: 136,
-              stroke: 18,
-              gap: 0,
-              track: const Color(0x33FFFFFF),
-              child: hasBudget
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        RollingText(
-                          '${(ratio * 100).round()}%',
-                          style: sora(27, 32, color: Colors.white),
-                        ),
-                        Text('used', style: inter(13, 20, color: Colors.white)),
-                      ],
-                    )
-                  : const Icon(
-                      Icons.wallet_rounded,
-                      size: 44,
-                      color: Colors.white,
-                    ),
-            ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    heading,
-                    style: inter(
-                      14,
-                      20,
-                      weight: FontWeight.w500,
-                      color: Colors.white,
-                    ),
-                  ),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: RollingText(
-                      figure,
-                      style: sora(32, 42, color: Colors.white),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(line, style: inter(14, 20, color: Colors.white)),
-                ],
+        label:
+            '$heading $figure. $line'
+            '${hasBudget ? '. ${(ratio * 100).round()} percent used' : ''}',
+        hint: 'Opens budgets',
+        sx: 0.97,
+        sy: 0.95,
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: UiPalette.primaryDeep,
+            borderRadius: BorderRadius.circular(32),
+          ),
+          child: Row(
+            children: [
+              UiRing(
+                slices: hasBudget && total.minor > 0
+                    ? [(ratio.clamp(0.0, 1.0), ringColor)]
+                    : const [],
+                total: 1,
+                size: 136,
+                stroke: 18,
+                gap: 0,
+                track: const Color(0x33FFFFFF),
+                child: hasBudget
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          RollingText(
+                            '${(ratio * 100).round()}%',
+                            style: sora(27, 32, color: Colors.white),
+                          ),
+                          Text(
+                            'used',
+                            style: inter(13, 20, color: Colors.white),
+                          ),
+                        ],
+                      )
+                    : const Icon(
+                        Icons.wallet_rounded,
+                        size: 44,
+                        color: Colors.white,
+                      ),
               ),
-            ),
-          ],
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      heading,
+                      style: inter(
+                        14,
+                        20,
+                        weight: FontWeight.w500,
+                        color: Colors.white,
+                      ),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: RollingText(
+                        figure,
+                        style: sora(32, 42, color: Colors.white),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(line, style: inter(14, 20, color: Colors.white)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -470,7 +482,9 @@ class _Tile extends StatelessWidget {
   final Color? background;
   final Color? lineColor;
   final double figureSize;
-  final VoidCallback? onTap;
+
+  /// Given the tile's own context, for its page to grow out of.
+  final void Function(BuildContext card)? onTap;
   final String? label;
   final Color? figureColor;
 
@@ -507,7 +521,10 @@ class _Tile extends StatelessWidget {
       ),
     );
     if (onTap == null) return body;
-    return Squash(onTap: onTap, label: label, child: body);
+    return Builder(
+      builder: (card) =>
+          Squash(onTap: () => onTap!(card), label: label, child: body),
+    );
   }
 }
 
@@ -536,11 +553,12 @@ class _TodayTile extends ConsumerWidget {
       figure: total,
       line: line,
       label: 'Today, $total, $line',
-      onTap: () => _openTransactions(
-        context,
+      onTap: (card) => _openTransactions(
+        card,
         dayBounds(now),
         title: 'Today',
         today: true,
+        grow: true,
       ),
     );
   }
@@ -658,9 +676,12 @@ class _DueTile extends ConsumerWidget {
       label:
           '${occurrences == 1 ? '1 payment' : '$occurrences payments'} '
           'to confirm, $line',
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const RecurringScreen())),
+      onTap: (card) => pushGrowing<void>(
+        card,
+        page: (_) => const RecurringScreen(),
+        color: tint(UiPalette.amberFill, 20),
+        radius: 28,
+      ),
     );
   }
 }
@@ -679,9 +700,12 @@ class _BalanceTile extends ConsumerWidget {
     final count = accounts.length == 1
         ? '1 account'
         : '${accounts.length} accounts';
-    void open() => Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const AccountsScreen()));
+    void open(BuildContext card) => pushGrowing<void>(
+      card,
+      page: (_) => const AccountsScreen(),
+      color: ui.card,
+      radius: 28,
+    );
 
     return Stack(
       children: [

@@ -59,50 +59,54 @@ class InsightsScreen extends ConsumerWidget {
       children: [
         if (repeats)
           Rise(
-            child: Squash(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const RecurringScreen()),
-              ),
-              label: 'Repeats every month, ${_whole(subs).show()}',
-              sx: 0.97,
-              sy: 0.93,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 16,
-                ),
-                decoration: BoxDecoration(
+            child: Builder(
+              builder: (card) => Squash(
+                onTap: () => pushGrowing<void>(
+                  card,
+                  page: (_) => const RecurringScreen(),
                   color: tint(UiPalette.primary, 13),
-                  borderRadius: BorderRadius.circular(26),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Repeats every month',
-                            style: inter(13, 20, color: ui.text),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: RollingText(
-                              _whole(subs).show(),
-                              style: sora(24, 34, color: ui.text),
+                label: 'Repeats every month, ${_whole(subs).show()}',
+                sx: 0.97,
+                sy: 0.93,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tint(UiPalette.primary, 13),
+                    borderRadius: BorderRadius.circular(26),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Repeats every month',
+                              style: inter(13, 20, color: ui.text),
                             ),
-                          ),
-                        ],
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: RollingText(
+                                _whole(subs).show(),
+                                style: sora(24, 34, color: ui.text),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const UiIconBox(
-                      Icons.repeat_rounded,
-                      UiPalette.primary,
-                      size: 48,
-                      radius: 17,
-                      solid: true,
-                    ),
-                  ],
+                      const UiIconBox(
+                        Icons.repeat_rounded,
+                        UiPalette.primary,
+                        size: 48,
+                        radius: 17,
+                        solid: true,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

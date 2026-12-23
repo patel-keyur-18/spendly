@@ -113,10 +113,10 @@ class _BudgetSetupScreenState extends ConsumerState<BudgetSetupScreen> {
         int at(int id) => catsById[id]?.sortOrder ?? 1 << 30;
         return at(a.key).compareTo(at(b.key));
       });
-    final tiles = <Widget>[
-      for (final (i, e) in entries.indexed)
-        Rise(
-          index: i,
+    final tiles = <FlowTile>[
+      for (final e in entries)
+        (
+          id: e.key,
           child: _BudgetTile(
             category: catsById[e.key],
             spent: spentByCat[e.key] ?? Money.zero,
@@ -131,11 +131,17 @@ class _BudgetSetupScreenState extends ConsumerState<BudgetSetupScreen> {
           ),
         ),
       if (budgetable.isNotEmpty)
-        _AddTile(onTap: () => _addCategoryBudget(context, ref, budgetable)),
+        (
+          id: 'add',
+          child: _AddTile(
+            onTap: () => _addCategoryBudget(context, ref, budgetable),
+          ),
+        ),
     ];
 
     return UiPage(
       title: title,
+      turn: _month,
       actions: [
         UiIconButton(
           icon: Icons.calendar_month_rounded,
@@ -162,18 +168,14 @@ class _BudgetSetupScreenState extends ConsumerState<BudgetSetupScreen> {
                     .setOverall(_month, recommendedOverall),
         ),
         const SizedBox(height: 16),
-        for (var r = 0; r < tiles.length; r += 2)
-          Padding(
-            padding: EdgeInsets.only(top: r == 0 ? 0 : 12),
-            child: Row(
-              children: [
-                Expanded(child: tiles[r]),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: r + 1 < tiles.length ? tiles[r + 1] : const SizedBox(),
-                ),
-              ],
-            ),
+        if (tiles.isNotEmpty)
+          FlowTiles(
+            firstIndex: 1,
+            gap: 12,
+            rows: const [(count: 2, height: 164)],
+            words: 66,
+            keepWidth: true,
+            tiles: tiles,
           ),
         if (suggested.isNotEmpty) ...[
           UiSection('Suggested for ${_name(_month)}'),
@@ -508,8 +510,9 @@ class _Overall extends StatelessWidget {
                   ),
               ],
               semanticLabel: has ? '$pct percent used' : 'No monthly budget',
-              child: Text(
+              child: RollingText(
                 has ? '$pct%' : '',
+                fromZero: false,
                 style: sora(20, 28, color: ui.text),
               ),
             ),
@@ -618,9 +621,8 @@ class _BudgetTile extends StatelessWidget {
             Positioned.fill(
               child: Align(
                 alignment: Alignment.bottomCenter,
-                child: FractionallySizedBox(
-                  heightFactor: ratio.clamp(0.0, 1.0),
-                  widthFactor: 1,
+                child: SmoothFraction(
+                  height: ratio.clamp(0.0, 1.0),
                   child: Grow(
                     axis: Axis.vertical,
                     alignment: Alignment.bottomCenter,

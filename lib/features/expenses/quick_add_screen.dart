@@ -301,31 +301,33 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           return UiLightStatusBar(
             child: Scaffold(
               backgroundColor: context.ui.bg,
-              body: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => FocusScope.of(context).unfocus(),
-                child: Stack(
-                  children: [
-                    // Runs a little way under the sheet's rounded corners.
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      height: 300 + MediaQuery.paddingOf(context).top,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(gradient: UiGradients.hero),
+              body: Chain(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => FocusScope.of(context).unfocus(),
+                  child: Stack(
+                    children: [
+                      // Runs a little way under the sheet's rounded corners.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        height: 300 + MediaQuery.paddingOf(context).top,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(gradient: UiGradients.hero),
+                        ),
                       ),
-                    ),
-                    SafeArea(
-                      bottom: false,
-                      child: Column(
-                        children: [
-                          _header(context),
-                          Expanded(child: _sheet(context, categories)),
-                        ],
+                      SafeArea(
+                        bottom: false,
+                        child: Column(
+                          children: [
+                            _header(context),
+                            Expanded(child: _sheet(context, categories)),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -394,7 +396,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
           return Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
+            children: inLine([
               _detailRow(context, box.maxWidth),
               // The keyboard leaves no room for the categories and Save both,
               // so while a note is typed past notes take their place.
@@ -424,7 +426,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                   onTap: _saving ? null : _save,
                 ),
               ),
-            ],
+            ]),
           );
         },
       ),

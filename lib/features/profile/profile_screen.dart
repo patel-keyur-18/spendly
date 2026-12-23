@@ -102,85 +102,98 @@ class ProfileScreen extends ConsumerWidget {
           icon: icon,
           label: label,
           color: color,
-          onTap: () => open(screen()),
+          onTap: (card) => pushGrowing<void>(
+            card,
+            page: (_) => screen(),
+            color: tint(color, 16),
+            radius: 28,
+          ),
         ),
       );
     }
 
     return UiLightStatusBar(
       child: Scaffold(
-        body: ListView(
-          physics: const ClampingScrollPhysics(),
-          padding: EdgeInsets.only(
-            bottom: 24 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            _Header(
-              profile: profile,
-              months: stats.monthsTracked,
-              stats: [
-                (stats.monthsTracked, 'month'),
-                (stats.expensesLogged, 'expense'),
-                (stats.categoriesUsed, 'categor'),
-              ],
+        body: Chain(
+          child: ListView(
+            physics: const ClampingScrollPhysics(),
+            padding: EdgeInsets.only(
+              bottom: 24 + MediaQuery.paddingOf(context).bottom,
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: uiGutter),
-              child: Column(
-                children: [
-                  for (var i = 0; i < tiles.length; i += 2) ...[
-                    const SizedBox(height: 12),
-                    pair(tile(i), tile(i + 1)),
-                  ],
-                  const SizedBox(height: 12),
-                  UiCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 2,
-                    ),
-                    child: UiDivided(
-                      children: [
-                        _MenuRow(
-                          icon: Icons.dark_mode_rounded,
-                          color: UiPalette.primaryDeep,
-                          title: 'Theme',
-                          value: _themeLabel(mode),
-                          onTap: () => _pickTheme(context, ref, mode),
-                        ),
-                        _MenuRow(
-                          icon: Icons.cloud_rounded,
-                          color: const Color(0xFF0EA5E9),
-                          title: 'Backup and restore',
-                          onTap: () => open(const BackupRestoreScreen()),
-                        ),
-                        _MenuRow(
-                          icon: Icons.download_rounded,
-                          color: const Color(0xFF64748B),
-                          title: 'Export a past month',
-                          onTap: () async {
-                            final picked = await showPastMonthPickerSheet(
-                              context,
-                            );
-                            if (picked != null && context.mounted) {
-                              open(MonthlyReportScreen(month: picked));
-                            }
-                          },
-                        ),
-                        const _AppLockRow(),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  UiTextButton(
-                    label: 'Delete all data',
-                    color: context.ui.red,
-                    height: 56,
-                    onTap: () => runDeleteAllDataFlow(context, ref),
-                  ),
+            children: [
+              _Header(
+                profile: profile,
+                months: stats.monthsTracked,
+                stats: [
+                  (stats.monthsTracked, 'month'),
+                  (stats.expensesLogged, 'expense'),
+                  (stats.categoriesUsed, 'categor'),
                 ],
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: uiGutter),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < tiles.length; i += 2) ...[
+                      const SizedBox(height: 12),
+                      pair(tile(i), tile(i + 1)),
+                    ],
+                    const SizedBox(height: 12),
+                    Rise(
+                      index: 8,
+                      child: UiCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 2,
+                        ),
+                        child: UiDivided(
+                          children: [
+                            _MenuRow(
+                              icon: Icons.dark_mode_rounded,
+                              color: UiPalette.primaryDeep,
+                              title: 'Theme',
+                              value: _themeLabel(mode),
+                              onTap: () => _pickTheme(context, ref, mode),
+                            ),
+                            _MenuRow(
+                              icon: Icons.cloud_rounded,
+                              color: const Color(0xFF0EA5E9),
+                              title: 'Backup and restore',
+                              onTap: () => open(const BackupRestoreScreen()),
+                            ),
+                            _MenuRow(
+                              icon: Icons.download_rounded,
+                              color: const Color(0xFF64748B),
+                              title: 'Export a past month',
+                              onTap: () async {
+                                final picked = await showPastMonthPickerSheet(
+                                  context,
+                                );
+                                if (picked != null && context.mounted) {
+                                  open(MonthlyReportScreen(month: picked));
+                                }
+                              },
+                            ),
+                            const _AppLockRow(),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Rise(
+                      index: 9,
+                      child: UiTextButton(
+                        label: 'Delete all data',
+                        color: context.ui.red,
+                        height: 56,
+                        onTap: () => runDeleteAllDataFlow(context, ref),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -371,39 +384,43 @@ class _Tile extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
-  final VoidCallback onTap;
+
+  /// Given the tile's own context, for its page to grow out of.
+  final void Function(BuildContext card) onTap;
 
   @override
-  Widget build(BuildContext context) => Squash(
-    onTap: onTap,
-    label: label,
-    sx: 0.94,
-    sy: 0.89,
-    child: Container(
-      constraints: const BoxConstraints(minHeight: 118),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tint(color, 16),
-        borderRadius: BorderRadius.circular(28),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 30, color: context.ui.icon(color)),
-          const SizedBox(height: 35),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              style: inter(
-                15,
-                21,
-                weight: FontWeight.w600,
-                color: context.ui.text,
+  Widget build(BuildContext context) => Builder(
+    builder: (card) => Squash(
+      onTap: () => onTap(card),
+      label: label,
+      sx: 0.94,
+      sy: 0.89,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 118),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: tint(color, 16),
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 30, color: context.ui.icon(color)),
+            const SizedBox(height: 35),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: inter(
+                  15,
+                  21,
+                  weight: FontWeight.w600,
+                  color: context.ui.text,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

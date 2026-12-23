@@ -92,76 +92,78 @@ class _CurrencyPickerScreenState extends State<CurrencyPickerScreen> {
     }
 
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: uiGutter),
-              child: Column(
-                children: [
-                  const UiTopBar(title: 'Currency'),
-                  Container(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: ui.card,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: ui.cardShadow,
-                      border: ui.cardBorder,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.search_rounded, size: 22, color: ui.dim),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: _controller,
-                            autofocus: true,
-                            onChanged: (v) => setState(() => _query = v),
-                            style: inter(16, 22, color: ui.text),
-                            decoration: uiInput(
-                              context,
-                              hint: 'Search currency',
-                            ),
-                          ),
-                        ),
-                        if (_query.isNotEmpty)
-                          Squash(
-                            label: 'Clear search',
-                            onTap: () => setState(() {
-                              _controller.clear();
-                              _query = '';
-                            }),
-                            child: SizedBox.square(
-                              dimension: 44,
-                              child: Icon(
-                                Icons.close_rounded,
-                                size: 20,
-                                color: ui.dim,
+      body: Chain(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: uiGutter),
+                child: Column(
+                  children: [
+                    const UiTopBar(title: 'Currency'),
+                    Container(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: ui.card,
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: ui.cardShadow,
+                        border: ui.cardBorder,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.search_rounded, size: 22, color: ui.dim),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _controller,
+                              autofocus: true,
+                              onChanged: (v) => setState(() => _query = v),
+                              style: inter(16, 22, color: ui.text),
+                              decoration: uiInput(
+                                context,
+                                hint: 'Search currency',
                               ),
                             ),
                           ),
-                      ],
+                          if (_query.isNotEmpty)
+                            Squash(
+                              label: 'Clear search',
+                              onTap: () => setState(() {
+                                _controller.clear();
+                                _query = '';
+                              }),
+                              child: SizedBox.square(
+                                dimension: 44,
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 20,
+                                  color: ui.dim,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(
-                  uiGutter,
-                  0,
-                  uiGutter,
-                  24 + MediaQuery.paddingOf(context).bottom,
+                  ],
                 ),
-                children: rows,
               ),
-            ),
-          ],
+              Expanded(
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    uiGutter,
+                    0,
+                    uiGutter,
+                    24 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: inLine(rows, from: 1),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

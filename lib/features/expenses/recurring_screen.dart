@@ -347,16 +347,23 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
       const SizedBox(height: 20),
       if (due.isNotEmpty) ...[
         const UiSection('Waiting for you', top: 0, inset: 0, bottom: 0),
-        for (final (i, item) in due.indexed)
-          Padding(
-            key: ValueKey('${item.key}-${item.pending.first}'),
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Rise(
-              index: i,
-              child: _DueRow(item: item, onTap: () => _open(item)),
-            ),
-          ),
       ],
+      // Confirmed or skipped, a row closes up; the next one waiting takes its
+      // place.
+      UiLiveRows(
+        leaves: true,
+        rows: [
+          for (final (i, item) in due.indexed)
+            Padding(
+              key: ValueKey('${item.key}-${item.pending.first}'),
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Rise(
+                index: i + 3,
+                child: _DueRow(item: item, onTap: () => _open(item)),
+              ),
+            ),
+        ],
+      ),
       for (final (i, (title, items)) in sections.indexed)
         if (items.isNotEmpty) ...[
           UiSection(
