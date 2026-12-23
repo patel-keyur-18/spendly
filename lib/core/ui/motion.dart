@@ -183,11 +183,29 @@ class _SquashState extends State<Squash> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Starts the clock that every [Beat] inside it counts from.
+/// Opens everything inside it as one move: starts the clock that every
+/// entrance ([Rise], [Grow], rings, figures) and [Beat] counts from.
+///
+/// Once [opening] has passed the page is open, and whatever is built after
+/// that is simply there. Scrolling back up must not play it all again.
 class Chain extends StatefulWidget {
   const Chain({super.key, required this.child});
 
   final Widget child;
+
+  static const opening = Duration(milliseconds: 1500);
+
+  /// How long ago the chain [context] is in began; zero outside of one.
+  static int _elapsed(BuildContext context) =>
+      context
+          .getInheritedWidgetOfExactType<_ChainClock>()
+          ?.clock
+          .elapsedMilliseconds ??
+      0;
+
+  /// Whether it is too late for an entrance here.
+  static bool isOpen(BuildContext context) =>
+      _elapsed(context) > opening.inMilliseconds;
 
   @override
   State<Chain> createState() => _ChainState();
@@ -218,11 +236,11 @@ class Beat extends InheritedWidget {
 
   final int ms;
 
-  /// Milliseconds still to wait. Read once, when an entrance starts.
-  static int of(BuildContext context) {
+  /// Milliseconds still to wait for something whose own place in line is
+  /// [own]. Read once, when an entrance starts.
+  static int wait(BuildContext context, [int own = 0]) {
     final ms = context.getInheritedWidgetOfExactType<Beat>()?.ms ?? 0;
-    final clock = context.getInheritedWidgetOfExactType<_ChainClock>()?.clock;
-    return math.max(0, ms - (clock?.elapsedMilliseconds ?? 0));
+    return math.max(0, ms + own - Chain._elapsed(context));
   }
 
   @override
@@ -250,17 +268,40 @@ class Rise extends StatefulWidget {
     super.key,
     this.index = 0,
     this.from = 0.97,
+    this.late = false,
     required this.child,
-  });
+  }) : _yields = false;
+
+  /// For a page that lines its children up by itself: steps aside for any
+  /// [Rise] further in, so nothing comes in twice.
+  const Rise.step({super.key, this.index = 0, required this.child})
+    : from = 0.97,
+      late = false,
+      _yields = true;
 
   final int index;
 
   /// Scale it grows from.
   final double from;
+
+  /// Comes in even once the page is open: something new, not something
+  /// scrolled back to.
+  final bool late;
+  final bool _yields;
   final Widget child;
 
   @override
   State<Rise> createState() => _RiseState();
+}
+
+/// Lets a [Rise] tell the page's own step around it that it isn't needed.
+class _Step extends InheritedWidget {
+  const _Step({required this.claim, required super.child});
+
+  final VoidCallback claim;
+
+  @override
+  bool updateShouldNotify(_Step old) => false;
 }
 
 class _RiseState extends State<Rise> with SingleTickerProviderStateMixin {
@@ -275,6 +316,9 @@ class _RiseState extends State<Rise> with SingleTickerProviderStateMixin {
   /// Non-zero while following its tab in sideways instead of rising.
   int _side = 0;
 
+  /// Something further in does the moving.
+  bool _aside = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -285,9 +329,12 @@ class _RiseState extends State<Rise> with SingleTickerProviderStateMixin {
     }
     if (_started) return;
     _started = true;
-    _delay += Beat.of(context);
+    context.getInheritedWidgetOfExactType<_Step>()?.claim();
+    _delay = Beat.wait(context, _delay);
     _c.duration = Duration(milliseconds: 700 + _delay);
-    context.calm ? _c.value = 1 : _c.forward();
+    context.calm || (!widget.late && Chain.isOpen(context))
+        ? _c.value = 1
+        : _c.forward();
   }
 
   void _arrive() {
@@ -309,11 +356,22 @@ class _RiseState extends State<Rise> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _c,
-    child: widget.child,
+    child: widget._yields
+        ? _Step(
+            claim: () {
+              // Only before the first frame it would have shown in.
+              if (_c.value == 0) _aside = true;
+            },
+            child: widget.child,
+          )
+        : widget.child,
     builder: (context, child) {
       final Offset offset;
       final double opacity, scale;
-      if (_side == 0) {
+      if (_aside) {
+        offset = Offset.zero;
+        opacity = scale = 1;
+      } else if (_side == 0) {
         final t = Interval(
           _delay / (700 + _delay),
           1,
@@ -378,9 +436,9 @@ class _GrowState extends State<Grow> with SingleTickerProviderStateMixin {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _delay += Beat.of(context);
+    _delay = Beat.wait(context, _delay);
     _c.duration = Duration(milliseconds: 950 + _delay);
-    context.calm ? _c.value = 1 : _c.forward();
+    context.calm || Chain.isOpen(context) ? _c.value = 1 : _c.forward();
   }
 
   @override
@@ -468,29 +526,19 @@ StrutStyle exactLine(TextStyle s) => StrutStyle(
   forceStrutHeight: true,
 );
 
-/// A fixed figure in a tile: one line, shrinking to fit, exactly as tall as
-/// its style says.
+/// A figure in a tile: one line, shrinking to fit, exactly as tall as its
+/// style says. Rolls to each new value.
 class UiFigure extends StatelessWidget {
-  const UiFigure(
-    this.text, {
-    super.key,
-    required this.style,
-    this.rolls = false,
-  });
+  const UiFigure(this.text, {super.key, required this.style});
 
   final String text;
   final TextStyle style;
-
-  /// Rolls to each new value instead of switching to it.
-  final bool rolls;
 
   @override
   Widget build(BuildContext context) => FittedBox(
     fit: BoxFit.scaleDown,
     alignment: Alignment.centerLeft,
-    child: rolls
-        ? RollingText(text, fromZero: false, style: style)
-        : Text(text, maxLines: 1, style: style, strutStyle: exactLine(style)),
+    child: RollingText(text, fromZero: false, style: style),
   );
 }
 
@@ -563,8 +611,8 @@ class _RollingTextState extends State<RollingText>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (widget.fromZero && !context.calm) {
-      _roll(wait: Beat.of(context), run: 900);
+    if (widget.fromZero && !context.calm && !Chain.isOpen(context)) {
+      _roll(wait: Beat.wait(context), run: 900);
     }
   }
 
@@ -615,5 +663,142 @@ class _RollingTextState extends State<RollingText>
         overflow: TextOverflow.fade,
       );
     },
+  );
+}
+
+/// Comes up from under the screen's edge as the page opens: footers, and the
+/// tab bar.
+class FromBelow extends StatefulWidget {
+  const FromBelow({super.key, this.after = 0, required this.child});
+
+  /// Milliseconds to hold back.
+  final int after;
+  final Widget child;
+
+  @override
+  State<FromBelow> createState() => _FromBelowState();
+}
+
+class _FromBelowState extends State<FromBelow>
+    with SingleTickerProviderStateMixin {
+  static const _run = 700;
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: _run + widget.after),
+  );
+  late final Animation<Offset> _up =
+      Tween(begin: const Offset(0, 1.4), end: Offset.zero).animate(
+        CurvedAnimation(
+          parent: _c,
+          curve: Interval(
+            widget.after / (_run + widget.after),
+            1,
+            curve: const Cubic(0.3, 0.7, 0.1, 1),
+          ),
+        ),
+      );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    // Back again after the keyboard, say, rather than opening.
+    context.calm || Chain.isOpen(context) ? _c.value = 1 : _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SlideTransition(position: _up, child: widget.child);
+}
+
+/// A heading that slides over when it changes, from the side it was reached
+/// from: a later month comes in from the right. [order] is anything that says
+/// which comes first.
+class SlideText extends StatefulWidget {
+  const SlideText(this.text, {super.key, required this.order, this.style});
+
+  final String text;
+  final Comparable<Object?> order;
+  final TextStyle? style;
+
+  @override
+  State<SlideText> createState() => _SlideTextState();
+}
+
+class _SlideTextState extends State<SlideText> {
+  int _side = 1;
+
+  @override
+  void didUpdateWidget(SlideText old) {
+    super.didUpdateWidget(old);
+    if (old.text == widget.text) return;
+    _side = old.order.runtimeType == widget.order.runtimeType
+        ? widget.order.compareTo(old.order) < 0
+              ? -1
+              : 1
+        : 1;
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: context.calm ? Duration.zero : const Duration(milliseconds: 460),
+    switchInCurve: const Cubic(0.2, 0.8, 0.2, 1),
+    layoutBuilder: (now, _) => now ?? const SizedBox(),
+    transitionBuilder: (child, t) => FadeTransition(
+      opacity: t,
+      child: AnimatedBuilder(
+        animation: t,
+        child: child,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(28.0 * _side * (1 - t.value), 0),
+          child: child,
+        ),
+      ),
+    ),
+    child: Text(
+      widget.text,
+      key: ValueKey(widget.text),
+      style: widget.style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+}
+
+/// A share of the space that moves to its new size when it changes.
+class SmoothFraction extends StatelessWidget {
+  const SmoothFraction({
+    super.key,
+    this.width = 1,
+    this.height = 1,
+    this.alignment = Alignment.center,
+    this.child,
+  });
+
+  final double width;
+  final double height;
+  final Alignment alignment;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<Offset>(
+    tween: Tween(end: Offset(width, height)),
+    duration: context.calm ? Duration.zero : const Duration(milliseconds: 620),
+    curve: Curves.easeOutCubic,
+    child: child,
+    builder: (context, v, child) => FractionallySizedBox(
+      widthFactor: v.dx,
+      heightFactor: v.dy,
+      alignment: alignment,
+      child: child,
+    ),
   );
 }

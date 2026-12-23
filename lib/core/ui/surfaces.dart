@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'category_icons.dart';
 import 'controls.dart';
+import 'live_rows.dart';
 import 'motion.dart';
 import 'ui_theme.dart';
 
@@ -204,29 +207,36 @@ class UiRow extends StatelessWidget {
 }
 
 /// Rows in a column with hairlines between them.
+///
+/// Rows with keys make room for a new one among them.
 class UiDivided extends StatelessWidget {
   const UiDivided({super.key, required this.children});
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (var i = 0; i < children.length; i++)
-        i == 0
-            ? children[i]
+  Widget build(BuildContext context) {
+    final line = Border(top: BorderSide(color: context.ui.line));
+    final rows = [
+      for (final (i, child) in children.indexed)
+        i == 0 && child.key == null
+            ? child
             : DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: context.ui.line)),
-                ),
+                key: child.key,
+                decoration: BoxDecoration(border: i == 0 ? null : line),
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 1),
-                  child: children[i],
+                  padding: EdgeInsets.only(top: i == 0 ? 0 : 1),
+                  child: child,
                 ),
               ),
-    ],
-  );
+    ];
+    return children.isNotEmpty && children.every((c) => c.key != null)
+        ? UiLiveRows(rows: rows)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: rows,
+          );
+  }
 }
 
 /// Section title with an optional link on the right.
@@ -415,27 +425,50 @@ class UiPage extends StatelessWidget {
       ),
       children: [
         UiTopBar(title: title, actions: actions, back: back, close: close),
-        ...children,
+        ...inLine(children),
       ],
     );
     return Scaffold(
       backgroundColor: white ? ui.card : ui.bg,
-      body: footer == null
-          ? list
-          : Column(
-              children: [
-                Expanded(child: list),
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(g, 8, g, 16),
-                    child: footer,
+      body: Chain(
+        child: footer == null
+            ? list
+            : Column(
+                children: [
+                  Expanded(child: list),
+                  FromBelow(
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(g, 8, g, 16),
+                        child: footer,
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
+}
+
+/// [children] coming in one after another as their page opens. Gaps don't take
+/// a turn, and anything flexible keeps filling its space.
+List<Widget> inLine(List<Widget> children, {int from = 0}) {
+  var i = from;
+  return [
+    for (final child in children)
+      switch (child) {
+        SizedBox(child: null) || Spacer() => child,
+        Flexible() => Flexible(
+          key: child.key,
+          flex: child.flex,
+          fit: child.fit,
+          child: Rise.step(index: i++, child: child.child),
+        ),
+        _ => Rise.step(key: child.key, index: i++, child: child),
+      },
+  ];
 }
 
 /// A pushed screen whose body is one state: loading, empty or failed.
@@ -773,16 +806,30 @@ Future<T?> showUiPopup<T>(
 }) {
   final box = anchor.findRenderObject()! as RenderBox;
   final center = box.localToGlobal(box.size.center(Offset.zero));
-  final calm = context.calm;
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Close',
-    barrierColor: const Color(0x800A0818),
-    transitionDuration: calm
-        ? Duration.zero
-        : const Duration(milliseconds: 520),
-    pageBuilder: (context, _, _) => _UiPopup(
+  return showUiOverlay<T>(
+    context,
+    open: const Duration(milliseconds: 520),
+    close: const Duration(milliseconds: 130),
+    motion: (context, v, leaving, child) {
+      final screen = MediaQuery.sizeOf(context);
+      // On the way out it only fades and gives a little, in one quick move,
+      // rather than shrinking all the way back.
+      final t = leaving ? 0.86 + 0.14 * v : SpringCurve.settle.transform(v);
+      // Grows from the button's side, which reads as coming out of it.
+      final pivot = Alignment(
+        (center.dx / screen.width * 2 - 1).clamp(-1, 1),
+        (center.dy / screen.height * 2 - 1).clamp(-1, 1),
+      );
+      return Opacity(
+        opacity: (leaving ? v : v * 4).clamp(0.0, 1.0),
+        child: Transform(
+          alignment: pivot,
+          transform: Matrix4.diagonal3Values(0.25 + 0.75 * t, 0.2 + 0.8 * t, 1),
+          child: child,
+        ),
+      );
+    },
+    page: (context) => _UiPopup(
       center: center,
       bottom: bottom,
       title: title,
@@ -791,8 +838,83 @@ Future<T?> showUiPopup<T>(
       footer: footer,
       child: Builder(builder: builder),
     ),
-    transitionBuilder: (context, animation, _, child) => child,
   );
+}
+
+/// How an overlay moves: [t] runs 0 to 1 as it comes, and 1 to 0 as it leaves.
+typedef OverlayMotion =
+    Widget Function(BuildContext context, double t, bool leaving, Widget child);
+
+/// Shows [page] over a dimmed screen, leaving quicker than it came: what was
+/// chosen is what matters by then, and the dimmed screen can't be used until
+/// it has gone.
+Future<T?> showUiOverlay<T>(
+  BuildContext context, {
+  required WidgetBuilder page,
+  required Duration open,
+  required Duration close,
+  required OverlayMotion motion,
+}) {
+  final calm = context.calm;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
+  return navigator.push<T>(
+    _OverlayRoute<T>(
+      open: calm ? Duration.zero : open,
+      close: calm ? Duration.zero : close,
+      motion: motion,
+      pageBuilder: (context, _, _) => themes.wrap(Builder(builder: page)),
+    ),
+  );
+}
+
+class _OverlayRoute<T> extends RawDialogRoute<T> {
+  _OverlayRoute({
+    required this.open,
+    required this.close,
+    required this.motion,
+    required super.pageBuilder,
+  }) : super(barrierLabel: 'Close', barrierColor: const Color(0x800A0818));
+
+  final Duration open;
+  final Duration close;
+  final OverlayMotion motion;
+
+  /// How far in it was when it was told to go, so one closed while still
+  /// opening leaves from there instead of jumping.
+  double _from = 1;
+
+  @override
+  bool didPop(T? result) {
+    _from = math.max(0.01, controller!.value);
+    return super.didPop(result);
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => AnimatedBuilder(
+    animation: animation,
+    child: child,
+    builder: (context, child) {
+      final leaving = animation.status == AnimationStatus.reverse;
+      return motion(
+        context,
+        leaving ? (animation.value / _from).clamp(0.0, 1.0) : animation.value,
+        leaving,
+        child!,
+      );
+    },
+  );
+
+  @override
+  Duration get transitionDuration => open;
+
+  @override
+  Duration get reverseTransitionDuration => close;
 }
 
 class _UiPopup extends StatelessWidget {
@@ -817,113 +939,79 @@ class _UiPopup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final screen = MediaQuery.sizeOf(context);
     final safe = MediaQuery.paddingOf(context);
-    final animation = ModalRoute.of(context)!.animation!;
     return CustomSingleChildLayout(
       delegate: _PopupPlacement(center, bottom, safe, height),
-      child: AnimatedBuilder(
-        animation: animation,
-        builder: (context, child) {
-          final closing = animation.status == AnimationStatus.reverse;
-          final t = closing
-              ? Curves.easeIn.transform(animation.value)
-              : SpringCurve.settle.transform(animation.value);
-          return Opacity(
-            opacity: (animation.value * 4).clamp(0.0, 1.0),
-            child: Transform(
-              // The placement puts the popup around the anchor, so growing
-              // from the anchor's side reads as coming out of the button.
-              alignment: Alignment(
-                ((center.dx - 20) / (screen.width - 40) * 2 - 1).clamp(-1, 1),
-                center.dy > screen.height * 0.5 ? 0.35 : -0.35,
-              ),
-              transform: Matrix4.diagonal3Values(
-                0.25 + 0.75 * t,
-                0.2 + 0.8 * t,
-                1,
-              ),
-              child: child,
-            ),
-          );
-        },
-        child: Material(
-          color: ui.popup,
-          elevation: 0,
-          borderRadius: BorderRadius.circular(30),
-          clipBehavior: Clip.antiAlias,
-          shadowColor: Colors.transparent,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: ui.line),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 12, 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            title,
-                            style: sora(
-                              17,
-                              24,
-                              weight: FontWeight.w600,
-                              color: ui.text,
-                            ),
+      child: Material(
+        color: ui.popup,
+        elevation: 0,
+        borderRadius: BorderRadius.circular(30),
+        clipBehavior: Clip.antiAlias,
+        shadowColor: Colors.transparent,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: ui.line),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 12, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          style: sora(
+                            17,
+                            24,
+                            weight: FontWeight.w600,
+                            color: ui.text,
                           ),
                         ),
                       ),
-                      UiIconButton(
-                        icon: Icons.close_rounded,
-                        label: 'Close',
-                        background: ui.popupFill,
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (r) => LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: const [
-                        Color(0x00000000),
-                        Color(0xFF000000),
-                        Color(0xFF000000),
-                        Color(0x00000000),
-                      ],
-                      stops: [
-                        0,
-                        (10 / r.height).clamp(0, 0.5),
-                        (1 - (footer == null ? 34 : 14) / r.height).clamp(
-                          0.5,
-                          1,
-                        ),
-                        1,
-                      ],
-                    ).createShader(r),
-                    child: SingleChildScrollView(
-                      padding: padding,
-                      child: child,
                     ),
-                  ),
+                    UiIconButton(
+                      icon: Icons.close_rounded,
+                      label: 'Close',
+                      background: ui.popupFill,
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ],
                 ),
-                if (footer != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    child: footer,
-                  ),
-              ],
-            ),
+              ),
+              Flexible(
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (r) => LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: const [
+                      Color(0x00000000),
+                      Color(0xFF000000),
+                      Color(0xFF000000),
+                      Color(0x00000000),
+                    ],
+                    stops: [
+                      0,
+                      (10 / r.height).clamp(0, 0.5),
+                      (1 - (footer == null ? 34 : 14) / r.height).clamp(0.5, 1),
+                      1,
+                    ],
+                  ).createShader(r),
+                  child: SingleChildScrollView(padding: padding, child: child),
+                ),
+              ),
+              if (footer != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: footer,
+                ),
+            ],
           ),
         ),
       ),

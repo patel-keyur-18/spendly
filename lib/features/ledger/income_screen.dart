@@ -360,7 +360,6 @@ Future<int?> showIncomeEditSheet(
 }) {
   return Navigator.of(context).push<int>(
     MaterialPageRoute(
-      fullscreenDialog: true,
       builder: (_) => _IncomeEditScreen(
         existing: existing,
         defaultAccountId: defaultAccountId,
@@ -383,7 +382,6 @@ Future<int?> showIncomeConfirmSheet(
 }) {
   return Navigator.of(context).push<int>(
     MaterialPageRoute(
-      fullscreenDialog: true,
       builder: (_) => _IncomeEditScreen(
         confirmTemplate: template,
         confirmOccurrence: occurrence,
@@ -667,11 +665,9 @@ class _IncomeEditScreenState extends ConsumerState<_IncomeEditScreen> {
         .where((a) => a.id == _accountId)
         .cast<AccountRow?>()
         .firstOrNull;
-    return PopScope(
+    return UiBackGuard(
       canPop: !_reviewing,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) setState(() => _reviewing = false);
-      },
+      onBack: () => setState(() => _reviewing = false),
       child: _reviewing ? _review(account) : _form(context, accounts, account),
     );
   }

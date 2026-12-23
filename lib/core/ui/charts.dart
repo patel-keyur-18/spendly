@@ -107,9 +107,9 @@ class _UiRingState extends State<UiRing> with TickerProviderStateMixin {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _beat = Beat.of(context);
+    _beat = Beat.wait(context);
     _c.duration = _drawTime(_beat);
-    context.calm ? _c.value = 1 : _c.forward();
+    context.calm || Chain.isOpen(context) ? _c.value = 1 : _c.forward();
   }
 
   @override
@@ -326,11 +326,10 @@ class UiBars extends StatelessWidget {
                       Expanded(
                         child: Align(
                           alignment: Alignment.bottomCenter,
-                          child: FractionallySizedBox(
-                            heightFactor: top <= 0
+                          child: SmoothFraction(
+                            height: top <= 0
                                 ? 0.04
                                 : (data[i].value / top).clamp(0.04, 1.0),
-                            widthFactor: 1,
                             child: Grow(
                               axis: Axis.vertical,
                               alignment: Alignment.bottomCenter,

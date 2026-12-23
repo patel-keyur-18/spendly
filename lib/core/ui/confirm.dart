@@ -93,15 +93,11 @@ Future<void> showUiNotice(
 Future<T?> showUiDialog<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-}) => showGeneralDialog<T>(
-  context: context,
-  barrierDismissible: true,
-  barrierLabel: 'Close',
-  barrierColor: const Color(0x800A0818),
-  transitionDuration: context.calm
-      ? Duration.zero
-      : const Duration(milliseconds: 560),
-  pageBuilder: (context, _, _) => SafeArea(
+}) => showUiOverlay<T>(
+  context,
+  open: const Duration(milliseconds: 560),
+  close: const Duration(milliseconds: 160),
+  page: (context) => SafeArea(
     child: Center(
       child: SingleChildScrollView(
         // Lifts clear of the keyboard when the card has a field in it.
@@ -118,26 +114,17 @@ Future<T?> showUiDialog<T>(
       ),
     ),
   ),
-  transitionBuilder: (context, animation, _, child) {
-    final closing = animation.status == AnimationStatus.reverse;
-    return AnimatedBuilder(
-      animation: animation,
-      child: child,
-      builder: (context, child) {
-        final t = closing
-            // The last stretch only: 560 ms would drag on the way out.
-            ? Curves.easeIn.transform(
-                ((animation.value - 0.6) / 0.4).clamp(0.0, 1.0),
-              )
-            : SpringCurve.settle.transform(animation.value);
-        return Opacity(
-          opacity: (closing ? t : animation.value * 4).clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 14 * (1 - t)),
-            child: Transform.scale(scale: 0.8 + 0.2 * t, child: child),
-          ),
-        );
-      },
+  motion: (context, v, leaving, child) {
+    final t = leaving ? v : SpringCurve.settle.transform(v);
+    return Opacity(
+      opacity: (leaving ? v : v * 4).clamp(0.0, 1.0),
+      child: Transform.translate(
+        offset: Offset(0, 14 * (1 - t)),
+        child: Transform.scale(
+          scale: leaving ? 0.9 + 0.1 * t : 0.8 + 0.2 * t,
+          child: child,
+        ),
+      ),
     );
   },
 );

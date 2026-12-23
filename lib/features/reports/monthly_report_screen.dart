@@ -229,6 +229,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Rise(
             index: i + 1,
+            late: true,
             child: ExpenseTile(
               expense: e,
               category: byId[e.categoryId],
@@ -339,7 +340,11 @@ class _MonthsHero extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _MonthName(name: name, month: month),
+                      SlideText(
+                        name,
+                        order: month,
+                        style: inter(14, 20, color: Colors.white),
+                      ),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         child: RollingText(
@@ -395,54 +400,6 @@ class _MonthsHero extends StatelessWidget {
   }
 }
 
-/// The month's name, sliding in from the side it was reached from.
-class _MonthName extends StatefulWidget {
-  const _MonthName({required this.name, required this.month});
-
-  final String name;
-  final DateTime month;
-
-  @override
-  State<_MonthName> createState() => _MonthNameState();
-}
-
-class _MonthNameState extends State<_MonthName> {
-  int _side = 1;
-
-  @override
-  void didUpdateWidget(_MonthName old) {
-    super.didUpdateWidget(old);
-    if (old.month != widget.month) {
-      _side = widget.month.isAfter(old.month) ? 1 : -1;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: context.calm ? Duration.zero : const Duration(milliseconds: 460),
-    switchInCurve: const Cubic(0.2, 0.8, 0.2, 1),
-    switchOutCurve: const Threshold(0.99),
-    layoutBuilder: (now, before) =>
-        Stack(alignment: Alignment.centerLeft, children: [?now]),
-    transitionBuilder: (child, t) => FadeTransition(
-      opacity: t,
-      child: AnimatedBuilder(
-        animation: t,
-        child: child,
-        builder: (context, child) => Transform.translate(
-          offset: Offset(28.0 * _side * (1 - t.value), 0),
-          child: child,
-        ),
-      ),
-    ),
-    child: Text(
-      widget.name,
-      key: ValueKey(widget.month),
-      style: inter(14, 20, color: Colors.white),
-    ),
-  );
-}
-
 class _Stat extends StatelessWidget {
   const _Stat(this.value, this.label, this.color, this.index, this.onTap);
 
@@ -468,11 +425,7 @@ class _Stat extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            UiFigure(
-              value,
-              rolls: true,
-              style: sora(20, 28, color: context.ui.text),
-            ),
+            UiFigure(value, style: sora(20, 28, color: context.ui.text)),
             Text(
               label,
               maxLines: 1,
@@ -626,11 +579,8 @@ class _MosaicTile extends StatelessWidget {
                   ? Duration.zero
                   : const Duration(milliseconds: 520),
               curve: Curves.easeOutCubic,
-              builder: (context, s, _) => UiFigure(
-                amount,
-                rolls: true,
-                style: sora(s, s * 1.35, color: ui.text),
-              ),
+              builder: (context, s, _) =>
+                  UiFigure(amount, style: sora(s, s * 1.35, color: ui.text)),
             ),
             Text(
               name,

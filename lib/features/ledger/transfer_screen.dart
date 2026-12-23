@@ -27,7 +27,6 @@ Future<int?> showTransferEditSheet(
 }) {
   return Navigator.of(context).push<int>(
     MaterialPageRoute(
-      fullscreenDialog: true,
       builder: (_) => _TransferScreen(
         existing: existing,
         defaultFromAccountId: defaultFromAccountId,
@@ -227,11 +226,9 @@ class _TransferScreenState extends ConsumerState<_TransferScreen> {
         accounts.where((a) => a.id == id).cast<AccountRow?>().firstOrNull;
     final from = find(_fromAccountId);
     final to = find(_toAccountId);
-    return PopScope(
+    return UiBackGuard(
       canPop: !_reviewing,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) setState(() => _reviewing = false);
-      },
+      onBack: () => setState(() => _reviewing = false),
       child: _reviewing
           ? _review(from, to)
           : _form(context, accounts, from, to),

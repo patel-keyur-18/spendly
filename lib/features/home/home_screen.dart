@@ -229,7 +229,7 @@ class _Recent extends ConsumerWidget {
           10,
           recent.isEmpty
               ? const _Hint('No expenses yet. Tap + to add your first one.')
-              : LandingRows(
+              : UiLiveRows(
                   rows: [
                     for (final (expense, category) in recent)
                       Padding(
@@ -493,7 +493,6 @@ class _Tile extends StatelessWidget {
           const SizedBox(height: 4),
           UiFigure(
             figure,
-            rolls: true,
             style: sora(figureSize, 36, color: figureColor ?? ui.text),
           ),
           const SizedBox(height: 4),

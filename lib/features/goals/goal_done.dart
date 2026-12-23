@@ -38,7 +38,6 @@ Future<void> showUseGoal(BuildContext context, SavingsGoalRow goal) async {
 void openGoalDone(BuildContext context, SavingsGoalRow goal) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        fullscreenDialog: true,
         builder: (_) => GoalDoneScreen(goal: goal),
       ),
     );

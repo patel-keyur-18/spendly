@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'motion.dart';
 import 'surfaces.dart';
 import 'ui_theme.dart';
 
@@ -27,39 +28,48 @@ class UiFooterPage extends StatelessWidget {
     final pad = MediaQuery.paddingOf(context);
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(uiGutter, pad.top, uiGutter, 20),
-              children: [
-                UiTopBar(title: title, actions: actions, close: close),
-                ...children,
-              ],
-            ),
-          ),
-          // Makes room for the field being typed in.
-          if (!typing)
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.fromLTRB(
-                uiGutter,
-                14,
-                uiGutter,
-                18 + pad.bottom,
-              ),
-              decoration: BoxDecoration(
-                color: ui.card,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(30),
-                ),
-                boxShadow: [
-                  cssShadow(const Offset(0, -8), 30, const Color(0x17141428)),
+      body: Chain(
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(uiGutter, pad.top, uiGutter, 20),
+                children: [
+                  UiTopBar(title: title, actions: actions, close: close),
+                  ...inLine(children),
                 ],
               ),
-              child: footer,
             ),
-        ],
+            // Makes room for the field being typed in.
+            if (!typing)
+              FromBelow(
+                after: 120,
+                child: Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.fromLTRB(
+                    uiGutter,
+                    14,
+                    uiGutter,
+                    18 + pad.bottom,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ui.card,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(30),
+                    ),
+                    boxShadow: [
+                      cssShadow(
+                        const Offset(0, -8),
+                        30,
+                        const Color(0x17141428),
+                      ),
+                    ],
+                  ),
+                  child: footer,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

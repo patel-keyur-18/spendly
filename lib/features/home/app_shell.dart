@@ -242,54 +242,12 @@ class _AppShellState extends ConsumerState<AppShell>
         fit: StackFit.expand,
         children: [for (final tab in ShellTab.values) _slot(tab)],
       ),
-      bottomNavigationBar: _FromBelow(
+      bottomNavigationBar: FromBelow(
+        after: 240,
         child: _FloatingBar(current: _current, onSelect: _select, onAdd: _add),
       ),
     );
   }
-}
-
-/// Brings the bar up as the first screen opens.
-class _FromBelow extends StatefulWidget {
-  const _FromBelow({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_FromBelow> createState() => _FromBelowState();
-}
-
-class _FromBelowState extends State<_FromBelow>
-    with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 940),
-  );
-  late final _up = Tween(begin: const Offset(0, 1.4), end: Offset.zero).animate(
-    CurvedAnimation(
-      parent: _c,
-      curve: const Interval(0.255, 1, curve: Cubic(0.3, 0.7, 0.1, 1)),
-    ),
-  );
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    context.calm ? _c.value = 1 : _c.forward();
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      SlideTransition(position: _up, child: widget.child);
 }
 
 const _tabs = {

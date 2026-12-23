@@ -280,11 +280,9 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(activeCategoriesProvider);
 
-    return PopScope<void>(
+    return UiBackGuard(
       canPop: !_isDirty || _done,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeOrConfirm(context);
-      },
+      onBack: () => _closeOrConfirm(context),
       child: categoriesAsync.when(
         loading: () => const Scaffold(body: UiLoading()),
         error: (e, _) => UiStatePage(

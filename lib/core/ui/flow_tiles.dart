@@ -14,6 +14,8 @@ class FlowTiles extends StatelessWidget {
     super.key,
     required this.tiles,
     required this.rows,
+    this.words = double.infinity,
+    this.keepWidth = false,
     this.gap = 8,
     this.firstIndex = 0,
   });
@@ -21,8 +23,13 @@ class FlowTiles extends StatelessWidget {
   final List<FlowTile> tiles;
 
   /// How many tiles each row holds, and how tall it is at normal text size.
-  /// A row short of tiles spreads out the ones it has.
+  /// The last one is used again for as many rows as it takes. A row short of
+  /// tiles spreads out the ones it has, unless [keepWidth].
   final List<({int count, double height})> rows;
+
+  /// How much of a tile's height is words, and so grows with larger text.
+  final double words;
+  final bool keepWidth;
   final double gap;
 
   /// Where the tiles' entrance comes in the screen's own order.
@@ -34,12 +41,14 @@ class FlowTiles extends StatelessWidget {
       final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
       final places = <Rect>[];
       var y = 0.0;
-      for (final row in rows) {
+      for (var r = 0; places.length < tiles.length; r++) {
+        final row = rows[r < rows.length ? r : rows.length - 1];
         final left = tiles.length - places.length;
-        if (left <= 0) break;
         final n = left < row.count ? left : row.count;
-        final w = (box.maxWidth - gap * (n - 1)) / n;
-        final h = row.height * scale;
+        final across = keepWidth ? row.count : n;
+        final w = (box.maxWidth - gap * (across - 1)) / across;
+        final text = words < row.height ? words : row.height;
+        final h = row.height + text * (scale - 1);
         if (places.isNotEmpty) y += gap;
         for (var i = 0; i < n; i++) {
           places.add(Rect.fromLTWH(i * (w + gap), y, w, h));
@@ -62,7 +71,11 @@ class FlowTiles extends StatelessWidget {
                     ? Duration.zero
                     : Duration(milliseconds: 640 + i * 45),
                 curve: _Late(i * 45 / (640 + i * 45)),
-                child: Rise(index: firstIndex + i, child: tiles[i].child),
+                child: Rise(
+                  index: firstIndex + i,
+                  late: true,
+                  child: tiles[i].child,
+                ),
               ),
           ],
         ),

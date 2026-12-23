@@ -32,24 +32,26 @@ class UiFillPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: white ? context.ui.card : context.ui.bg,
     body: SafeArea(
-      child: LayoutBuilder(
-        builder: (context, box) => SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: box.maxHeight),
-            child: IntrinsicHeight(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    UiTopBar(
-                      title: title,
-                      actions: actions,
-                      close: close,
-                      onBack: onBack,
-                    ),
-                    ...children,
-                  ],
+      child: Chain(
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: IntrinsicHeight(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      UiTopBar(
+                        title: title,
+                        actions: actions,
+                        close: close,
+                        onBack: onBack,
+                      ),
+                      ...inLine(children),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -272,4 +274,71 @@ Future<void> closeAfterTick<T>(BuildContext context, [T? result]) async {
   if (!context.calm) await Future<void>.delayed(UiCta.doneHold);
   if (!context.mounted || route?.isCurrent != true) return;
   Navigator.of(context).pop(result);
+}
+
+/// A page that sometimes has something to do before it is left: ask about what
+/// was typed, or step back from a review. While [canPop] is false [onBack] runs
+/// instead of leaving.
+///
+/// Flutter switches the iPhone's swipe back off for such a page altogether, so
+/// this watches for it: a swipe does what the back button does.
+class UiBackGuard extends StatefulWidget {
+  const UiBackGuard({
+    super.key,
+    required this.canPop,
+    required this.onBack,
+    required this.child,
+  });
+
+  final bool canPop;
+  final VoidCallback onBack;
+  final Widget child;
+
+  @override
+  State<UiBackGuard> createState() => _UiBackGuardState();
+}
+
+class _UiBackGuardState extends State<UiBackGuard> {
+  double _dragged = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final swipes =
+        !widget.canPop && Theme.of(context).platform == TargetPlatform.iOS;
+    return PopScope(
+      canPop: widget.canPop,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) widget.onBack();
+      },
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          widget.child,
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            // As wide as the system's own.
+            width: swipes ? 20 : 0,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onHorizontalDragStart: swipes ? (_) => _dragged = 0 : null,
+              onHorizontalDragUpdate: swipes
+                  ? (d) => _dragged += d.delta.dx
+                  : null,
+              onHorizontalDragEnd: swipes
+                  ? (d) {
+                      if (_dragged > 60 ||
+                          (_dragged > 10 && (d.primaryVelocity ?? 0) > 300)) {
+                        Navigator.of(context).maybePop();
+                      }
+                    }
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

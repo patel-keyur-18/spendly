@@ -63,7 +63,6 @@ const _iconChoices = [
 Future<void> openCategoryEdit(BuildContext context, {CategoryRow? existing}) =>
     Navigator.of(context).push(
       MaterialPageRoute(
-        fullscreenDialog: true,
         builder: (_) => CategoryEditScreen(existing: existing),
       ),
     );

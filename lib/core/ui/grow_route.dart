@@ -14,13 +14,19 @@ class GrowRoute<T> extends MaterialPageRoute<T> {
   GrowRoute({
     required super.builder,
     required this.from,
-    required this.gradient,
+    this.gradient,
+    this.color,
     this.radius = 26,
   });
 
   /// Where the card is, in the window's own coordinates.
   final Rect from;
-  final Gradient gradient;
+
+  /// What the card is painted with: this, or [color].
+  final Gradient? gradient;
+
+  /// A pale tile's colour, which turns into the page's as it grows.
+  final Color? color;
   final double radius;
 
   @override
@@ -36,19 +42,14 @@ class GrowRoute<T> extends MaterialPageRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    if (context.calm || popGestureInProgress) {
-      return super.buildTransitions(
-        context,
-        animation,
-        secondaryAnimation,
-        child,
-      );
-    }
-    // The system's wrapper stays in place, held still, so the swipe-back
-    // gesture it carries still works.
+    // Swiping back follows the finger on the system's own slide instead.
+    final plain = context.calm || popGestureInProgress;
+    // The system's wrapper carries the swipe-back gesture, so it stays in the
+    // same place throughout, held still while the card does the moving. If the
+    // tree changed shape as a swipe began, the swipe would be thrown away.
     final page = super.buildTransitions(
       context,
-      kAlwaysCompleteAnimation,
+      plain ? animation : kAlwaysCompleteAnimation,
       secondaryAnimation,
       child,
     );
@@ -58,14 +59,18 @@ class GrowRoute<T> extends MaterialPageRoute<T> {
       builder: (context, child) {
         final closing = animation.status == AnimationStatus.reverse;
         final a = animation.value;
-        if (a == 1) return child!;
+        final growing = !plain && a < 1;
         final t =
             (closing ? Curves.easeInOutCubic : const Cubic(0.3, 0.85, 0.2, 1))
                 .transform(a);
         final size = MediaQuery.sizeOf(context);
-        final box = Rect.lerp(from, Offset.zero & size, t)!;
+        final box = growing
+            ? Rect.lerp(from, Offset.zero & size, t)!
+            : Rect.zero;
         // The page's own colour is already behind it by the time it shows.
-        final shown = closing
+        final shown = !growing
+            ? 1.0
+            : closing
             ? ((a - 0.55) / 0.45).clamp(0.0, 1.0)
             : ((a - 0.24) / 0.3).clamp(0.0, 1.0);
         return Stack(
@@ -73,20 +78,31 @@ class GrowRoute<T> extends MaterialPageRoute<T> {
             Positioned.fill(
               child: IgnorePointer(
                 child: ColoredBox(
-                  color: context.ui.bg.withValues(alpha: math.min(1, t * 1.4)),
+                  color: context.ui.bg.withValues(
+                    alpha: growing ? math.min(1, t * 1.4) : 0,
+                  ),
                 ),
               ),
             ),
             Positioned.fromRect(
               rect: box,
-              child: Opacity(
-                // Dissolves into the card it came from.
-                opacity: closing ? (a / 0.25).clamp(0.0, 1.0) : 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: gradient,
-                    borderRadius: BorderRadius.circular(
-                      lerpDouble(radius, 0, t)!,
+              child: IgnorePointer(
+                child: Opacity(
+                  // Dissolves into the card it came from.
+                  opacity: !growing
+                      ? 0
+                      : closing
+                      ? (a / 0.25).clamp(0.0, 1.0)
+                      : 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: gradient,
+                      color: gradient != null
+                          ? null
+                          : Color.lerp(color, context.ui.bg, t),
+                      borderRadius: BorderRadius.circular(
+                        lerpDouble(radius, 0, t)!,
+                      ),
                     ),
                   ),
                 ),
@@ -106,7 +122,8 @@ class GrowRoute<T> extends MaterialPageRoute<T> {
 Future<T?> pushGrowing<T>(
   BuildContext card, {
   required WidgetBuilder page,
-  required Gradient gradient,
+  Gradient? gradient,
+  Color? color,
   double radius = 26,
 }) {
   final box = card.findRenderObject()! as RenderBox;
@@ -115,6 +132,7 @@ Future<T?> pushGrowing<T>(
       builder: page,
       from: box.localToGlobal(Offset.zero) & box.size,
       gradient: gradient,
+      color: color,
       radius: radius,
     ),
   );
