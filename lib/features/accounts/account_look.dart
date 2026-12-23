@@ -16,6 +16,30 @@ Color accountColor(AccountRow a) => switch (a.type) {
         : Color(a.customTypeColorValue!),
 };
 
+/// [accountColor] deep enough for white text on top.
+Color accountCardColor(AccountRow a) {
+  final color = accountColor(a);
+  return color.computeLuminance() > 0.26
+      ? Color.lerp(color, Colors.black, 0.32)!
+      : color;
+}
+
+/// The three groups accounts are shown in.
+enum AccountGroup {
+  everyday('Everyday'),
+  investments('Investments'),
+  owed('You owe');
+
+  const AccountGroup(this.label);
+  final String label;
+
+  static AccountGroup of(AccountRow a) => a.isLiability
+      ? owed
+      : a.isInvestment
+      ? investments
+      : everyday;
+}
+
 /// Null for a custom account, which carries its own emoji-backed icon.
 IconData? _typeIcon(AccountType t) => switch (t) {
   AccountType.cash => Icons.payments_rounded,

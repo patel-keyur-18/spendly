@@ -16,6 +16,7 @@ import 'features/ledger/account_balance_provider.dart'
 import 'features/ledger/income_screen.dart' show showIncomeConfirmSheet;
 import 'features/ledger/ledger_repository.dart';
 import 'features/onboarding/welcome_screen.dart';
+import 'features/plans/plan_providers.dart';
 import 'features/profile/profile_provider.dart';
 import 'features/quick_entry/quick_entry_sync.dart';
 import 'features/recap/recap_providers.dart';
@@ -87,6 +88,8 @@ class _SpendlyAppState extends ConsumerState<SpendlyApp>
       ref.invalidate(autoBackupCheckProvider);
       ref.invalidate(monthlyRecapCheckProvider);
       ref.invalidate(budgetNudgeCheckProvider);
+      ref.invalidate(planCatchUpProvider);
+      ref.invalidate(planReminderCheckProvider);
       ref.invalidate(recurringReminderCheckProvider);
       ref.invalidate(incomeRecurringReminderCheckProvider);
       ref.read(quickEntrySyncActionProvider)(); // import Back Tap entries
@@ -146,6 +149,9 @@ class _SpendlyAppState extends ConsumerState<SpendlyApp>
     // schedule is rebuilt while the app is open.
     ref.watch(recurringReminderCheckProvider);
     ref.watch(incomeRecurringReminderCheckProvider);
+    ref.watch(planReminderCheckProvider);
+    // Adds interest and EMIs that fell due while the app was closed.
+    ref.watch(planCatchUpProvider);
     // Falls back to system while the persisted value loads.
     final themeMode = ref.watch(themeModeProvider).value ?? ThemeMode.system;
     final profileAsync = ref.watch(profileProvider);

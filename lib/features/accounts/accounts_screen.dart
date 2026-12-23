@@ -7,12 +7,17 @@ import '../../core/money/money.dart';
 import '../../core/ui/ui.dart';
 import '../expenses/expense_repository.dart' show monthBounds;
 import '../ledger/account_balance_provider.dart';
-import '../ledger/income_screen.dart' show showIncomeEditSheet;
+import '../ledger/ledger_repository.dart';
 import '../ledger/transfer_screen.dart' show showTransferEditSheet;
-import 'account_detail_screen.dart';
+import '../plans/loan_screen.dart' show payLoan;
+import '../plans/plan_look.dart';
+import '../plans/plan_repository.dart';
 import 'account_look.dart';
+import 'account_page.dart';
 import 'account_repository.dart';
-import 'widgets/account_cards.dart';
+import 'widgets/account_wallet.dart';
+
+export 'account_page.dart' show openAccount;
 
 /// Curated emoji set for a custom account type's icon (schema v20) — themed
 /// for what an account IS (a loan, a goal, a fund), not what it's spent on
@@ -73,285 +78,323 @@ String accountTypeLabel(AccountRow account) {
   return name != null && name.isNotEmpty ? name : 'Custom';
 }
 
-void openAccount(BuildContext context, AccountRow account) =>
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => AccountDetailScreen(account: account)),
-    );
-
-/// Accounts: where money is held or spent from (schema v12). A stack of cards
-/// to flick through, then every account as a tile. The default and pinned
-/// marks are set from the account's own edit form.
-class AccountsScreen extends ConsumerWidget {
+/// Accounts: everything held and everything owed (schema v12), grouped into
+/// everyday money, investments and debts. Each group is a wallet of cards
+/// that all show their name and balance at once.
+class AccountsScreen extends ConsumerStatefulWidget {
   const AccountsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AccountsScreen> createState() => _AccountsScreenState();
+}
+
+class _AccountsScreenState extends ConsumerState<AccountsScreen> {
+  /// The card pulled out; the first one until something is tapped.
+  int? _open;
+  bool _touched = false;
+
+  @override
+  Widget build(BuildContext context) {
     const title = 'Accounts';
+    final all = ref.watch(allAccountsProvider);
+    final active = [
+      for (final a in all.value ?? const <AccountRow>[])
+        if (!a.isArchived) a,
+    ];
     final actions = [
+      // Nothing to move money between with only one account.
+      if (active.length > 1)
+        UiIconButton(
+          icon: Icons.swap_horiz_rounded,
+          label: 'Transfer money',
+          onTap: () => showTransferEditSheet(context),
+        ),
       UiIconButton(
         icon: Icons.add_rounded,
         label: 'Add an account',
         onTap: () => showAccountEditSheet(context),
       ),
     ];
-    return ref
-        .watch(allAccountsProvider)
-        .when(
-          loading: () => UiStatePage(
-            title: title,
-            actions: actions,
-            child: const UiLoading(),
-          ),
-          error: (e, _) => UiStatePage(
-            title: title,
-            actions: actions,
-            child: UiError(
-              message: "Couldn't load accounts.",
-              onRetry: () => ref.invalidate(allAccountsProvider),
-            ),
-          ),
-          data: (accounts) {
-            // Grouped by type, the order the list has always had.
-            final active = [
-              for (final type in AccountType.values)
-                for (final a in accounts)
-                  if (a.type == type && !a.isArchived) a,
-            ];
-            final archived = [
-              for (final a in accounts)
-                if (a.isArchived) a,
-            ];
-            // The default account leads the stack.
-            active.sort(
-              (a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0),
-            );
-            final archivedLink = archived.isEmpty
-                ? null
-                : UiTextButton(
-                    label: archived.length == 1
-                        ? '1 archived account'
-                        : '${archived.length} archived accounts',
-                    height: 56,
-                    onTap: () => _showArchived(context, archived),
-                  );
-            if (active.isEmpty) {
-              return UiStatePage(
-                title: title,
-                actions: actions,
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: UiEmpty(
-                        icon: Icons.account_balance_wallet_rounded,
-                        message:
-                            'No accounts yet. Add your cash, bank, card or '
-                            'wallet to see what is in each.',
-                        action: 'Add an account',
-                        onAction: () => showAccountEditSheet(context),
-                      ),
-                    ),
-                    ?archivedLink,
-                  ],
-                ),
+    return all.when(
+      loading: () =>
+          UiStatePage(title: title, actions: actions, child: const UiLoading()),
+      error: (e, _) => UiStatePage(
+        title: title,
+        actions: actions,
+        child: UiError(
+          message: "Couldn't load accounts.",
+          onRetry: () => ref.invalidate(allAccountsProvider),
+        ),
+      ),
+      data: (accounts) {
+        final archived = [
+          for (final a in accounts)
+            if (a.isArchived) a,
+        ];
+        final archivedLink = archived.isEmpty
+            ? null
+            : UiTextButton(
+                label: archived.length == 1
+                    ? '1 archived account'
+                    : '${archived.length} archived accounts',
+                height: 56,
+                onTap: () => _showArchived(archived),
               );
-            }
-            return _list(context, ref, title, actions, active, archivedLink);
-          },
+        if (active.isEmpty) {
+          return UiStatePage(
+            title: title,
+            actions: actions,
+            child: Column(
+              children: [
+                Expanded(
+                  child: UiEmpty(
+                    icon: Icons.account_balance_wallet_rounded,
+                    message:
+                        'No accounts yet. Add your cash, bank, card or '
+                        'wallet to see what is in each.',
+                    action: 'Add an account',
+                    onAction: () => showAccountEditSheet(context),
+                  ),
+                ),
+                ?archivedLink,
+              ],
+            ),
+          );
+        }
+        return UiPage(
+          title: title,
+          actions: actions,
+          children: [..._groups(active), ?archivedLink],
         );
+      },
+    );
   }
 
-  Widget _list(
-    BuildContext context,
-    WidgetRef ref,
-    String title,
-    List<Widget> actions,
-    List<AccountRow> active,
-    Widget? archivedLink,
-  ) {
+  List<Widget> _groups(List<AccountRow> active) {
     final ui = context.ui;
+    final balances = ref.watch(accountBalancesProvider);
+    final totals = ref.watch(haveAndOweProvider);
+    final groups = {
+      for (final g in AccountGroup.values)
+        g: [
+          for (final type in AccountType.values)
+            for (final a in active)
+              if (a.type == type && AccountGroup.of(a) == g) a,
+        ]..sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0)),
+    };
+    final first = groups.values.expand((g) => g).first.id;
+    final open = _touched ? _open : first;
+
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: Rise(
+              child: _Total(
+                'You have',
+                totals.have.show(),
+                tint(UiPalette.greenFill, 16),
+              ),
+            ),
+          ),
+          if (totals.owe.minor > 0) ...[
+            const SizedBox(width: 12),
+            Expanded(
+              child: Rise(
+                index: 1,
+                child: _Total(
+                  'You owe',
+                  totals.owe.show(),
+                  tint(UiPalette.pink, 15),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+      const SizedBox(height: 4),
+      for (final (i, MapEntry(key: group, value: accounts))
+          in groups.entries.where((g) => g.value.isNotEmpty).indexed)
+        Rise(
+          index: i * 2 + 2,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          group.label,
+                          style: sora(
+                            16,
+                            22,
+                            weight: FontWeight.w600,
+                            color: ui.text,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        accounts
+                            .fold(
+                              Money.zero,
+                              (s, a) => s + (balances[a.id] ?? Money.zero),
+                            )
+                            .showOwed(group == AccountGroup.owed),
+                        style: sora(
+                          15,
+                          22,
+                          weight: FontWeight.w600,
+                          color: ui.dim,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              AccountWallet(
+                cards: [
+                  for (final a in accounts)
+                    _card(a, group, balances[a.id] ?? Money.zero, active),
+                ],
+                open: open,
+                onToggle: (id) => setState(() {
+                  _touched = true;
+                  _open = id == open ? null : id;
+                }),
+                onOpen: (card, data) =>
+                    openAccount(context, data.account, card: card),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  WalletCard _card(
+    AccountRow a,
+    AccountGroup group,
+    Money balance,
+    List<AccountRow> active,
+  ) {
     final spent =
         ref
             .watch(accountTotalsByRangeProvider(monthBounds(DateTime.now())))
-            .value ??
+            .value?[a.id] ??
+        Money.zero;
+    final growth =
+        ref.watch(growthTotalsByAccountRangeProvider(allTimeRange())).value ??
         const <int, Money>{};
-    final balances = ref.watch(accountBalancesProvider);
-    final cards = [
-      for (final a in active)
-        (
-          account: a,
-          balance: balances[a.id] ?? Money.zero,
-          spent: spent[a.id] ?? Money.zero,
-        ),
-    ];
-    return UiPage(
-      title: title,
-      actions: actions,
-      children: [
-        Transform.translate(
-          offset: const Offset(0, -4),
-          child: Column(
-            children: [
-              Text(
-                'Balance across accounts',
-                style: inter(13, 20, color: ui.dim),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: RollingText(
-                  ref.watch(totalBalanceProvider).show(),
-                  style: sora(38, 48, color: ui.text),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        AccountCards(cards: cards, onOpen: (a) => openAccount(context, a)),
-        for (var r = 0; r < cards.length; r += 2) ...[
-          if (r > 0) const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Rise(index: r + 1, child: _AccountTile(cards[r])),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: r + 1 < cards.length
-                    ? Rise(index: r + 2, child: _AccountTile(cards[r + 1]))
-                    : const SizedBox(),
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _shortcut(
-                context,
-                Icons.savings_rounded,
-                'Add income',
-                () => showIncomeEditSheet(context),
-              ),
+    final valued = ref.watch(lastValuedProvider).value ?? const {};
+    final plan = ref.watch(plansByAccountProvider)[a.id];
+    final kind = [
+      accountTypeLabel(a),
+      if (a.isDefault) 'default' else if (a.isFrequent) 'used often',
+    ].join(', ');
+    return (
+      account: a,
+      balance: balance,
+      lines: plan == null
+          ? (
+              kind,
+              group == AccountGroup.investments && spent.minor == 0
+                  ? 'Open it to set how it grows'
+                  : '${spent.show()} spent this month',
+            )
+          : planLines(
+              plan,
+              balance: balance,
+              growth: growth[a.id] ?? Money.zero,
+              lastValued: valued[a.id],
             ),
-            // Nothing to move money between with only one account.
-            if (active.length > 1) ...[
-              const SizedBox(width: 12),
-              Expanded(
-                child: _shortcut(
-                  context,
-                  Icons.swap_horiz_rounded,
-                  'Transfer',
-                  () => showTransferEditSheet(context),
-                ),
+      action:
+          active.length < 2 ||
+              (group == AccountGroup.owed && balance.minor >= 0)
+          ? null
+          : switch (group) {
+              AccountGroup.everyday => (
+                label: 'Transfer',
+                icon: Icons.swap_horiz_rounded,
+                onTap: () =>
+                    showTransferEditSheet(context, defaultFromAccountId: a.id),
               ),
-            ],
-          ],
-        ),
-        ?archivedLink,
+              AccountGroup.investments => (
+                label: 'Add money',
+                icon: Icons.add_rounded,
+                onTap: () =>
+                    showTransferEditSheet(context, defaultToAccountId: a.id),
+              ),
+              AccountGroup.owed => (
+                label: 'Pay',
+                icon: Icons.payments_rounded,
+                onTap: () => plan == null
+                    ? showTransferEditSheet(context, defaultToAccountId: a.id)
+                    : payLoan(context, ref, a, plan),
+              ),
+            },
+    );
+  }
+
+  void _showArchived(List<AccountRow> archived) => showUiSheet<void>(
+    context,
+    title: 'Archived accounts',
+    builder: (sheet) => ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.zero,
+      children: [
+        for (final a in archived)
+          UiOption(
+            leading: AccountBox(a, radius: 15),
+            title: a.name,
+            subtitle: accountTypeLabel(a),
+            onTap: () {
+              Navigator.of(sheet).pop();
+              openAccount(context, a);
+            },
+          ),
       ],
-    );
-  }
-
-  Widget _shortcut(
-    BuildContext context,
-    IconData icon,
-    String label,
-    VoidCallback onTap,
-  ) {
-    final ui = context.ui;
-    return UiButton(
-      label: label,
-      icon: icon,
-      iconColor: ui.primaryText,
-      background: ui.card,
-      radius: 20,
-      raised: true,
-      onTap: onTap,
-    );
-  }
-
-  void _showArchived(BuildContext context, List<AccountRow> archived) =>
-      showUiSheet<void>(
-        context,
-        title: 'Archived accounts',
-        builder: (sheet) => ListView(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          children: [
-            for (final a in archived)
-              UiOption(
-                leading: AccountBox(a, radius: 15),
-                title: a.name,
-                subtitle: accountTypeLabel(a),
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  openAccount(context, a);
-                },
-              ),
-          ],
-        ),
-      );
+    ),
+  );
 }
 
-class _AccountTile extends StatelessWidget {
-  const _AccountTile(this.card);
+extension on Money {
+  /// A debt as a plain amount; a group that is somehow in credit keeps its
+  /// sign.
+  String showOwed(bool debt) => (debt && minor < 0 ? abs() : this).show();
+}
 
-  final AccountCardData card;
+class _Total extends StatelessWidget {
+  const _Total(this.label, this.amount, this.color);
+
+  final String label;
+  final String amount;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final a = card.account;
-    final color = accountColor(a);
-    final (IconData, String)? mark = a.isDefault
-        ? (Icons.star_rounded, 'Default account')
-        : a.isFrequent
-        ? (Icons.push_pin_rounded, 'Frequently used')
-        : null;
-    final spent = '${card.spent.show()} spent';
-    return Squash(
-      onTap: () => openAccount(context, a),
-      sx: 0.95,
-      sy: 0.91,
-      label:
-          '${a.name}, ${accountTypeLabel(a)}, ${card.balance.show()}, $spent '
-          'this month${mark == null ? '' : ', ${mark.$2}'}',
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 164),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: tint(color, 15),
-          borderRadius: BorderRadius.circular(30),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AccountBox(a, size: 46, radius: 16, solid: true),
-                const Spacer(),
-                if (mark != null)
-                  Icon(mark.$1, size: 20, color: ui.icon(color)),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              a.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: inter(14, 20, weight: FontWeight.w600, color: ui.text),
-            ),
-            UiFigure(card.balance.show(), style: sora(22, 32, color: ui.text)),
-            Text(
-              spent,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: inter(13, 20, color: ui.text),
-            ),
-          ],
-        ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(26),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: inter(13, 20, weight: FontWeight.w500, color: ui.text),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: RollingText(amount, style: sora(22, 30, color: ui.text)),
+          ),
+        ],
       ),
     );
   }
@@ -395,7 +438,10 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
   );
   late AccountType _type = widget.existing?.type ?? AccountType.cash;
   late bool _includeInNetWorth = widget.existing?.includeInNetWorth ?? true;
-  late bool _isLiability = widget.existing?.isLiability ?? false;
+  late AccountGroup _group = widget.existing == null
+      ? AccountGroup.everyday
+      : AccountGroup.of(widget.existing!);
+  bool get _isLiability => _group == AccountGroup.owed;
   late final _customTypeName = TextEditingController(
     text: widget.existing?.customTypeName ?? '',
   );
@@ -405,6 +451,7 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
       widget.existing?.customTypeColorValue ?? UiPalette.primary.toARGB32();
   late bool _isDefault = widget.existing?.isDefault ?? false;
   late bool _isFrequent = widget.existing?.isFrequent ?? false;
+  bool _typePicked = false;
   bool _saving = false;
   bool _done = false;
 
@@ -448,6 +495,7 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
         openingBalance: balance,
         includeInNetWorth: _includeInNetWorth,
         isLiability: _isLiability,
+        isInvestment: _group == AccountGroup.investments,
         updateCustomType: true,
         customTypeName: customName,
         customTypeIcon: customIcon,
@@ -464,6 +512,7 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
         openingBalance: balance,
         includeInNetWorth: _includeInNetWorth,
         isLiability: _isLiability,
+        isInvestment: _group == AccountGroup.investments,
         customTypeName: customName,
         customTypeIcon: customIcon,
         customTypeColorValue: customColor,
@@ -472,6 +521,25 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
     if (!mounted) return;
     setState(() => _done = true);
     await closeAfterTick(context, (id: id, archived: false));
+  }
+
+  /// A new investment or loan starts as its own kind of account, since none
+  /// of the everyday types fit. Anything already chosen is left alone.
+  void _pickGroup(AccountGroup group) {
+    _group = group;
+    if (_isEdit || _typePicked) return;
+    final (name, icon) = switch (group) {
+      AccountGroup.everyday => (null, null),
+      AccountGroup.investments => ('Investment', '📈'),
+      AccountGroup.owed => ('Loan', '🏦'),
+    };
+    _type = name == null ? AccountType.cash : AccountType.custom;
+    if (name == null) return;
+    _customTypeName.text = name;
+    _customTypeIcon = icon!;
+    _customTypeColorValue = group == AccountGroup.owed
+        ? 0xFF9F1239
+        : 0xFF7C3AED;
   }
 
   Future<void> _archive(bool archived) async {
@@ -496,6 +564,13 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
             autofocus: !_isEdit,
             capitalization: TextCapitalization.words,
           ),
+          const UiFormLabel('What is it?'),
+          UiSegment(
+            labels: const ['Everyday', 'Investment', 'I owe it'],
+            index: _group.index,
+            onChanged: (i) =>
+                setState(() => _pickGroup(AccountGroup.values[i])),
+          ),
           const UiFormLabel('Type'),
           Wrap(
             spacing: 8,
@@ -507,7 +582,10 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
                   flat: true,
                   isToggle: true,
                   selected: _type == t,
-                  onTap: () => setState(() => _type = t),
+                  onTap: () => setState(() {
+                    _type = t;
+                    _typePicked = true;
+                  }),
                 ),
             ],
           ),
@@ -535,17 +613,15 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
           const SizedBox(height: 14),
           UiField(
             controller: _openingBalance,
-            label: _isLiability ? 'Amount owed' : 'Opening balance',
+            label: switch (_group) {
+              AccountGroup.everyday => 'Opening balance',
+              AccountGroup.investments => 'Worth now',
+              AccountGroup.owed => 'Amount owed',
+            },
             prefix: '₹',
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
           ),
           const SizedBox(height: 6),
-          UiSwitchRow(
-            title: 'This is money I owe',
-            subtitle: 'A loan or credit card debt',
-            value: _isLiability,
-            onChanged: (v) => setState(() => _isLiability = v),
-          ),
           UiSwitchRow(
             title: 'Count in total balance',
             subtitle: 'Includes it in the balance on Home',

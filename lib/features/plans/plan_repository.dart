@@ -32,9 +32,9 @@ class PlanRepository {
   Stream<List<AccountPlanRow>> watchAll() =>
       _db.select(_db.accountPlans).watch();
 
-  Future<AccountPlanRow?> forAccount(int accountId) =>
-      (_db.select(_db.accountPlans)..where((p) => p.accountId.equals(accountId)))
-          .getSingleOrNull();
+  Future<AccountPlanRow?> forAccount(int accountId) => (_db.select(
+    _db.accountPlans,
+  )..where((p) => p.accountId.equals(accountId))).getSingleOrNull();
 
   /// Creates or replaces the plan of [plan]'s account.
   Future<void> save(AccountPlansCompanion plan) => _db.transaction(() async {
@@ -80,14 +80,12 @@ class PlanRepository {
   /// were made. Safe to call as often as liked: each plan's dates move on in
   /// the same transaction as the entry they caused.
   Future<int> catchUp(DateTime now) async {
-    final plans =
-        await (_db.select(_db.accountPlans).join([
-              innerJoin(
-                _db.accounts,
-                _db.accounts.id.equalsExp(_db.accountPlans.accountId),
-              ),
-            ])..where(_db.accounts.isArchived.equals(false)))
-            .get();
+    final plans = await (_db.select(_db.accountPlans).join([
+      innerJoin(
+        _db.accounts,
+        _db.accounts.id.equalsExp(_db.accountPlans.accountId),
+      ),
+    ])..where(_db.accounts.isArchived.equals(false))).get();
     var made = 0;
     for (final row in plans) {
       made += await _catchUpOne(
@@ -287,10 +285,7 @@ class PlanRepository {
     var minor = amount.minor;
     if (plan.kind == PlanKind.loan) {
       final h = await history(accountId);
-      minor = math.min(
-        minor,
-        math.max(0, -balanceOn(h.opening, h.moves, now)),
-      );
+      minor = math.min(minor, math.max(0, -balanceOn(h.opening, h.moves, now)));
     }
     final paid = await _recordPayment(plan, account, minor, now, from: from);
     if (paid && countsAsNext && plan.nextPaymentDate != null) {

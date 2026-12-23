@@ -39,7 +39,8 @@ List<RateFrom> parseRates(String text) => [
 ];
 
 String formatRates(List<RateFrom> rates) => [
-  for (final r in rates) '${r.from.toIso8601String().split('T').first}:${r.bps}',
+  for (final r in rates)
+    '${r.from.toIso8601String().split('T').first}:${r.bps}',
 ].join(';');
 
 /// The rate in force on [day]; the first one also covers anything before it.

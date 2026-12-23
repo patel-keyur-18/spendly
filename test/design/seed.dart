@@ -9,6 +9,7 @@ import 'package:spendly/features/categories/category_repository.dart';
 import 'package:spendly/features/expenses/expense_repository.dart';
 import 'package:spendly/features/goals/goal_repository.dart';
 import 'package:spendly/features/ledger/ledger_repository.dart';
+import 'package:spendly/features/plans/plan_repository.dart';
 import 'package:spendly/features/tags/tag_repository.dart';
 
 Money rs(num v) => Money.fromMinor((v * 100).round());
@@ -306,3 +307,148 @@ Future<AppDatabase> seededDatabase(DateTime now) async {
   }
   return db;
 }
+
+/// The accounts the second round was drawn with, on top of
+/// [seededDatabase]: a car loan six EMIs in, a PPF, NPS and shares, and two
+/// paydays still to come into the salary account.
+Future<Map<String, int>> seedPlans(AppDatabase db, DateTime now) async {
+  final accounts = AccountRepository(db);
+  final plans = PlanRepository(db);
+  final ledger = LedgerRepository(db);
+  final today = DateTime(now.year, now.month, now.day);
+  final salary = (await db.select(db.accounts).get())
+      .firstWhere((a) => a.name == 'Salary account')
+      .id;
+  DateTime month(int back, [int day = 1]) =>
+      DateTime(now.year, now.month - back, day);
+
+  Future<int> make(
+    String name,
+    num opening,
+    int color,
+    String icon, {
+    bool owed = false,
+  }) => accounts.create(
+    name: name,
+    type: AccountType.custom,
+    openingBalance: rs(owed ? -opening : opening),
+    isLiability: owed,
+    isInvestment: !owed,
+    includeInNetWorth: false,
+    customTypeName: owed ? 'Loan' : 'Investment',
+    customTypeIcon: icon,
+    customTypeColorValue: color,
+  );
+
+  // EMIs on the 5th: six of them by the 5th of this month.
+  final car = await make('Car loan', 1000000, 0xFF9F1239, '🚗', owed: true);
+  final firstEmi = today.day >= 5 ? month(5, 5) : month(6, 5);
+  await plans.save(
+    AccountPlansCompanion.insert(
+      accountId: car,
+      kind: PlanKind.loan,
+      rates: Value('${isoDay(month(7))}:790'),
+      interestDay: const Value(5),
+      nextInterestDate: Value(firstEmi),
+      startDate: DateTime(firstEmi.year, firstEmi.month - 1, 10),
+      startBalanceMinor: const Value(100000000),
+      paymentMinor: const Value(2022900),
+      nextPaymentDate: Value(firstEmi),
+      payFromAccountId: Value(salary),
+      autoPay: const Value(true),
+    ),
+  );
+
+  final ppf = await make('PPF', 238111, 0xFF7C3AED, '🐷');
+  final april = DateTime(now.month >= 4 ? now.year : now.year - 1, 4);
+  await plans.save(
+    AccountPlansCompanion.insert(
+      accountId: ppf,
+      kind: PlanKind.steady,
+      rates: Value('${isoDay(april)}:710'),
+      everyMonths: const Value(12),
+      nextInterestDate: Value(DateTime(april.year + 1, 3, 31)),
+      interestFrom: Value(april),
+      startDate: april,
+      paymentMinor: const Value(1250000),
+      nextPaymentDate: Value(DateTime(april.year, 4, 5)),
+      payFromAccountId: Value(salary),
+      autoPay: const Value(true),
+      earnedBeforeMinor: const Value(3811100),
+    ),
+  );
+  await plans.catchUp(now);
+  // Those months were paid from money that isn't part of the sample.
+  final h = await plans.history(salary);
+  final out = h.moves
+      .where((m) => m.delta == -2022900 || m.delta == -1250000)
+      .fold(0, (s, m) => s - m.delta);
+  await accounts.update(
+    salary,
+    openingBalance: Money.fromMinor(2000000 + out),
+  );
+
+  Future<int> market(String name, int color, String icon, num opening) async {
+    final id = await make(name, opening, color, icon);
+    await plans.save(
+      AccountPlansCompanion.insert(
+        accountId: id,
+        kind: PlanKind.market,
+        startDate: month(9),
+        remindToUpdate: const Value(true),
+        payFromAccountId: Value(salary),
+      ),
+    );
+    return id;
+  }
+
+  final nps = await market('NPS', 0xFF0369A1, '👴', 100000);
+  for (var k = 5; k >= 1; k--) {
+    await db
+        .into(db.ledgerEntries)
+        .insert(
+          LedgerEntriesCompanion.insert(
+            amountMinor: 1000000,
+            date: month(k, 5),
+            kind: const Value(LedgerEntryKind.transfer),
+            accountId: Value(salary),
+            counterAccountId: Value(nps),
+          ),
+        );
+  }
+  await accounts.update(
+    salary,
+    openingBalance: Money.fromMinor(2000000 + out + 5000000),
+  );
+  await plans.setValue(nps, rs(171000), month(2, 20));
+  await plans.setValue(nps, rs(186500), month(0));
+  final shares = await market('Shares', 0xFF15803D, '📈', 80000);
+  await plans.setValue(shares, rs(95200), month(0));
+
+  for (final (label, amount, back) in [
+    ('Rent from flat', 18000, 2),
+    ('Freelance retainer', 12000, 0),
+  ]) {
+    final end = DateTime(now.year, now.month + 1, 0);
+    final day = DateTime(end.year, end.month, end.day - back);
+    await ledger.addIncome(
+      amount: rs(amount),
+      date: DateTime(day.year, day.month - 1, back == 0 ? 31 : day.day),
+      accountId: salary,
+      sourceLabel: label,
+      isRecurring: true,
+      recurrence: Recurrence.monthly,
+      nextDueDate: day,
+      templateOnly: true,
+    );
+  }
+  return {
+    'salary': salary,
+    'car': car,
+    'ppf': ppf,
+    'nps': nps,
+    'shares': shares,
+  };
+}
+
+String isoDay(DateTime d) => d.toIso8601String().split('T').first;

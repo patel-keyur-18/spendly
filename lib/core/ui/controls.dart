@@ -962,3 +962,123 @@ class UiLightStatusBar extends StatelessWidget {
     child: child,
   );
 }
+
+/// A thick rounded track with a square-ish knob that swells while held.
+class UiSlider extends StatefulWidget {
+  const UiSlider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.label,
+    required this.text,
+    this.divisions,
+    this.color = UiPalette.primary,
+  });
+
+  /// 0 to 1.
+  final double value;
+  final int? divisions;
+  final ValueChanged<double> onChanged;
+  final Color color;
+
+  /// What it sets, and what it is set to, for screen readers.
+  final String label;
+  final String text;
+
+  @override
+  State<UiSlider> createState() => _UiSliderState();
+}
+
+class _UiSliderState extends State<UiSlider> {
+  bool _held = false;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const knob = 32.0;
+      final reach = math.max(1.0, box.maxWidth - knob);
+      double snap(double v) {
+        final d = widget.divisions;
+        final held = v.clamp(0.0, 1.0);
+        return d == null ? held : (held * d).round() / d;
+      }
+
+      void move(double x) => widget.onChanged(snap((x - knob / 2) / reach));
+      final step = 1 / (widget.divisions ?? 20);
+      final v = widget.value.clamp(0.0, 1.0);
+      return Semantics(
+        slider: true,
+        label: widget.label,
+        value: widget.text,
+        increasedValue: 'More',
+        decreasedValue: 'Less',
+        onIncrease: () => widget.onChanged(snap(v + step)),
+        onDecrease: () => widget.onChanged(snap(v - step)),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) {
+            setState(() => _held = true);
+            move(d.localPosition.dx);
+          },
+          onTapUp: (_) => setState(() => _held = false),
+          onHorizontalDragStart: (d) {
+            setState(() => _held = true);
+            move(d.localPosition.dx);
+          },
+          onHorizontalDragUpdate: (d) => move(d.localPosition.dx),
+          onHorizontalDragEnd: (_) => setState(() => _held = false),
+          onHorizontalDragCancel: () => setState(() => _held = false),
+          child: SizedBox(
+            height: 44,
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                Container(
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: context.ui.fill,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+                Container(
+                  height: 12,
+                  width: knob / 2 + reach * v,
+                  decoration: BoxDecoration(
+                    color: widget.color,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+                Positioned(
+                  left: reach * v,
+                  child: AnimatedScale(
+                    scale: _held ? 1.15 : 1,
+                    duration: context.calm
+                        ? Duration.zero
+                        : const Duration(milliseconds: 420),
+                    curve: SpringCurve.bounce,
+                    child: Container(
+                      width: knob,
+                      height: knob,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: widget.color, width: 7),
+                        boxShadow: [
+                          cssShadow(
+                            const Offset(0, 2),
+                            10,
+                            const Color(0x47141428),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}

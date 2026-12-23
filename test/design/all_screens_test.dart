@@ -4,7 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spendly/core/db/database.dart';
 import 'package:spendly/features/accounts/account_detail_screen.dart';
+import 'package:spendly/features/accounts/account_page.dart';
+import 'package:spendly/features/accounts/account_repository.dart';
 import 'package:spendly/features/accounts/accounts_screen.dart';
+import 'package:spendly/features/plans/invest_setup_screen.dart';
+import 'package:spendly/features/plans/loan_setup_screen.dart';
+import 'package:spendly/features/plans/plan_repository.dart';
 import 'package:spendly/features/backup/backup_restore_screen.dart';
 import 'package:spendly/features/backup/restore_screen.dart';
 import 'package:spendly/features/budgets/budget_setup_screen.dart';
@@ -126,14 +131,64 @@ void main() {
 
   /// Taps what may be below the fold on the small phone.
   Future<void> tap(WidgetTester t, Finder f) async {
+    // Long lists only build what is near the screen.
+    if (f.evaluate().isEmpty) {
+      await t.scrollUntilVisible(
+        f,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
     await t.ensureVisible(f);
     await t.pump(const Duration(milliseconds: 400));
     await t.tap(f, warnIfMissed: false);
   }
 
   Future<Widget> s(Widget w) async => w;
+  /// A page that needs one of the second round's accounts.
+  Future<Widget> Function(AppDatabase) planned(
+    String account,
+    Widget Function(AccountRow, AccountPlanRow?) page,
+  ) => (db) async {
+    final ids = await seedPlans(db, now);
+    final row = (await AccountRepository(db).byId(ids[account]!))!;
+    return page(row, await PlanRepository(db).forAccount(row.id));
+  };
   Future<void> Function(WidgetTester) tab(String l) =>
       (t) => tap(t, find.bySemanticsLabel(l).last);
+  shot('wallet', planned('car', (_, _) => const AccountsScreen()), h: 1100);
+  shot(
+    'coming-in',
+    planned('salary', (a, _) => AccountPage(account: a)),
+    act: (t) => tap(t, find.bySemanticsLabel(RegExp('still to come'))),
+  );
+  shot('loan', planned('car', (a, _) => AccountPage(account: a)), h: 1200);
+  shot(
+    'loan-setup',
+    planned('car', (a, p) => LoanSetupScreen(account: a, plan: p)),
+    h: 1040,
+  );
+  shot('ppf', planned('ppf', (a, _) => AccountPage(account: a)), h: 1200);
+  shot('nps', planned('nps', (a, _) => AccountPage(account: a)), h: 1200);
+  shot(
+    'ppf-setup',
+    planned('ppf', (a, p) => InvestSetupScreen(account: a, plan: p)),
+    h: 1040,
+  );
+  shot(
+    'nps-setup',
+    planned('nps', (a, p) => InvestSetupScreen(account: a, plan: p)),
+  );
+  shot(
+    'loan-day',
+    planned('car', (a, _) => LoanSetupScreen(account: a)),
+    act: (t) => tap(t, find.bySemanticsLabel('More days')),
+  );
+  shot(
+    'loan-pay',
+    planned('car', (a, _) => AccountPage(account: a)),
+    act: (t) => tap(t, find.bySemanticsLabel('Pay now')),
+  );
   shot(
     'home',
     (_) => s(const AppShell()),

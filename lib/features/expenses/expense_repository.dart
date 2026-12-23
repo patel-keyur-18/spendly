@@ -295,7 +295,10 @@ class ExpenseRepository {
       query.where((t) => t.categoryId.isIn(categoryIds));
     }
     if (accountIds != null && accountIds.isNotEmpty) {
-      query.where((t) => t.accountId.isIn(accountIds));
+      // An EMI belongs to both: the account it left and the loan it pays.
+      query.where(
+        (t) => t.accountId.isIn(accountIds) | t.toAccountId.isIn(accountIds),
+      );
     }
     final text = search?.text;
     if (text != null) {

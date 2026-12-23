@@ -23,6 +23,7 @@ Future<int?> showTransferEditSheet(
   BuildContext context, {
   LedgerEntryRow? existing,
   int? defaultFromAccountId,
+  int? defaultToAccountId,
 }) {
   return Navigator.of(context).push<int>(
     MaterialPageRoute(
@@ -30,15 +31,21 @@ Future<int?> showTransferEditSheet(
       builder: (_) => _TransferScreen(
         existing: existing,
         defaultFromAccountId: defaultFromAccountId,
+        defaultToAccountId: defaultToAccountId,
       ),
     ),
   );
 }
 
 class _TransferScreen extends ConsumerStatefulWidget {
-  const _TransferScreen({this.existing, this.defaultFromAccountId});
+  const _TransferScreen({
+    this.existing,
+    this.defaultFromAccountId,
+    this.defaultToAccountId,
+  });
   final LedgerEntryRow? existing;
   final int? defaultFromAccountId;
+  final int? defaultToAccountId;
 
   @override
   ConsumerState<_TransferScreen> createState() => _TransferScreenState();
@@ -50,7 +57,8 @@ class _TransferScreenState extends ConsumerState<_TransferScreen> {
   late DateTime _date = widget.existing?.date ?? DateTime.now();
   late int? _fromAccountId =
       widget.existing?.accountId ?? widget.defaultFromAccountId;
-  late int? _toAccountId = widget.existing?.counterAccountId;
+  late int? _toAccountId =
+      widget.existing?.counterAccountId ?? widget.defaultToAccountId;
   bool _saving = false;
 
   bool _done = false;

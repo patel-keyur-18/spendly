@@ -103,6 +103,9 @@ class ExpenseTile extends ConsumerWidget {
     this.style = ExpenseTileStyle.card,
     this.showDay = false,
     this.signed = false,
+    this.paidInto = false,
+    this.asDebt = false,
+    this.under,
   });
 
   final ExpenseRow expense;
@@ -116,6 +119,14 @@ class ExpenseTile extends ConsumerWidget {
   /// Among income and transfers: a minus sign, and "Expense" underneath.
   final bool signed;
 
+  /// Seen from the account it pays into (an EMI on a loan's page), with where
+  /// it came from. [asDebt] shows it coming off what is owed.
+  final bool paidInto;
+  final bool asDebt;
+
+  /// Replaces the line underneath.
+  final String? under;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ui = context.ui;
@@ -126,7 +137,11 @@ class ExpenseTile extends ConsumerWidget {
     final time = DateFormat.jm().format(expense.date);
     final day = dayInline(expense.date);
     final where = account ?? time;
-    final subtitle = signed
+    final subtitle = under != null
+        ? under!
+        : paidInto
+        ? (account == null ? 'Payment' : 'From $account')
+        : signed
         ? 'Expense'
         : switch ((showDay, hasNote)) {
             // The icon already says which category, so a dated row is just
@@ -168,7 +183,12 @@ class ExpenseTile extends ConsumerWidget {
               semanticLabel: 'Receipt attached',
             )
           : null,
-      amount: signed ? '−${expense.amount.show()}' : expense.amount.show(),
+      amount: paidInto
+          ? '${asDebt ? '−' : '+'}${expense.amount.show()}'
+          : signed
+          ? '−${expense.amount.show()}'
+          : expense.amount.show(),
+      amountColor: paidInto ? ui.green : null,
       // What was actually paid abroad. Only rendered when there is one.
       detail: expense.isForeign
           ? expense.fxAmount!

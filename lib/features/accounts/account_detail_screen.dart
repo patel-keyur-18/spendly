@@ -14,8 +14,14 @@ import '../ledger/account_balance_provider.dart';
 import '../ledger/income_screen.dart' show showIncomeEditSheet;
 import '../ledger/ledger_repository.dart';
 import '../ledger/transfer_screen.dart' show showTransferEditSheet;
+import '../plans/plan_entry.dart';
+import '../plans/plan_repository.dart';
+import '../plans/plan_setup.dart';
+import 'account_look.dart';
 import 'account_repository.dart';
 import 'accounts_screen.dart' show showAccountEditSheet;
+import 'widgets/account_wallet.dart' show accountGradient;
+import 'widgets/coming_in.dart';
 
 const _pageSize = 100;
 
@@ -103,6 +109,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     // immediately without leaving this screen — widget.account is just the
     // snapshot passed in at navigation time.
     final account = accountById[id] ?? widget.account;
+    final asDebt = ref.watch(plansByAccountProvider)[id]?.kind == PlanKind.loan;
 
     final Widget? state = expensesAsync.when(
       loading: () => const SizedBox(height: 240, child: UiLoading()),
@@ -160,13 +167,16 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                                   category: byId[item.categoryId],
                                   style: ExpenseTileStyle.plain,
                                   signed: true,
+                                  paidInto: item.toAccountId == id,
+                                  asDebt: asDebt,
                                 )
-                              : _LedgerTimelineTile(
+                              : LedgerTile(
                                   key: ValueKey(
                                     'l${(item as LedgerEntryRow).id}',
                                   ),
                                   entry: item,
                                   thisAccountId: id,
+                                  asDebt: asDebt,
                                   accountById: accountById,
                                 ),
                       ],
@@ -211,16 +221,18 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           top: 0,
           bottom: 120,
           child: DecoratedBox(
-            decoration: const BoxDecoration(
-              gradient: AngleGradient(
-                150,
-                colors: [
-                  UiPalette.primaryDeep,
-                  UiPalette.primary,
-                  Color(0xFFA855C9),
-                ],
-                stops: [0, 0.6, 1.2],
-              ),
+            decoration: BoxDecoration(
+              gradient: account.type == AccountType.bank
+                  ? const AngleGradient(
+                      150,
+                      colors: [
+                        UiPalette.primaryDeep,
+                        UiPalette.primary,
+                        Color(0xFFA855C9),
+                      ],
+                      stops: [0, 0.6, 1.2],
+                    )
+                  : accountGradient(account, angle: 150),
             ),
           ),
         ),
@@ -250,21 +262,22 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(inDebt ? 'You owe' : 'Balance', style: white),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: RollingText(
-                      (inDebt ? balance.abs() : balance).show(),
-                      style: sora(46, 60, color: Colors.white),
+                  AccountBalance(
+                    accountId: id,
+                    text: (inDebt ? balance.abs() : balance).show(),
+                  ),
+                  if (account.isArchived)
+                    Text('Archived', style: white)
+                  else
+                    ComingIn(
+                      accountId: id,
+                      fallback: Text(
+                        opening.minor == 0
+                            ? 'Opened empty'
+                            : 'Opened with ${opening.show()}',
+                        style: white,
+                      ),
                     ),
-                  ),
-                  Text(
-                    account.isArchived
-                        ? 'Archived'
-                        : opening.minor == 0
-                        ? 'Opened empty'
-                        : 'Opened with ${opening.show()}',
-                    style: white,
-                  ),
                   const SizedBox(height: 20),
                   if (!account.isArchived) ...[
                     Row(
@@ -317,6 +330,10 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                       _limit = _pageSize;
                     }),
                   ),
+                  if (_canPlan(account)) ...[
+                    const SizedBox(height: 12),
+                    PlanInvite(account: account),
+                  ],
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -335,6 +352,14 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
       ],
     );
   }
+
+  /// A loan or an investment with nothing set up yet. A credit card is owed
+  /// too, but has no EMI to follow.
+  bool _canPlan(AccountRow a) =>
+      !a.isArchived &&
+      a.type != AccountType.card &&
+      AccountGroup.of(a) != AccountGroup.everyday &&
+      !ref.watch(plansByAccountProvider).containsKey(a.id);
 
   Widget _action(IconData icon, String label, VoidCallback onTap) => Expanded(
     child: Squash(
@@ -359,6 +384,47 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             style: inter(14, 20, weight: FontWeight.w500, color: Colors.white),
           ),
         ],
+      ),
+    ),
+  );
+}
+
+/// The big balance on an account's page, flying in from its card.
+class AccountBalance extends StatelessWidget {
+  const AccountBalance({
+    super.key,
+    required this.accountId,
+    required this.text,
+    this.size = 46,
+  });
+
+  final int accountId;
+  final String text;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Hero(
+    tag: 'account-$accountId',
+    // The plain figure while flying: a rolling one would start over.
+    flightShuttleBuilder: (_, _, _, _, _) => Material(
+      type: MaterialType.transparency,
+      child: FittedBox(
+        child: Text(
+          text,
+          maxLines: 1,
+          style: sora(size, size * 1.3, color: Colors.white),
+        ),
+      ),
+    ),
+    child: Material(
+      type: MaterialType.transparency,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: RollingText(
+          text,
+          fromZero: false,
+          style: sora(size, size * 1.3, color: Colors.white),
+        ),
       ),
     ),
   );
@@ -390,76 +456,6 @@ class _Figure extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// One income or transfer row in the unioned account timeline. Read-only
-/// here (tap to edit) — delete lives in the edit screen or, for income, the
-/// Income screen's own swipe gesture.
-class _LedgerTimelineTile extends StatelessWidget {
-  const _LedgerTimelineTile({
-    super.key,
-    required this.entry,
-    required this.thisAccountId,
-    required this.accountById,
-  });
-
-  final LedgerEntryRow entry;
-  final int thisAccountId;
-  final Map<int, AccountRow> accountById;
-
-  bool get _isIncome => entry.kind == LedgerEntryKind.income;
-  bool get _isTransferOut =>
-      entry.kind == LedgerEntryKind.transfer &&
-      entry.accountId == thisAccountId;
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    String name(int? id) => accountById[id]?.name ?? 'another account';
-    final (icon, title, kind, sign, color, amountColor) = switch ((
-      _isIncome,
-      _isTransferOut,
-    )) {
-      (true, _) => (
-        Icons.savings_rounded,
-        entry.sourceLabel?.isNotEmpty == true ? entry.sourceLabel! : 'Income',
-        'Income',
-        '+',
-        UiPalette.greenFill,
-        ui.green,
-      ),
-      (false, true) => (
-        Icons.north_east_rounded,
-        'To ${name(entry.counterAccountId)}',
-        'Transfer',
-        '−',
-        UiPalette.primary,
-        ui.text,
-      ),
-      (false, false) => (
-        Icons.south_west_rounded,
-        'From ${name(entry.accountId)}',
-        'Transfer',
-        '+',
-        UiPalette.primary,
-        ui.green,
-      ),
-    };
-    return Squash(
-      sx: 0.97,
-      sy: 0.93,
-      onTap: () => _isIncome
-          ? showIncomeEditSheet(context, existing: entry)
-          : showTransferEditSheet(context, existing: entry),
-      child: UiRow(
-        leading: UiIconBox(icon, color, radius: 15),
-        title: title,
-        subtitle: kind,
-        amount: '$sign${entry.amount.show()}',
-        amountColor: amountColor,
-      ),
-    );
-  }
 }
 
 String _heading(DateTime day) {
