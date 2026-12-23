@@ -110,6 +110,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       title: title,
       actions: actions,
       back: !widget.isTab,
+      turn: data.start,
       children: [
         Rise(
           child: _MonthsHero(
@@ -235,7 +236,6 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Rise(
             index: i + 1,
-            late: true,
             child: ExpenseTile(
               expense: e,
               category: byId[e.categoryId],

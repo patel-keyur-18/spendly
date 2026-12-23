@@ -9,7 +9,7 @@ typedef FlowTile = ({Object id, Widget child});
 
 /// Tiles in fixed rows that move, and grow or shrink, to their new places when
 /// their order changes, one just after another. New ones rise in.
-class FlowTiles extends StatelessWidget {
+class FlowTiles extends StatefulWidget {
   const FlowTiles({
     super.key,
     required this.tiles,
@@ -36,8 +36,29 @@ class FlowTiles extends StatelessWidget {
   final int firstIndex;
 
   @override
+  State<FlowTiles> createState() => _FlowTilesState();
+}
+
+class _FlowTilesState extends State<FlowTiles> {
+  /// Ids that joined while this was already up. The rest were here first, and
+  /// only make an entrance with their page.
+  final _joined = <Object>{};
+
+  @override
+  void didUpdateWidget(FlowTiles old) {
+    super.didUpdateWidget(old);
+    final before = {for (final t in old.tiles) t.id};
+    _joined.addAll([
+      for (final t in widget.tiles)
+        if (!before.contains(t.id)) t.id,
+    ]);
+  }
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      final FlowTiles(:tiles, :rows, :words, :keepWidth, :gap, :firstIndex) =
+          widget;
       final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
       final places = <Rect>[];
       var y = 0.0;
@@ -73,7 +94,7 @@ class FlowTiles extends StatelessWidget {
                 curve: _Late(i * 45 / (640 + i * 45)),
                 child: Rise(
                   index: firstIndex + i,
-                  late: true,
+                  late: _joined.contains(tiles[i].id),
                   child: tiles[i].child,
                 ),
               ),

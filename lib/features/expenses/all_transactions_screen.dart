@@ -109,7 +109,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
 
   /// The page already on screen and what it was for, kept up while a longer
   /// one loads. Falling back to a spinner would throw the scroll position away.
-  (Object, List<ExpenseRow>)? _loaded;
+  ((DateTime, DateTime, String, String), List<ExpenseRow>)? _loaded;
   String _search = '';
 
   String get _categoryKey => (_selectedCategoryIds.toList()..sort()).join(',');
@@ -313,9 +313,13 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
     final query = (key.$1, key.$2, key.$4, key.$5);
     if (async.hasValue) {
       _loaded = (query, async.value!);
-    } else if (!async.hasError && _loaded?.$1 == query) {
+    } else if (!async.hasError && _loaded != null) {
+      // Keeps the list while a longer page, or another period, loads.
       async = AsyncData(_loaded!.$2);
     }
+    final shownFor = _loaded == null
+        ? _range
+        : (_loaded!.$1.$1, _loaded!.$1.$2);
     final byId = ref.watch(categoriesByIdProvider);
     final inRange =
         ref.watch(categoriesInRangeProvider((_range.$1, _range.$2))).value ??
@@ -421,7 +425,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
     final pad = MediaQuery.paddingOf(context);
     return Scaffold(
       body: Chain(
-        turn: _range,
+        turn: shownFor,
         child: ListView.builder(
           controller: _scrollController,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -439,7 +443,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
             final item = items[at];
             if (item is DateTime) {
               return Rise(
-                key: ValueKey((_range, item)),
+                key: ValueKey((shownFor, item)),
                 index: math.min(at + 1, 10),
                 child: DayGroupHeader(
                   item,
@@ -461,7 +465,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
             );
             return Rise(
               // The same expense in another period is a new arrival there.
-              key: ValueKey((_range, e.id)),
+              key: ValueKey((shownFor, e.id)),
               index: math.min(at + 1, 10),
               child: tile,
             );

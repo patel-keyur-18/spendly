@@ -95,7 +95,9 @@ class CategoryBars extends StatelessWidget {
                     label:
                         '${category.name}, ${total.show()}, '
                         '${(fraction * 100).round()} percent',
-                    child: Padding(
+                    // Solid, so one row can pass over another.
+                    child: Container(
+                      color: ui.card,
                       padding: const EdgeInsets.symmetric(vertical: 11),
                       child: Row(
                         children: [

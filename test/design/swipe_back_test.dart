@@ -8,6 +8,7 @@ import 'package:spendly/features/accounts/account_detail_screen.dart';
 import 'package:spendly/features/accounts/account_page.dart';
 import 'package:spendly/features/accounts/account_repository.dart';
 import 'package:spendly/features/accounts/accounts_screen.dart';
+import 'package:spendly/features/backup/backup_restore_screen.dart';
 import 'package:spendly/features/budgets/budget_setup_screen.dart';
 import 'package:spendly/features/categories/category_edit_screen.dart';
 import 'package:spendly/features/expenses/all_transactions_screen.dart';
@@ -22,7 +23,13 @@ import 'package:spendly/features/ledger/income_screen.dart';
 import 'package:spendly/features/ledger/transfer_screen.dart';
 import 'package:spendly/features/plans/plan_past_screen.dart';
 import 'package:spendly/features/plans/plan_setup.dart';
+import 'package:spendly/features/profile/avatar_picker_screen.dart';
+import 'package:spendly/features/profile/edit_profile_screen.dart';
+import 'package:spendly/features/recap/monthly_recap_screen.dart';
 import 'package:spendly/features/reports/custom_report_screen.dart';
+import 'package:spendly/features/tags/archived_events_screen.dart';
+import 'package:spendly/features/tags/currency_picker_screen.dart';
+import 'package:spendly/features/tags/event_edit_screen.dart';
 import 'package:spendly/features/tags/events_screen.dart';
 
 import 'harness.dart';
@@ -134,6 +141,18 @@ void main() {
         'add income': (c) => showIncomeEditSheet(c),
         'transfer': (c) => showTransferEditSheet(c),
         'category': (c) => openCategoryEdit(c),
+        'category tile': (c) => openCategoryEdit(c, card: c),
+        'recap': page(
+          MonthlyRecapScreen(
+            month: DateTime(DateTime.now().year, DateTime.now().month - 1),
+          ),
+        ),
+        'currency': (c) => showCurrencyPickerScreen(c),
+        'backup': page(const BackupRestoreScreen()),
+        'profile': page(const EditProfileScreen()),
+        'photo': page(const AvatarPickerScreen()),
+        'event form': (c) => showTagEditSheet(c),
+        'archived': page(const ArchivedEventsScreen()),
         'goal reached': (c) async {
           final goal = (await db.select(db.savingsGoals).get()).last;
           if (c.mounted) openGoalDone(c, goal);

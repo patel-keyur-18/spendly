@@ -51,6 +51,7 @@ class AccountDetailScreen extends ConsumerStatefulWidget {
 class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
   int _limit = _pageSize;
   ((DateTime, DateTime), List<ExpenseRow>)? _loaded;
+  List<LedgerEntryRow> _entries = const [];
   late bool _byYear = widget.byYear;
   int _year = DateTime.now().year;
   final _scrollController = ScrollController();
@@ -105,15 +106,17 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     final id = widget.account.id;
     final expenseKey = (id, _limit, range);
     var expensesAsync = ref.watch(_accountExpensesProvider(expenseKey));
-    // Keeps the list, and the place in it, while a longer page loads.
+    // Keeps the list, and the place in it, while a longer page or another
+    // period loads.
     if (expensesAsync.hasValue) {
       _loaded = (range, expensesAsync.value!);
-    } else if (!expensesAsync.hasError && _loaded?.$1 == range) {
+    } else if (!expensesAsync.hasError && _loaded != null) {
       expensesAsync = AsyncData(_loaded!.$2);
     }
-    final ledger =
-        ref.watch(_accountLedgerProvider((id, range))).value ??
-        const <LedgerEntryRow>[];
+    // Another month or year loads behind the one still showing.
+    final entries = ref.watch(_accountLedgerProvider((id, range)));
+    if (entries.hasValue) _entries = entries.value!;
+    final ledger = _entries;
     final byId = ref.watch(categoriesByIdProvider);
     final accountById = ref.watch(accountsByIdProvider);
     // Reads through the live provider so a save from the edit sheet reflects

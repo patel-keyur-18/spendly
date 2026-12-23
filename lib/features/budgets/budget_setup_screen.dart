@@ -48,8 +48,23 @@ class _BudgetSetupScreenState extends ConsumerState<BudgetSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const title = 'Budgets';
     final monthKey = monthKeyFor(_month);
+    // Every figure for the month, so it changes over in one go. Something that
+    // failed isn't waited for: the page says so itself.
+    bool settled(AsyncValue<Object?> v) => v.hasValue || v.hasError;
+    return UiHold(
+      ready:
+          settled(ref.watch(overallBudgetForMonthProvider(monthKey))) &&
+          settled(ref.watch(allBudgetsForMonthProvider(monthKey))) &&
+          settled(ref.watch(categorySpendForMonthProvider(monthKey))) &&
+          settled(ref.watch(reportProvider(monthBounds(_month)))) &&
+          settled(ref.watch(activeCategoriesProvider)),
+      child: _page(context, monthKey),
+    );
+  }
+
+  Widget _page(BuildContext context, String monthKey) {
+    const title = 'Budgets';
     final overallAsync = ref.watch(overallBudgetForMonthProvider(monthKey));
     final activeAsync = ref.watch(activeCategoriesProvider);
     if (overallAsync.hasError || activeAsync.hasError) {

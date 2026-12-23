@@ -31,6 +31,7 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
   static const _chips = ['Last 7 days', 'Last 30 days', 'This year', 'Custom'];
   int _selected = 1; // Last 30 days
   late DateRange _range = _presetRange(1);
+  ReportData? _shown;
 
   /// Half-open [start, end) for a preset chip, anchored to today.
   DateRange _presetRange(int chip) {
@@ -91,11 +92,15 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
   Widget build(BuildContext context) {
     final df = DateFormat('d MMM yyyy');
     final async = ref.watch(reportProvider(_range));
+    if (async.hasValue) _shown = async.value;
+    // The last range stays up while the next one loads, so it moves from one
+    // to the other.
+    final data = _shown;
     final last = _range.$2.subtract(const Duration(days: 1));
 
     return UiPage(
       title: 'Custom report',
-      turn: _range,
+      turn: data == null ? null : (data.start, data.end),
       children: [
         const SizedBox(height: 4),
         LayoutBuilder(
@@ -160,31 +165,30 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        ...async.when(
-          loading: () => [const SizedBox(height: 300, child: UiLoading())],
-          error: (e, _) => [
-            UiError(
-              message: 'Could not load this report.',
-              onRetry: () => ref.invalidate(reportProvider(_range)),
-            ),
-          ],
-          data: (data) => data.txnCount == 0
-              ? const [
-                  UiEmpty(
-                    icon: Icons.receipt_long_rounded,
-                    message: 'No transactions in this range.',
-                  ),
-                ]
-              : _report(context, data, last),
-        ),
+        if (async.hasError)
+          UiError(
+            message: 'Could not load this report.',
+            onRetry: () => ref.invalidate(reportProvider(_range)),
+          )
+        else if (data == null)
+          const SizedBox(height: 300, child: UiLoading())
+        else if (data.txnCount == 0)
+          const UiEmpty(
+            icon: Icons.receipt_long_rounded,
+            message: 'No transactions in this range.',
+          )
+        else
+          ..._report(context, data),
       ],
     );
   }
 
-  List<Widget> _report(BuildContext context, ReportData data, DateTime last) {
+  List<Widget> _report(BuildContext context, ReportData data) {
+    final range = (data.start, data.end);
+    final last = range.$2.subtract(const Duration(days: 1));
     final byId = ref.watch(categoriesByIdProvider);
     final income =
-        ref.watch(incomeTotalByRangeProvider(_range)).value ?? Money.zero;
+        ref.watch(incomeTotalByRangeProvider(range)).value ?? Money.zero;
     final rate = income.minor > 0
         ? computeCashflow(
             income: income,
@@ -274,7 +278,7 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
         ),
         for (final e in entry.value)
           Padding(
-            key: ValueKey((_range, e.id)),
+            key: ValueKey((range, e.id)),
             padding: const EdgeInsets.only(bottom: 8),
             child: ExpenseTile(expense: e, category: byId[e.categoryId]),
           ),
@@ -282,7 +286,7 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
       ExportRow(
         data: data,
         byId: byId,
-        title: 'Report ${short.format(_range.$1)} to ${short.format(last)}',
+        title: 'Report ${short.format(range.$1)} to ${short.format(last)}',
         profile: ref.watch(profileProvider).value,
         tagById: ref.watch(tagsByIdProvider),
         accountById: ref.watch(accountsByIdProvider),

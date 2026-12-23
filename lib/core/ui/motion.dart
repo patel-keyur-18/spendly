@@ -215,12 +215,28 @@ class Chain extends StatefulWidget {
 }
 
 class _ChainState extends State<Chain> {
-  final _clock = Stopwatch()..start();
+  final _clock = Stopwatch();
+
+  @override
+  void initState() {
+    super.initState();
+    _begin();
+  }
 
   @override
   void didUpdateWidget(Chain old) {
     super.didUpdateWidget(old);
-    if (old.turn != widget.turn) _clock.reset();
+    if (old.turn != widget.turn) _begin();
+  }
+
+  /// Counts from when the page first shows, not from when it started being
+  /// built: on a slow phone that alone would use up the waits, and everything
+  /// would come in at once.
+  void _begin() {
+    _clock
+      ..stop()
+      ..reset();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _clock.start());
   }
 
   @override
@@ -810,4 +826,31 @@ class SmoothFraction extends StatelessWidget {
       child: child,
     ),
   );
+}
+
+/// Keeps showing the last thing that was [ready] while the next one loads, so
+/// changing a month or a range moves from one to the other instead of blinking
+/// through a spinner. Before anything was ready it shows [child] as it is.
+class UiHold extends StatefulWidget {
+  const UiHold({super.key, required this.ready, required this.child});
+
+  final bool ready;
+  final Widget child;
+
+  @override
+  State<UiHold> createState() => _UiHoldState();
+}
+
+class _UiHoldState extends State<UiHold> {
+  Widget? _last;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.ready) _last = widget.child;
+    return IgnorePointer(
+      // What is still up belongs to what was left behind.
+      ignoring: !widget.ready && _last != null,
+      child: _last ?? widget.child,
+    );
+  }
 }

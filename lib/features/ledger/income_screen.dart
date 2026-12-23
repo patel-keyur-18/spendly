@@ -231,12 +231,20 @@ class _LeftOver extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final report = ref.watch(reportProvider(monthBounds(month))).value;
-    if (report == null) return const SizedBox(height: 80);
+    return UiHold(
+      ready: report != null,
+      child: report == null
+          ? const SizedBox(height: 80)
+          : _card(context, report.total),
+    );
+  }
+
+  Widget _card(BuildContext context, Money spent) {
     final ui = context.ui;
-    final left = income - report.total;
+    final left = income - spent;
     final rate = computeCashflow(
       income: income,
-      expense: report.total,
+      expense: spent,
     ).savingsRatePercent;
     final over = left.minor < 0;
     final now = DateTime.now();
