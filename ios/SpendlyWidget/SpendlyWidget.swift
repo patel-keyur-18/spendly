@@ -28,7 +28,6 @@ struct Snapshot {
     let todayTotal: String
     let monthTotal: String
     let budgetPct: Int
-    let budgetLeft: String
     let hasBudget: Bool
     let trend: [TrendBar]
     let quickAdd: [QuickCategory]
@@ -44,7 +43,6 @@ struct Snapshot {
             todayTotal: str("todayTotal", "₹0"),
             monthTotal: str("monthTotal", "₹0"),
             budgetPct: Int(str("budgetPct", "0")) ?? 0,
-            budgetLeft: str("budgetLeft", ""),
             hasBudget: str("hasBudget", "false") == "true",
             trend: decode("trend", [TrendBar].self) ?? [],
             quickAdd: decode("quickAdd", [QuickCategory].self) ?? []
@@ -295,12 +293,12 @@ struct MonthView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("This month").font(.system(size: 13, weight: .medium)).opacity(0.85)
                     Amount(text: snapshot.monthTotal, size: 28)
-                    Text(snapshot.hasBudget
-                         ? "\(snapshot.budgetLeft) left to spend"
-                         : "\(snapshot.todayTotal) today")
-                        .font(.system(size: 13))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    if !snapshot.hasBudget {
+                        Text("\(snapshot.todayTotal) today")
+                            .font(.system(size: 13))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
                 Spacer(minLength: 0)
             }

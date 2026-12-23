@@ -69,7 +69,6 @@ class SpendlyGlanceWidget : GlanceAppWidget() {
         val todayTotal = prefs.getString("todayTotal", "₹0") ?: "₹0"
         val hasBudget = prefs.getString("hasBudget", "false") == "true"
         val budgetPct = (prefs.getString("budgetPct", "0") ?: "0").toIntOrNull() ?: 0
-        val budgetLeft = prefs.getString("budgetLeft", "") ?: ""
         val quickAdd = parseQuick(prefs.getString("quickAdd", "[]") ?: "[]")
 
         val size = LocalSize.current
@@ -104,8 +103,7 @@ class SpendlyGlanceWidget : GlanceAppWidget() {
                             fontWeight = FontWeight.Bold,
                         ),
                     )
-                    Line(if (hasBudget) "$budgetLeft left" else "$todayTotal today", 13)
-                    if (hasBudget && (wide || tall)) Line("$todayTotal today", 13, soft = true)
+                    if (!hasBudget || wide || tall) Line("$todayTotal today", 13, soft = hasBudget)
                 }
             }
             if (tall && quickAdd.isNotEmpty()) {

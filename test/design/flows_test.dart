@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -14,6 +14,7 @@ import 'package:spendly/features/expenses/expense_repository.dart'
 import 'package:spendly/features/expenses/quick_add_screen.dart';
 import 'package:spendly/features/expenses/recurring_screen.dart';
 import 'package:spendly/features/goals/goals_screen.dart';
+import 'package:spendly/features/home/home_screen.dart';
 import 'package:spendly/features/ledger/income_screen.dart';
 import 'package:spendly/features/ledger/transfer_screen.dart';
 import 'package:spendly/features/reports/monthly_report_screen.dart';
@@ -156,6 +157,40 @@ void main() {
       expect(names[made.counterAccountId], 'Salary account');
     },
   );
+
+  flow(
+    'Home has a shortcut to move money between accounts',
+    (_, _) => const HomeScreen(),
+    (t, db) async {
+      final button = find.bySemanticsLabel('Transfer money');
+      await t.scrollUntilVisible(button, 120);
+      await settle(t);
+      await t.tap(button);
+      await settle(t);
+      expect(find.text('Pick an account'), findsWidgets);
+      expect(find.bySemanticsLabel('Swap the two accounts'), findsOneWidget);
+    },
+  );
+
+  testWidgets('with a single account Home offers no transfer', (t) async {
+    await t.runAsync(loadAppFonts);
+    final db = (await t.runAsync(() async {
+      final db = await seededDatabase(now);
+      final all = await db.select(db.accounts).get();
+      for (final a in all.skip(1)) {
+        await (db.update(db.accounts)..where((r) => r.id.equals(a.id))).write(
+          const AccountsCompanion(isArchived: Value(true)),
+        );
+      }
+      return db;
+    }))!;
+    await t.pumpWidget(appFor(db, const HomeScreen()));
+    await settle(t);
+    expect(find.text('1 account'), findsOneWidget);
+    expect(find.text('Transfer money', skipOffstage: false), findsNothing);
+    await finish(t, db);
+    debugDisableShadows = true;
+  });
 
   flow(
     'ticking a waiting payment logs it once, however fast it is tapped',

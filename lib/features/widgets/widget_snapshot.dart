@@ -36,7 +36,6 @@ class WidgetKeys {
   static const todayTotal = 'todayTotal';
   static const monthTotal = 'monthTotal';
   static const budgetPct = 'budgetPct'; // 0-100, 0 = no budget
-  static const budgetLeft = 'budgetLeft';
   static const hasBudget = 'hasBudget';
   static const trend = 'trend'; // JSON array of {label, heightPct}
   // JSON array of {id, icon, name, color, glyph}: `color` is ARGB, `glyph` the
@@ -61,11 +60,6 @@ Map<String, String> buildWidgetSnapshot({
   final pct = hasBudget
       ? (monthTotal.ratioOf(budget).clamp(0.0, 1.0) * 100).round()
       : 0;
-  final left = hasBudget
-      ? Money.fromMinor(
-          (budget.minor - monthTotal.minor).clamp(0, budget.minor),
-        )
-      : Money.zero;
 
   // Trend bar heights as 0-100 ints relative to the tallest month (so the
   // native mini-bars need no scaling logic). Flat month = all zero-height.
@@ -96,7 +90,6 @@ Map<String, String> buildWidgetSnapshot({
     WidgetKeys.todayTotal: todayTotal.show(),
     WidgetKeys.monthTotal: monthTotal.show(),
     WidgetKeys.budgetPct: pct.toString(),
-    WidgetKeys.budgetLeft: left.show(),
     WidgetKeys.hasBudget: hasBudget.toString(),
     WidgetKeys.trend: jsonEncode(trendJson),
     WidgetKeys.quickAdd: jsonEncode(quickAddJson),

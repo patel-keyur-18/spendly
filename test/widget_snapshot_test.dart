@@ -37,7 +37,7 @@ void main() {
     expect(snap[WidgetKeys.monthTotal], contains('24,350'));
   });
 
-  test('budget percent is integer-exact, left never negative', () {
+  test('budget percent is integer-exact and never above 100', () {
     final snap = buildWidgetSnapshot(
       todayTotal: Money.zero,
       monthTotal: Money.parse('24000'),
@@ -49,7 +49,7 @@ void main() {
     expect(snap[WidgetKeys.budgetPct], '60'); // 24000/40000
     expect(snap[WidgetKeys.hasBudget], 'true');
 
-    // Overspent: pct clamps to 100, left clamps to 0 (never negative).
+    // Overspent: pct clamps to 100.
     final over = buildWidgetSnapshot(
       todayTotal: Money.zero,
       monthTotal: Money.parse('50000'),
@@ -59,7 +59,6 @@ void main() {
       now: now,
     );
     expect(over[WidgetKeys.budgetPct], '100');
-    expect(over[WidgetKeys.budgetLeft], contains('0'));
   });
 
   test('no budget → pct 0, hasBudget false', () {

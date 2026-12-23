@@ -19,6 +19,7 @@ import '../expenses/recurring_screen.dart';
 import '../expenses/widgets/expense_tile.dart';
 import '../ledger/account_balance_provider.dart';
 import '../ledger/ledger_repository.dart' show dueIncomeRecurringProvider;
+import '../ledger/transfer_screen.dart' show showTransferEditSheet;
 import '../profile/avatar.dart';
 import '../profile/profile_provider.dart';
 import '../reports/report_providers.dart';
@@ -38,8 +39,8 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recent = ref.watch(recentExpensesProvider);
-    final hasAccounts =
-        (ref.watch(activeAccountsProvider).value ?? const []).isNotEmpty;
+    final accountCount =
+        (ref.watch(activeAccountsProvider).value ?? const []).length;
     final hasDue =
         ref.watch(dueRecurringProvider).isNotEmpty ||
         ref.watch(dueIncomeRecurringProvider).isNotEmpty;
@@ -51,7 +52,7 @@ class HomeScreen extends ConsumerWidget {
       const _TodayTile(),
       const _PaceTile(),
       if (hasDue) const _DueTile(),
-      if (hasAccounts) const _BalanceTile(),
+      if (accountCount > 0) const _BalanceTile(),
     ];
 
     return Scaffold(
@@ -85,8 +86,25 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ),
+          // Nothing to move money between with only one account.
+          if (accountCount > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Rise(
+                index: 5,
+                child: UiButton(
+                  label: 'Transfer money',
+                  icon: Icons.swap_horiz_rounded,
+                  iconColor: context.ui.primaryText,
+                  background: context.ui.card,
+                  radius: 20,
+                  raised: true,
+                  onTap: () => showTransferEditSheet(context),
+                ),
+              ),
+            ),
           const SizedBox(height: 12),
-          const Rise(index: 5, child: _MonthsTile()),
+          const Rise(index: 6, child: _MonthsTile()),
           UiSection(
             'Where it went',
             action: breakdown.isEmpty ? null : 'See report',

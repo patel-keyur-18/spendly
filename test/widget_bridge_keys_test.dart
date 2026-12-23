@@ -40,7 +40,6 @@ void main() {
       WidgetKeys.todayTotal,
       WidgetKeys.monthTotal,
       WidgetKeys.budgetPct,
-      WidgetKeys.budgetLeft,
       WidgetKeys.hasBudget,
       WidgetKeys.trend,
       WidgetKeys.quickAdd,
@@ -74,7 +73,6 @@ void main() {
       WidgetKeys.todayTotal,
       WidgetKeys.monthTotal,
       WidgetKeys.budgetPct,
-      WidgetKeys.budgetLeft,
       WidgetKeys.hasBudget,
       WidgetKeys.quickAdd,
     ];
