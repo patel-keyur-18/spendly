@@ -125,16 +125,28 @@ have a hairline inside and no shadow.
 - **Rise**: content arrives in order, a beat apart, only on the first screenful.
 - **Grow** for bars and rings, **RollingText** for figures that change, **Pop** for a choice.
 - A save button turns into a tick before the screen closes.
+- **Tab bar**: one highlight whose front edge leads and whose back edge catches up. No bounce,
+  and it turns round smoothly when another tab is tapped halfway.
+- **Chain** and **Beat**: a screen opens as one move, each part setting off as the last lands.
+  Only Home so far.
+- **GrowRoute**: a card grows into its page. Accounts and events so far.
+- **Landing**: a saved expense flies to Home, and figures move when it arrives, not before.
+- **FlowTiles**: tiles travel to their new places, never past the edge. Reports so far.
 - With Reduce Motion on, all of it stops.
 
 These widgets keep the same shape at rest and in motion. Swapping wrappers in and out would
 reset whatever is inside them.
 
+## Asking first
+
+`confirmUi` in the middle of the screen: an icon, a plain question, what will change, the thing
+itself when there is one, and two buttons of the same size. The safe one is on the left.
+
 ## Rules
 
 - **Folds, never runs off.** What doesn't fit ends in a "More" button that opens a small popup
   scrolling up and down. No sideways-scrolling rows.
-- **Drawn icons, stored emojis.** The database still holds an emoji per category;
+- **Drawn icons, stored emojis.** The database still holds an emoji per category and event;
   `category_icons.dart` maps it to an icon. An unknown emoji shows as itself.
 - **Room for big text.** Every screen is tested at 150% text on a 340-point-wide phone in
   `test/design/all_screens_test.dart`, which can also save pictures.

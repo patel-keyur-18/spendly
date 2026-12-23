@@ -1523,3 +1523,32 @@ Differences from the drawings, on purpose:
 
 **On-device testing needed:** the feel of the presses and dragging, the widgets on both home
 screens, app lock, camera and photo pickers, notifications.
+
+---
+
+## Second round (phone app) — done, waiting for review
+
+Requested 2026-12-23 after the owner tried the redesign; drawings chosen first. Same branch,
+not merged. Schema v24, backup v11 (`docs/backup-schema.md`).
+
+- [x] Widget: the amount-left line is gone. "Transfer money" is back on Home.
+- [x] Bottom bar highlight that stretches and catches up; confirm popups as centre cards.
+- [x] Accounts as a wallet in three groups; money still to come under an account's balance.
+- [x] Loans (floating, or fixed for the year; EMI) and investments (steady interest, or values
+      the owner updates). Sums in `plan_math.dart`; catching up in `plan_repository.dart` is
+      safe to run twice.
+- [x] Trips became events. Goals got time frames, an ending, and a next stretch.
+- [x] Four animations, on Home, Accounts, Events, Add expense and Reports only. The other
+      screens follow if the owner likes the feel.
+- [x] Fixed on the way: "Delete all data" left income and goals behind.
+
+Decided while building:
+
+- Interest is rounded to a whole rupee when it is added.
+- "Collect expenses by date" starts on for trips only: a hospital stay shouldn't swallow the
+  groceries.
+- An investment asks for "You put in" as well as what it is worth, or there is nothing to
+  compare with.
+- The Mac app still says Trips, and shows loans and investments as plain accounts.
+
+**On-device testing needed:** the feel of the animations, EMI and value reminders, the widget.

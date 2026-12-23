@@ -601,6 +601,33 @@ no-version-bump shape as `includeInNetWorth`/`isLiability`.
 A pre-v23 file has no `isFrequent` key. `BackupAccount.fromJson` reads a missing key as
 `false` — matching every pre-v23 account, none of which had this concept.
 
+## v11 — loans, investments, events and goal time frames (schema v24)
+
+Everything here is additive; a file without these keys reads as an app that never used them.
+
+- **`plans`** (new array) — how a loan or an investment moves by itself. One per account:
+  `accountId`, `kind` (`loan`, `steady`, `market`), `interestMode` (`floating`, `fixedYear`),
+  `rates` (every rate with the date it began, as text), `everyMonths`, `interestDay`,
+  `nextInterestDate`, `interestFrom`, `startDate`, `startBalanceMinor`, `periodsPosted`,
+  `yearBaseMinor`, `paymentMinor`, `paymentDay`, `nextPaymentDate`, `payFromAccountId`,
+  `autoPay`, `countAsSpending`, `spendingCategoryId`, `earnedBeforeMinor`, `remindToUpdate`,
+  `estimateBps`, `externalId`.
+- **`expenses[].toAccountId`** — the loan an EMI pays down. One row is both the spending and
+  the payment, so the two can't disagree.
+- **`ledgerEntries[].kind`** gains `interest` and `valuation`. Both can be negative.
+  **`ledgerEntries[].tagId`** — the event a refund or claim belongs to.
+- **`accounts[].isInvestment`** — a missing key is guessed from the account's own type name.
+- **`tags[].icon`, `limitMinor`, `autoTag`** — a missing `autoTag` is `true`, which is how
+  dated trips behaved before. A `startDate` without an `endDate` is an event still going on.
+- **`savingsGoals[].startDate`, `endDate`, `toAccountId`, `repeats`, `achievedAt`, `outcome`
+  (`moved`, `spent`), `carriedFromId`.**
+
+An app older than this refuses the file (`BackupVersionTooNewException`) rather than reading
+half of it: without the plans, a loan would quietly stop moving.
+
+**Merge**: a plan is only added to an account that has none, so interest is never posted
+twice. Goals match by name and start date together, since next year's goal has the same name.
+
 ## App Lock is never in the payload
 
 Whether App Lock is turned on (`app_lock_enabled` in `Settings`) is excluded from export
