@@ -50,6 +50,7 @@ class AccountRepository {
     String? customTypeName,
     String? customTypeIcon,
     int? customTypeColorValue,
+    bool isInvestment = false,
   }) async {
     final countExpr = _db.accounts.id.count();
     final count = await (_db.selectOnly(
@@ -69,6 +70,7 @@ class AccountRepository {
             customTypeName: Value(customTypeName),
             customTypeIcon: Value(customTypeIcon),
             customTypeColorValue: Value(customTypeColorValue),
+            isInvestment: Value(isInvestment),
           ),
         );
   }
@@ -102,6 +104,7 @@ class AccountRepository {
     String? customTypeName,
     String? customTypeIcon,
     int? customTypeColorValue,
+    bool? isInvestment,
   }) {
     return (_db.update(_db.accounts)..where((t) => t.id.equals(id))).write(
       AccountsCompanion(
@@ -125,6 +128,9 @@ class AccountRepository {
         customTypeColorValue: updateCustomType
             ? Value(customTypeColorValue)
             : const Value.absent(),
+        isInvestment: isInvestment == null
+            ? const Value.absent()
+            : Value(isInvestment),
       ),
     );
   }
@@ -178,6 +184,27 @@ class AccountRepository {
       },
     );
   }
+
+  /// What expenses paid INTO each account within [start, end): EMIs that
+  /// count as spending ([Expenses.toAccountId], schema v24).
+  Stream<Map<int, Money>> watchPaidIntoTotals(DateTime start, DateTime end) {
+    final sum = _db.expenses.amountMinor.sum();
+    final query = _db.selectOnly(_db.expenses)
+      ..addColumns([_db.expenses.toAccountId, sum])
+      ..where(
+        _db.expenses.date.isBiggerOrEqualValue(start) &
+            _db.expenses.date.isSmallerThanValue(end) &
+            _db.expenses.toAccountId.isNotNull() &
+            _db.expenses.templateOnly.equals(false),
+      )
+      ..groupBy([_db.expenses.toAccountId]);
+    return query.watch().map(
+      (rows) => {
+        for (final r in rows)
+          r.read(_db.expenses.toAccountId)!: Money.fromMinor(r.read(sum) ?? 0),
+      },
+    );
+  }
 }
 
 final accountRepositoryProvider = Provider<AccountRepository>(
@@ -217,6 +244,14 @@ final frequentAccountsProvider = Provider<List<AccountRow>>((ref) {
 final defaultAccountProvider = FutureProvider<AccountRow?>(
   (ref) => ref.watch(accountRepositoryProvider).defaultAccount(),
 );
+
+/// What expenses paid into each account across a range (EMIs).
+final paidIntoTotalsByAccountProvider =
+    StreamProvider.family<Map<int, Money>, (DateTime, DateTime)>(
+      (ref, range) => ref
+          .watch(accountRepositoryProvider)
+          .watchPaidIntoTotals(range.$1, range.$2),
+    );
 
 /// Spend per account across an arbitrary [(start, end)] range — the manage
 /// screen calls it with this month's bounds, the detail screen with an

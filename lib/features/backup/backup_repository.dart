@@ -36,6 +36,7 @@ class BackupRepository {
     final accounts = await _db.select(_db.accounts).get();
     final ledgerEntries = await _db.select(_db.ledgerEntries).get();
     final savingsGoals = await _db.select(_db.savingsGoals).get();
+    final plans = await _db.select(_db.accountPlans).get();
 
     return BackupPayload(
       exportedAt: DateTime.now(),
@@ -60,6 +61,7 @@ class BackupRepository {
       accounts: accounts.map(BackupAccount.fromRow).toList(),
       ledgerEntries: ledgerEntries.map(BackupLedgerEntry.fromRow).toList(),
       savingsGoals: savingsGoals.map(BackupGoal.fromRow).toList(),
+      plans: plans.map(BackupPlan.new).toList(),
     );
   }
 
@@ -80,13 +82,13 @@ class BackupRepository {
       await _db.delete(_db.expenseReceipts).go();
       await _db.delete(_db.expenses).go();
       await _db.delete(_db.ledgerEntries).go();
+      await _db.delete(_db.accountPlans).go();
+      await _db.delete(_db.savingsGoals).go();
       await _db.delete(_db.accounts).go();
       await _db.delete(_db.tags).go();
       await _db.delete(_db.budgets).go();
       await _db.delete(_db.categories).go();
       await _db.delete(_db.settings).go();
-      // No FK to anything else — order doesn't matter for this one.
-      await _db.delete(_db.savingsGoals).go();
 
       await _db.batch((b) {
         b.insertAll(
@@ -139,6 +141,12 @@ class BackupRepository {
             payload.savingsGoals.map((g) => g.toReplaceCompanion()),
           );
         }
+        if (payload.plans.isNotEmpty) {
+          b.insertAll(
+            _db.accountPlans,
+            payload.plans.map((p) => p.toReplaceCompanion()),
+          );
+        }
       });
     });
   }
@@ -162,8 +170,9 @@ class BackupRepository {
         accountIdMap,
         payload.receipts,
       );
-      await _mergeLedgerEntries(payload.ledgerEntries, accountIdMap);
-      await _mergeGoals(payload.savingsGoals);
+      await _mergeLedgerEntries(payload.ledgerEntries, accountIdMap, tagIdMap);
+      await _mergeGoals(payload.savingsGoals, accountIdMap);
+      await _mergePlans(payload.plans, accountIdMap, categoryIdMap);
     });
   }
 
@@ -360,10 +369,14 @@ class BackupRepository {
       final mappedAccountId = e.accountId == null
           ? null
           : accountIdMap[e.accountId];
+      final mappedToAccountId = e.toAccountId == null
+          ? null
+          : accountIdMap[e.toAccountId];
       final companion = e.toInsertCompanion(
         mappedCategoryId: mappedCategoryId,
         mappedTagId: mappedTagId,
         mappedAccountId: mappedAccountId,
+        mappedToAccountId: mappedToAccountId,
       );
       final receipt = receiptByExpenseId[e.id];
       if (receipt != null) {
@@ -395,6 +408,7 @@ class BackupRepository {
   Future<void> _mergeLedgerEntries(
     List<BackupLedgerEntry> backupEntries,
     Map<int, int> accountIdMap,
+    Map<int, int> tagIdMap,
   ) async {
     final existing = await _db.select(_db.ledgerEntries).get();
     final knownExternalIds = <String>{
@@ -437,6 +451,7 @@ class BackupRepository {
         e.toInsertCompanion(
           mappedAccountId: mappedAccountId,
           mappedCounterAccountId: mappedCounterAccountId,
+          mappedTagId: e.tagId == null ? null : tagIdMap[e.tagId],
         ),
       );
     }
@@ -450,26 +465,66 @@ class BackupRepository {
   /// left untouched, same as every other master-data table; only a new one
   /// is inserted, carrying its saved progress over verbatim (there's no
   /// local progress to clobber for a goal that didn't already exist here).
-  Future<void> _mergeGoals(List<BackupGoal> backupGoals) async {
+  Future<void> _mergeGoals(
+    List<BackupGoal> backupGoals,
+    Map<int, int> accountIdMap,
+  ) async {
     final existing = await _db.select(_db.savingsGoals).get();
     final byExternalId = <String, int>{
       for (final g in existing)
         if (g.externalId != null) g.externalId!: g.id,
     };
-    final byNormalizedName = <String, int>{
-      for (final g in existing) _normalize(g.name): g.id,
+    // A goal carried on into another year keeps its name, so a name only
+    // identifies one together with the days it is for.
+    String key(String name, DateTime? start) =>
+        '${_normalize(name)}|${start?.toIso8601String()}';
+    final byKey = <String, int>{
+      for (final g in existing) key(g.name, g.startDate): g.id,
     };
 
-    final toInsert = <SavingsGoalsCompanion>[];
-    for (final g in backupGoals) {
+    // Oldest first, so the goal another one carries on from is already in.
+    final idMap = <int, int>{};
+    for (final g in [...backupGoals]..sort((a, b) => a.id - b.id)) {
       final matchedId =
           (g.externalId != null ? byExternalId[g.externalId] : null) ??
-          byNormalizedName[_normalize(g.name)];
-      if (matchedId != null) continue; // already present locally
-      toInsert.add(g.toInsertCompanion());
+          byKey[key(g.name, g.startDate)];
+      if (matchedId != null) {
+        idMap[g.id] = matchedId; // already present locally
+        continue;
+      }
+      idMap[g.id] = await _db
+          .into(_db.savingsGoals)
+          .insert(
+            g.toInsertCompanion(
+              mappedToAccountId: accountIdMap[g.toAccountId],
+              mappedCarriedFromId: idMap[g.carriedFromId],
+            ),
+          );
     }
-    if (toInsert.isNotEmpty) {
-      await _db.batch((batch) => batch.insertAll(_db.savingsGoals, toInsert));
+  }
+
+  /// An account that already has a plan here keeps it; one that doesn't gets
+  /// the backup's.
+  Future<void> _mergePlans(
+    List<BackupPlan> plans,
+    Map<int, int> accountIdMap,
+    Map<int, int> categoryIdMap,
+  ) async {
+    final taken = {
+      for (final p in await _db.select(_db.accountPlans).get()) p.accountId,
+    };
+    for (final plan in plans) {
+      final account = accountIdMap[plan.row.accountId];
+      if (account == null || !taken.add(account)) continue;
+      await _db
+          .into(_db.accountPlans)
+          .insert(
+            plan.toInsertCompanion(
+              mappedAccountId: account,
+              mappedPayFromAccountId: accountIdMap[plan.row.payFromAccountId],
+              mappedCategoryId: categoryIdMap[plan.row.spendingCategoryId],
+            ),
+          );
     }
   }
 

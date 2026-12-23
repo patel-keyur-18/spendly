@@ -19,8 +19,8 @@ import 'ledger_repository.dart';
 }
 
 /// Every account's running balance (`balance_math.dart`): opening balance
-/// plus every income/expense/transfer ever recorded against it. Computed
-/// from four independently-reactive maps, never stored — each term updates
+/// plus every income/expense/transfer/interest ever recorded against it. Computed
+/// from six independently-reactive maps, never stored — each term updates
 /// its own provider as its underlying data changes, and this just
 /// recombines them.
 final accountBalancesProvider = Provider<Map<int, Money>>((ref) {
@@ -35,6 +35,10 @@ final accountBalancesProvider = Provider<Map<int, Money>>((ref) {
   final transfersOut =
       ref.watch(transfersOutTotalsByAccountRangeProvider(range)).value ??
       const {};
+  final paidIn =
+      ref.watch(paidIntoTotalsByAccountProvider(range)).value ?? const {};
+  final growth =
+      ref.watch(growthTotalsByAccountRangeProvider(range)).value ?? const {};
   return {
     for (final a in accounts)
       a.id: computeAccountBalance(
@@ -43,6 +47,8 @@ final accountBalancesProvider = Provider<Map<int, Money>>((ref) {
         expense: expense[a.id] ?? Money.zero,
         transfersIn: transfersIn[a.id] ?? Money.zero,
         transfersOut: transfersOut[a.id] ?? Money.zero,
+        paidIn: paidIn[a.id] ?? Money.zero,
+        growth: growth[a.id] ?? Money.zero,
       ),
   };
 });

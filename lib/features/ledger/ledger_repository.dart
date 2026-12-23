@@ -37,6 +37,7 @@ class LedgerRepository {
     DateTime? nextDueDate,
     DateTime? recurrenceEndDate,
     bool templateOnly = false,
+    int? tagId,
   }) => _db
       .into(_db.ledgerEntries)
       .insert(
@@ -52,6 +53,7 @@ class LedgerRepository {
           nextDueDate: Value(nextDueDate),
           recurrenceEndDate: Value(recurrenceEndDate),
           templateOnly: Value(templateOnly),
+          tagId: Value(tagId),
         ),
       );
 
@@ -334,6 +336,35 @@ class LedgerRepository {
     );
   }
 
+  /// Interest and value updates per account within [start, end), signed: what
+  /// they did to each balance (schema v24).
+  Stream<Map<int, Money>> watchGrowthTotalsByAccount(
+    DateTime start,
+    DateTime end,
+  ) {
+    final sum = _db.ledgerEntries.amountMinor.sum();
+    final query = _db.selectOnly(_db.ledgerEntries)
+      ..addColumns([_db.ledgerEntries.accountId, sum])
+      ..where(
+        _db.ledgerEntries.kind.isInValues(const [
+              LedgerEntryKind.interest,
+              LedgerEntryKind.valuation,
+            ]) &
+            _db.ledgerEntries.accountId.isNotNull() &
+            _db.ledgerEntries.date.isBiggerOrEqualValue(start) &
+            _db.ledgerEntries.date.isSmallerThanValue(end),
+      )
+      ..groupBy([_db.ledgerEntries.accountId]);
+    return query.watch().map(
+      (rows) => {
+        for (final r in rows)
+          r.read(_db.ledgerEntries.accountId)!: Money.fromMinor(
+            r.read(sum) ?? 0,
+          ),
+      },
+    );
+  }
+
   /// Every ledger entry touching [accountId] within [start, end) — income
   /// landed in it, or a transfer that moved money in or out of it. Feeds the
   /// account detail screen's unioned timeline (expenses ∪ ledger entries),
@@ -497,6 +528,13 @@ final transfersInTotalsByAccountRangeProvider =
       (ref, range) => ref
           .watch(ledgerRepositoryProvider)
           .watchTransfersInTotalsByAccount(range.$1, range.$2),
+    );
+
+final growthTotalsByAccountRangeProvider =
+    StreamProvider.family<Map<int, Money>, DateRange>(
+      (ref, range) => ref
+          .watch(ledgerRepositoryProvider)
+          .watchGrowthTotalsByAccount(range.$1, range.$2),
     );
 
 /// Live recurring income series with their pending occurrences — feeds the
