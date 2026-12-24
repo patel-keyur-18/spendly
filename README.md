@@ -9,7 +9,7 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
 (paise) — never float. Currency is INR (₹) with device-locale formatting.
 
 > **Status:** every feature below is built; the phone app and widgets were redesigned in
-> December 2026. Drift schema v24, backup format v11, over 700 passing tests. Beta &
+> December 2026. Drift schema v25, backup format v12, over 700 passing tests. Beta &
 > hardening (Sprint 8) and store submission (Sprint 9) are not started. See
 > [PROGRESS.md](PROGRESS.md) for the full log and locked decisions.
 
@@ -167,7 +167,7 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
 |---|---|
 | UI / framework | Flutter (Dart) |
 | State | Riverpod (`flutter_riverpod`) |
-| Local DB | Drift (SQLite), schema v24 — money as integer minor units |
+| Local DB | Drift (SQLite), schema v25 — money as integer minor units |
 | Charts | `fl_chart` |
 | Notifications | `flutter_local_notifications` + `timezone` / `flutter_timezone` |
 | Reports/export | `pdf`, `excel`, `share_plus` |

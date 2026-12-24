@@ -328,6 +328,7 @@ class _ReceiveSheetState extends ConsumerState<_ReceiveSheet> {
           ?.id;
     }
     final to = ref.watch(accountsByIdProvider)[_to];
+    final balances = ref.watch(accountBalancesProvider);
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -352,7 +353,7 @@ class _ReceiveSheetState extends ConsumerState<_ReceiveSheet> {
               final picked = await pickPayFrom(
                 context,
                 accounts: others,
-                balances: ref.read(accountBalancesProvider),
+                balances: balances,
                 selected: _to,
                 title: 'Where did it go?',
               );

@@ -53,7 +53,7 @@ class PlanInvite extends StatelessWidget {
         title: owed ? 'Track interest and EMI' : 'Choose how it grows',
         subtitle: owed
             ? 'Added by itself every month'
-            : 'Interest, or a value you update',
+            : 'Interest, market price or a fixed amount back',
         trailing: Icon(Icons.chevron_right_rounded, color: context.ui.dim),
       ),
     );
