@@ -50,6 +50,7 @@ class AccountRepository {
     String? customTypeName,
     String? customTypeIcon,
     int? customTypeColorValue,
+    int? colorValue,
     bool isInvestment = false,
   }) async {
     final countExpr = _db.accounts.id.count();
@@ -70,6 +71,7 @@ class AccountRepository {
             customTypeName: Value(customTypeName),
             customTypeIcon: Value(customTypeIcon),
             customTypeColorValue: Value(customTypeColorValue),
+            colorValue: Value(colorValue),
             isInvestment: Value(isInvestment),
           ),
         );
@@ -104,6 +106,7 @@ class AccountRepository {
     String? customTypeName,
     String? customTypeIcon,
     int? customTypeColorValue,
+    Value<int?> colorValue = const Value.absent(),
     bool? isInvestment,
   }) {
     return (_db.update(_db.accounts)..where((t) => t.id.equals(id))).write(
@@ -128,6 +131,7 @@ class AccountRepository {
         customTypeColorValue: updateCustomType
             ? Value(customTypeColorValue)
             : const Value.absent(),
+        colorValue: colorValue,
         isInvestment: isInvestment == null
             ? const Value.absent()
             : Value(isInvestment),

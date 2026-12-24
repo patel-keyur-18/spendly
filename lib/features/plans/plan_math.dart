@@ -24,6 +24,42 @@ DateTime nextOnDay(DateTime today, int day) {
   return here.isAfter(dayOf(today)) ? here : onDay(today, day, 1);
 }
 
+/// The first [day]-of-the-month from [today] on, today included: something
+/// set up on its own day begins that same day.
+DateTime firstOnDay(DateTime today, int day) {
+  final here = onDay(today, day);
+  return here.isBefore(dayOf(today)) ? onDay(today, day, 1) : here;
+}
+
+/// The payment after the one on [due], every [every] months on [day]. Null
+/// for a single payment, or once [until] has passed.
+DateTime? nextPaymentAfter(
+  DateTime due, {
+  required int day,
+  required int every,
+  DateTime? until,
+}) {
+  if (every <= 0) return null;
+  final next = onDay(due, day, every);
+  return until != null && next.isAfter(until) ? null : next;
+}
+
+/// Every payment from [from] to [until], both included.
+List<DateTime> paymentDays(
+  DateTime from, {
+  required int day,
+  required int every,
+  required DateTime until,
+}) {
+  final out = <DateTime>[];
+  DateTime? d = from;
+  while (d != null && !d.isAfter(until) && out.length < 1200) {
+    out.add(d);
+    d = nextPaymentAfter(d, day: day, every: every, until: until);
+  }
+  return out;
+}
+
 // ---- Rates
 
 typedef RateFrom = ({DateTime from, int bps});

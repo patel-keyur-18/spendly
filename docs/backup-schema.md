@@ -632,6 +632,16 @@ half of it: without the plans, a loan would quietly stop moving.
 **Merge**: a plan is only added to an account that has none, so interest is never posted
 twice. Goals match by name and start date together, since next year's goal has the same name.
 
+## v12 — a fixed amount back, and account colours (schema v25)
+
+A version bump because an older app can't read the new plan kind.
+
+- **`plans[].kind`** can be `payout`: fixed payments in and one fixed amount back (an LIC policy,
+  a deposit with a set maturity amount). Its own keys: `paymentEveryMonths` (0 for a single
+  payment), `paymentUntil`, `maturesOn`, `maturesMinor`, `paidOutOn`. Absent = 1 and null.
+- **`accounts[].colorValue`** — the colour picked for the account, whatever its type. Absent =
+  null, the colour of its type.
+
 ## App Lock is never in the payload
 
 Whether App Lock is turned on (`app_lock_enabled` in `Settings`) is excluded from export

@@ -83,6 +83,23 @@ final planReminderCheckProvider = FutureProvider<void>((ref) async {
             body: 'Update its value to keep your balance right.',
             at: nextOnDay(now, 1),
           ),
+        if (p.kind == PlanKind.payout && p.paidOutOn == null) ...[
+          if (!p.autoPay && p.paymentMinor != null && p.nextPaymentDate != null)
+            (
+              id: p.id,
+              title: '${a.name} payment is due',
+              body: 'Open it to record the payment once it is made.',
+              at: p.nextPaymentDate!,
+            ),
+          if (p.maturesOn != null)
+            (
+              // Apart from the payment's own reminder.
+              id: 50000 + p.id,
+              title: '${a.name} is due back today',
+              body: 'Open it to add the money to your account.',
+              at: p.maturesOn!,
+            ),
+        ],
       ],
   ]);
 });

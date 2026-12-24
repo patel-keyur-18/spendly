@@ -29,7 +29,10 @@ export 'backup_crypto.dart' show BackupWrongPasswordException;
 /// v11 (schema v24) added the `plans` payload field (loans and investments)
 /// and the `interest`/`valuation` ledger kinds an older app could not read,
 /// which is why this one is a version bump and not just additive keys.
-const currentBackupVersion = 11;
+///
+/// v12 (schema v25) added the `payout` plan kind, again something an older
+/// app could not read.
+const currentBackupVersion = 12;
 
 class BackupCorruptException implements Exception {
   const BackupCorruptException(this.reason);

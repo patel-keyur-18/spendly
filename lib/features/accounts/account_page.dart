@@ -5,6 +5,7 @@ import '../../core/db/database.dart';
 import '../../core/ui/ui.dart';
 import '../plans/invest_screen.dart';
 import '../plans/loan_screen.dart';
+import '../plans/payout_screen.dart';
 import '../plans/plan_repository.dart';
 import 'account_detail_screen.dart';
 import 'widgets/account_wallet.dart';
@@ -25,6 +26,7 @@ class AccountPage extends ConsumerWidget {
       PlanKind.loan => LoanScreen(account: account, plan: plan!),
       PlanKind.steady ||
       PlanKind.market => InvestScreen(account: account, plan: plan!),
+      PlanKind.payout => PayoutScreen(account: account, plan: plan!),
     };
   }
 }

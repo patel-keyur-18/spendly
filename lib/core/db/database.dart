@@ -25,8 +25,10 @@ enum AccountType { cash, bank, card, wallet, custom }
 /// What an account's automatic growth or repayment follows (schema v24).
 /// [loan]: interest is added to what is owed and an EMI pays it down.
 /// [steady]: a known interest rate (PPF, a fixed deposit). [market]: worth
-/// whatever the user last said it is (NPS, shares).
-enum PlanKind { loan, steady, market }
+/// whatever the user last said it is (NPS, shares). [payout]: fixed payments
+/// in and one fixed amount back (an LIC policy, a deposit with a set
+/// maturity amount), with no interest to follow in between (schema v25).
+enum PlanKind { loan, steady, market, payout }
 
 /// How a loan's monthly interest is worked out. [floating]: each month on
 /// what is left that month. [fixedYear]: once a year on what is left, then
@@ -157,6 +159,10 @@ class Accounts extends Table {
   /// alongside [customTypeName].
   IntColumn get customTypeColorValue => integer().nullable()();
 
+  /// ARGB int the user picked for this account, whatever its type (schema
+  /// v25). Null = the colour of its type, or [customTypeColorValue].
+  IntColumn get colorValue => integer().nullable()();
+
   /// Whether this account should be offered first in every account picker
   /// (Quick Add, Transfer, Income) once at least one account has it set
   /// (schema v23) — independent of [isDefault]: no "at most one" invariant,
@@ -249,6 +255,19 @@ class AccountPlans extends Table {
   BoolColumn get remindToUpdate =>
       boolean().withDefault(const Constant(false))();
   IntColumn get estimateBps => integer().nullable()();
+
+  /// [PlanKind.payout] (schema v25). Months between payments, 0 for a single
+  /// one; every other kind pays monthly. [paymentUntil] is the day of the last
+  /// payment.
+  IntColumn get paymentEveryMonths =>
+      integer().withDefault(const Constant(1))();
+  DateTimeColumn get paymentUntil => dateTime().nullable()();
+
+  /// [PlanKind.payout]: when the money comes back and how much, then the day
+  /// it really did.
+  DateTimeColumn get maturesOn => dateTime().nullable()();
+  IntColumn get maturesMinor => integer().nullable()();
+  DateTimeColumn get paidOutOn => dateTime().nullable()();
 
   /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
   TextColumn get externalId =>
@@ -578,7 +597,7 @@ class AppDatabase extends _$AppDatabase {
   /// three times already for exactly this reason (see the fixes this comment
   /// shipped with).
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -856,6 +875,22 @@ class AppDatabase extends _$AppDatabase {
         await add('savings_goals', savingsGoals, savingsGoals.outcome);
         await add('savings_goals', savingsGoals, savingsGoals.carriedFromId);
         await m.createTable(accountPlans);
+      }
+      if (from < 25) {
+        // Account colours and plans that pay a fixed amount back. Additive:
+        // nullable or defaulted, so nothing already saved reads differently.
+        // Same createTable trap as above.
+        Future<void> add(String table, TableInfo t, GeneratedColumn c) async {
+          if (!await _hasColumn(table, c.$name)) await m.addColumn(t, c);
+        }
+
+        await add('accounts', accounts, accounts.colorValue);
+        const plans = 'account_plans';
+        await add(plans, accountPlans, accountPlans.paymentEveryMonths);
+        await add(plans, accountPlans, accountPlans.paymentUntil);
+        await add(plans, accountPlans, accountPlans.maturesOn);
+        await add(plans, accountPlans, accountPlans.maturesMinor);
+        await add(plans, accountPlans, accountPlans.paidOutOn);
       }
     },
   );

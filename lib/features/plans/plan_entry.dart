@@ -8,6 +8,7 @@ import '../../core/ui/ui.dart';
 import '../ledger/income_screen.dart' show showIncomeEditSheet;
 import '../ledger/ledger_repository.dart';
 import '../ledger/transfer_screen.dart' show showTransferEditSheet;
+import 'entry_sheet.dart';
 
 /// One income, transfer, interest or value-update row on an account's page.
 /// Tap to change it.
@@ -73,7 +74,11 @@ class LedgerTile extends ConsumerWidget {
       ),
       LedgerEntryKind.interest => (
         Icons.percent_rounded,
-        owed ? 'Interest added' : 'Interest',
+        entry.sourceLabel?.isNotEmpty == true
+            ? entry.sourceLabel!
+            : owed
+            ? 'Interest added'
+            : 'Interest',
         'Interest',
         good ? UiPalette.greenFill : const Color(0xFFF43F5E),
       ),
@@ -130,7 +135,7 @@ class LedgerTile extends ConsumerWidget {
           if (editable)
             UiOption(
               icon: Icons.edit_rounded,
-              title: 'Change the amount',
+              title: 'Change the amount or date',
               subtitle: 'If your bank says something else',
               onTap: () => Navigator.of(sheet).pop('edit'),
             ),
@@ -147,16 +152,29 @@ class LedgerTile extends ConsumerWidget {
     if (choice == null || !context.mounted) return;
     final repo = ref.read(ledgerRepositoryProvider);
     if (choice == 'edit') {
-      final amount = await showUiAmountSheet(
+      final now = DateTime.now();
+      final answer = await showEntrySheet(
         context,
-        initial: entry.amount.abs(),
         title: title,
-        action: 'Save',
+        amount: entry.amount.abs(),
+        date: entry.date,
+        first: DateTime(now.year - 40, now.month),
+        last: now,
       );
-      if (amount == null || amount.minor <= 0) return;
+      if (answer == null || answer.amount.minor <= 0) return;
+      final (:amount, :date) = answer;
       await repo.update(
         entry.id,
         amount: entry.amountMinor < 0 ? Money.fromMinor(-amount.minor) : amount,
+        // The same time of day: it tells the app's own entries apart.
+        date: DateTime(
+          date.year,
+          date.month,
+          date.day,
+          entry.date.hour,
+          entry.date.minute,
+          entry.date.second,
+        ),
       );
       return;
     }

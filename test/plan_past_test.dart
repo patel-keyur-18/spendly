@@ -25,7 +25,7 @@ void main() {
     int payment = 2022900,
     List<Movement> moves = const [],
     Map<DateTime, PastEdit> edits = const {},
-  }) => (
+  }) => PastInput(
     kind: PlanKind.loan,
     mode: mode,
     rates: [(from: DateTime(2020), bps: 790)],
@@ -51,7 +51,7 @@ void main() {
     int payment = 1250000,
     List<Movement> moves = const [],
     Map<DateTime, PastEdit> edits = const {},
-  }) => (
+  }) => PastInput(
     kind: PlanKind.steady,
     mode: InterestMode.floating,
     rates: [(from: DateTime(2020), bps: 710)],
@@ -110,8 +110,8 @@ void main() {
         loan(
           opening: -100000000,
           edits: {
-            DateTime(2025, 8): (paid: 0, interest: null, worth: null),
-            DateTime(2025, 9): (paid: 4000000, interest: 700000, worth: null),
+            DateTime(2025, 8): const PastEdit(paid: 0),
+            DateTime(2025, 9): const PastEdit(paid: 4000000, interest: 700000),
           },
         ),
       );
@@ -173,7 +173,7 @@ void main() {
     });
 
     test('market: known values explain the growth between them', () {
-      final PastInput p = (
+      final PastInput p = PastInput(
         kind: PlanKind.market,
         mode: InterestMode.floating,
         rates: const [],
@@ -188,9 +188,7 @@ void main() {
         opening: 0,
         target: 15000000,
         moves: const [],
-        edits: {
-          DateTime(2026, 6): (paid: null, interest: null, worth: 6600000),
-        },
+        edits: {DateTime(2026, 6): const PastEdit(worth: 6600000)},
         known: [(date: DateTime(2026, 12, 1, 14), worth: 13500000)],
       );
       final past = fillPast(p);
@@ -312,11 +310,7 @@ void main() {
       expect(await db.select(db.ledgerEntries).get(), hasLength(19));
 
       await save(
-        fillPast(
-          loan(
-            edits: {DateTime(2025, 8): (paid: 0, interest: null, worth: null)},
-          ),
-        ),
+        fillPast(loan(edits: {DateTime(2025, 8): const PastEdit(paid: 0)})),
       );
       final two = await db.select(db.expenses).get();
       expect(two, hasLength(18));
@@ -347,8 +341,8 @@ void main() {
       'what was changed by hand is recognised, the rest stays free',
       () async {
         final edits = {
-          DateTime(2025, 8): (paid: 0, interest: null, worth: null),
-          DateTime(2026, 1): (paid: null, interest: 555500, worth: null),
+          DateTime(2025, 8): const PastEdit(paid: 0),
+          DateTime(2026, 1): const PastEdit(interest: 555500),
         };
         final p = fillPast(loan(edits: edits));
         await save(p);

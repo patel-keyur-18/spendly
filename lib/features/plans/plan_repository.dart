@@ -14,6 +14,30 @@ extension PlanRowX on AccountPlanRow {
 
   /// The rate in force on [day], in basis points.
   int bpsOn(DateTime day) => rateOn(rateList, day);
+
+  /// What a loan charges on [day] with [owed] left just before it, and what
+  /// the rest of that loan year is worked out on.
+  ({int amount, int base}) loanInterest(int owed, DateTime day) {
+    final newYear = periodsPosted % 12 == 0 || yearBaseMinor == 0;
+    final base = newYear ? owed : yearBaseMinor;
+    final onWhat = interestMode == InterestMode.fixedYear && owed > 0
+        ? base
+        : owed;
+    return (amount: monthInterest(onWhat, bpsOn(day)), base: base);
+  }
+
+  /// The payment after the one due on [due]; null when that was the last.
+  DateTime? paymentAfter(DateTime due) => nextPaymentAfter(
+    due,
+    day: paymentDay,
+    every: kind == PlanKind.payout ? paymentEveryMonths : 1,
+    until: kind == PlanKind.payout ? paymentUntil : null,
+  );
+
+  /// Whether interest recorded on [day] by hand is the one that is due next,
+  /// so it isn't added a second time.
+  bool isNextInterest(DateTime day) =>
+      nextInterestDate != null && monthOf(day) == monthOf(nextInterestDate!);
 }
 
 /// An account's dated balance changes, oldest first, with its opening
@@ -119,9 +143,10 @@ class PlanRepository {
           _db.accountPlans,
         )..where((p) => p.id.equals(planId))).getSingleOrNull();
         if (plan == null) return made;
-        final interest = plan.kind == PlanKind.market
-            ? null
-            : plan.nextInterestDate;
+        final interest = switch (plan.kind) {
+          PlanKind.loan || PlanKind.steady => plan.nextInterestDate,
+          PlanKind.market || PlanKind.payout => null,
+        };
         final payment = plan.autoPay && plan.paymentMinor != null
             ? plan.nextPaymentDate
             : null;
@@ -148,20 +173,14 @@ class PlanRepository {
     final h = await history(plan.accountId);
     final int amount;
     if (plan.kind == PlanKind.loan) {
-      final before = DateTime(due.year, due.month, due.day - 1);
-      final owed = math.max(0, -balanceOn(h.opening, h.moves, before));
-      final newYear = plan.periodsPosted % 12 == 0 || plan.yearBaseMinor == 0;
-      final base = newYear ? owed : plan.yearBaseMinor;
-      final onWhat = plan.interestMode == InterestMode.fixedYear && owed > 0
-          ? base
-          : owed;
-      amount = -monthInterest(onWhat, plan.bpsOn(due));
+      final charge = plan.loanInterest(await _owedBefore(plan, h, due), due);
+      amount = -charge.amount;
       await _write(
         plan,
         AccountPlansCompanion(
           nextInterestDate: Value(onDay(due, plan.interestDay, 1)),
           periodsPosted: Value(plan.periodsPosted + 1),
-          yearBaseMinor: Value(base),
+          yearBaseMinor: Value(charge.base),
         ),
       );
     } else {
@@ -199,6 +218,145 @@ class PlanRepository {
     return true;
   }
 
+  /// What was owed going into [day]. A correction made that day counts: it
+  /// says what was really owed, as when a loan is set up on its interest day.
+  Future<int> _owedBefore(
+    AccountPlanRow plan,
+    AccountHistory h,
+    DateTime day,
+  ) async {
+    final corrected =
+        await (_db.select(_db.ledgerEntries)..where(
+              (l) =>
+                  l.accountId.equals(plan.accountId) &
+                  l.kind.equalsValue(LedgerEntryKind.valuation) &
+                  l.date.isBetweenValues(
+                    dayOf(day),
+                    DateTime(day.year, day.month, day.day, 23, 59, 59),
+                  ),
+            ))
+            .get();
+    final before = DateTime(day.year, day.month, day.day - 1);
+    return math.max(
+      0,
+      -balanceOn(h.opening, h.moves, before) -
+          corrected.fold(0, (s, l) => s + l.amountMinor),
+    );
+  }
+
+  /// Records interest the user typed in, on [day]. In the month the next one
+  /// is due it stands for that one; otherwise it is one more entry.
+  Future<void> addInterest(
+    int accountId,
+    Money amount,
+    DateTime day,
+  ) => _db.transaction(() async {
+    final plan = await forAccount(accountId);
+    if (plan == null || amount.minor <= 0) return;
+    final loan = plan.kind == PlanKind.loan;
+    final next = plan.nextInterestDate;
+    if (next != null) {
+      final stands = plan.isNextInterest(day);
+      final first = DateTime(day.year, day.month);
+      final others =
+          await (_db.select(_db.ledgerEntries)..where(
+                (l) =>
+                    l.accountId.equals(accountId) &
+                    l.kind.equalsValue(LedgerEntryKind.interest) &
+                    l.date.isBiggerOrEqualValue(first) &
+                    l.date.isSmallerThanValue(
+                      DateTime(day.year, day.month + 1),
+                    ),
+              ))
+              .get();
+      // A month that was missed still counts towards the loan's year.
+      if (stands || (loan && others.isEmpty)) {
+        final base = loan
+            ? plan
+                  .loanInterest(
+                    await _owedBefore(plan, await history(accountId), day),
+                    day,
+                  )
+                  .base
+            : null;
+        await _write(
+          plan,
+          AccountPlansCompanion(
+            nextInterestDate: stands
+                ? Value(
+                    onDay(next, plan.interestDay, loan ? 1 : plan.everyMonths),
+                  )
+                : const Value.absent(),
+            interestFrom: stands && !loan
+                ? Value(DateTime(next.year, next.month + 1))
+                : const Value.absent(),
+            periodsPosted: Value(plan.periodsPosted + 1),
+            yearBaseMinor: base == null ? const Value.absent() : Value(base),
+          ),
+        );
+      }
+    }
+    await _db
+        .into(_db.ledgerEntries)
+        .insert(
+          LedgerEntriesCompanion.insert(
+            amountMinor: loan ? -amount.minor : amount.minor,
+            date: DateTime(day.year, day.month, day.day, 9),
+            kind: const Value(LedgerEntryKind.interest),
+            accountId: Value(accountId),
+          ),
+        );
+  });
+
+  /// The money of a [PlanKind.payout] plan came back: [amount] goes to [to],
+  /// and what it is above (or below) what was put in becomes one entry.
+  /// Nothing more is paid in after that.
+  Future<void> payOut(
+    int accountId,
+    Money amount,
+    DateTime day, {
+    required int to,
+  }) => _db.transaction(() async {
+    final plan = await forAccount(accountId);
+    if (plan == null || amount.minor <= 0) return;
+    final h = await history(accountId);
+    final held = h.moves.fold(h.opening, (s, m) => s + m.delta);
+    final at = DateTime(day.year, day.month, day.day, 9);
+    if (amount.minor != held) {
+      await _db
+          .into(_db.ledgerEntries)
+          .insert(
+            LedgerEntriesCompanion.insert(
+              amountMinor: amount.minor - held,
+              date: at,
+              kind: const Value(LedgerEntryKind.interest),
+              sourceLabel: Value(
+                amount.minor > held ? 'Gain at the end' : 'Loss at the end',
+              ),
+              accountId: Value(accountId),
+            ),
+          );
+    }
+    await _db
+        .into(_db.ledgerEntries)
+        .insert(
+          LedgerEntriesCompanion.insert(
+            amountMinor: amount.minor,
+            date: at.add(const Duration(minutes: 1)),
+            kind: const Value(LedgerEntryKind.transfer),
+            accountId: Value(accountId),
+            counterAccountId: Value(to),
+          ),
+        );
+    await _write(
+      plan,
+      AccountPlansCompanion(
+        paidOutOn: Value(dayOf(day)),
+        nextPaymentDate: const Value(null),
+      ),
+    );
+  });
+
   Future<bool> _pay(
     AccountPlanRow plan,
     AccountRow account,
@@ -206,9 +364,7 @@ class PlanRepository {
   ) async {
     await _write(
       plan,
-      AccountPlansCompanion(
-        nextPaymentDate: Value(onDay(due, plan.paymentDay, 1)),
-      ),
+      AccountPlansCompanion(nextPaymentDate: Value(plan.paymentAfter(due))),
     );
     var amount = plan.paymentMinor!;
     if (plan.kind == PlanKind.loan) {
@@ -304,9 +460,7 @@ class PlanRepository {
       await _write(
         plan,
         AccountPlansCompanion(
-          nextPaymentDate: Value(
-            onDay(plan.nextPaymentDate!, plan.paymentDay, 1),
-          ),
+          nextPaymentDate: Value(plan.paymentAfter(plan.nextPaymentDate!)),
         ),
       );
     }
@@ -464,9 +618,9 @@ class PlanRepository {
               toAccountId: Value(accountId),
             ),
           ),
-      change: (id, minor) =>
+      change: (id, m) =>
           (_db.update(_db.expenses)..where((e) => e.id.equals(id))).write(
-            ExpensesCompanion(amountMinor: Value(minor)),
+            ExpensesCompanion(amountMinor: Value(m.delta), date: Value(m.date)),
           ),
       remove: (id) async {
         await (_db.delete(
@@ -498,9 +652,12 @@ class PlanRepository {
               ),
             ),
           ),
-      change: (id, minor) =>
+      change: (id, m) =>
           (_db.update(_db.ledgerEntries)..where((l) => l.id.equals(id))).write(
-            LedgerEntriesCompanion(amountMinor: Value(minor)),
+            LedgerEntriesCompanion(
+              amountMinor: Value(m.delta),
+              date: Value(m.date),
+            ),
           ),
       remove: (id) =>
           (_db.delete(_db.ledgerEntries)..where((l) => l.id.equals(id))).go(),
@@ -518,15 +675,20 @@ class PlanRepository {
 
     await (_db.update(_db.accounts)..where((a) => a.id.equals(accountId)))
         .write(AccountsCompanion(openingBalanceMinor: Value(past.opening)));
-    final loan = plan.kind == PlanKind.loan;
     await _write(
       plan,
       AccountPlansCompanion(
-        startDate: Value(
-          loan ? onDay(first, plan.interestDay, -1) : monthOf(first),
-        ),
+        startDate: Value(switch (plan.kind) {
+          PlanKind.loan => onDay(first, plan.interestDay, -1),
+          PlanKind.payout => onDay(first, plan.paymentDay),
+          PlanKind.steady || PlanKind.market => monthOf(first),
+        }),
         startBalanceMinor: Value(past.opening.abs()),
-        rates: Value(plan.kind == PlanKind.market ? '' : formatRates(rates)),
+        rates: Value(
+          plan.kind == PlanKind.loan || plan.kind == PlanKind.steady
+              ? formatRates(rates)
+              : '',
+        ),
         periodsPosted: Value(past.periods),
         yearBaseMinor: Value(past.yearBase),
         // The history says it now.
@@ -535,25 +697,37 @@ class PlanRepository {
     );
   });
 
-  /// Makes the rows [had] into [want], matching them by their moment and
-  /// writing only what differs.
+  /// Makes the rows [had] into [want], matching them by their moment, then by
+  /// their month for one that moved, and writing only what differs.
   Future<void> _settle({
     required Map<int, (DateTime, int)> had,
     required List<Movement> want,
     required Future<Object?> Function(Movement) add,
-    required Future<Object?> Function(int id, int minor) change,
+    required Future<Object?> Function(int id, Movement) change,
     required Future<Object?> Function(int id) remove,
   }) async {
     final left = {...had};
+    final moved = <Movement>[];
     for (final m in want) {
       final match = left.entries
           .where((e) => e.value.$1.isAtSameMomentAs(m.date))
           .firstOrNull;
       if (match == null) {
+        moved.add(m);
+      } else {
+        left.remove(match.key);
+        if (match.value.$2 != m.delta) await change(match.key, m);
+      }
+    }
+    for (final m in moved) {
+      final match = left.entries
+          .where((e) => monthOf(e.value.$1) == monthOf(m.date))
+          .firstOrNull;
+      if (match == null) {
         await add(m);
       } else {
         left.remove(match.key);
-        if (match.value.$2 != m.delta) await change(match.key, m.delta);
+        await change(match.key, m);
       }
     }
     for (final id in left.keys) {

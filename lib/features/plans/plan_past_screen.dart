@@ -9,11 +9,11 @@ import '../../core/money/money.dart';
 import '../../core/ui/ui.dart';
 import '../accounts/account_look.dart';
 import '../accounts/account_repository.dart';
+import 'entry_sheet.dart';
 import 'month_picker.dart';
 import 'plan_look.dart';
 import 'plan_math.dart';
 import 'plan_past.dart';
-import 'plan_providers.dart';
 import 'plan_repository.dart';
 import 'plan_setup.dart';
 
@@ -137,6 +137,7 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
 
   bool get _loan => _plan!.kind == PlanKind.loan;
   bool get _market => _plan!.kind == PlanKind.market;
+  bool get _payout => _plan!.kind == PlanKind.payout;
 
   @override
   void initState() {
@@ -202,7 +203,9 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
           ? account.openingBalanceMinor.abs()
           : null;
     } else {
-      _first = _loan
+      _first = _payout
+          ? monthOf(plan.startDate)
+          : _loan
           ? DateTime(_today.year - 1, _today.month)
           : DateTime(_today.month >= 4 ? _today.year - 1 : _today.year - 2, 4);
     }
@@ -248,12 +251,19 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
       return out;
     }
 
+    Map<DateTime, DateTime> days(Iterable<Movement> moves) => {
+      for (final m in moves) monthOf(m.date): dayOf(m.date),
+    };
+    final interest = [
+      for (final l in had.interest) (date: l.date, delta: l.amountMinor),
+    ];
+
     Map<DateTime, PastEdit> read(int? opening) => readPast(
       _input(opening: opening),
       paid: byMonth(made),
-      interest: byMonth([
-        for (final l in had.interest) (date: l.date, delta: l.amountMinor),
-      ]),
+      interest: byMonth(interest),
+      paidOn: days(made),
+      interestOn: days(interest),
       knownFrom: plan.startDate,
     );
     if (_filled) {
@@ -321,13 +331,15 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
 
   PastInput _input({required int? opening}) {
     final plan = _plan!;
-    return (
+    return PastInput(
       kind: plan.kind,
       mode: plan.interestMode,
       rates: _rates,
       first: _first,
       payment: _payment,
       payDay: _loan ? plan.interestDay : plan.paymentDay,
+      payEvery: _payout ? plan.paymentEveryMonths : 1,
+      payUntil: _payout ? plan.paymentUntil : null,
       interestDay: plan.interestDay,
       everyMonths: plan.everyMonths,
       nextInterest: plan.nextInterestDate,
@@ -444,7 +456,7 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
                 'What it was worth',
                 m.worth == null
                     ? 'At the end of the month, if you know'
-                    : rupees(m.worth!).show(),
+                    : '${rupees(m.worth!).show()} on ${dayLabel(m.worthOn!)}',
               ),
             if (edited)
               option(
@@ -459,34 +471,72 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
     );
     if (what == null || !mounted) return;
     final name = DateFormat('MMMM').format(m.month);
+    final end = DateTime(m.month.year, m.month.month + 1, 0);
+    final last = end.isAfter(_today) ? _today : end;
+
+    /// Asks for an amount and a day of this month. What wasn't changed goes on
+    /// being worked out.
+    Future<void> ask(
+      String title, {
+      required int amount,
+      required DateTime on,
+      required PastEdit Function(PastEdit e, int? amount, DateTime? on) then,
+      required (int?, DateTime?) Function(PastEdit e) was,
+    }) async {
+      final answer = await showEntrySheet(
+        context,
+        title: title,
+        amount: Money.fromMinor(amount),
+        date: on,
+        first: m.month,
+        last: last,
+        action: 'Use this',
+      );
+      if (answer == null || !mounted) return;
+      setState(
+        () => _edit(m.month, (e) {
+          final (wasAmount, wasOn) = was(e);
+          return then(
+            e,
+            answer.amount.minor == amount ? wasAmount : answer.amount.minor,
+            answer.date == dayOf(on) ? wasOn : answer.date,
+          );
+        }),
+      );
+    }
+
     switch (what) {
       case 'paid':
-        await _ask(
+        await ask(
           _loan ? 'EMI paid in $name' : 'Put in during $name',
-          m.paid,
-          (v) => _edit(
-            m.month,
-            (e) => (paid: v, interest: e.interest, worth: e.worth),
-          ),
+          amount: m.paid,
+          on: m.payOn!,
+          then: (e, amount, on) => e.withPaid(amount, on),
+          was: (e) => (e.paid, e.paidOn),
         );
       case 'interest':
-        await _ask(
+        await ask(
           'Interest in $name',
-          m.interest,
-          (v) => _edit(
-            m.month,
-            (e) => (paid: e.paid, interest: v, worth: e.worth),
-          ),
+          amount: m.interest,
+          on: m.interestOn!,
+          then: (e, amount, on) => e.withInterest(amount, on),
+          was: (e) => (e.interest, e.interestOn),
         );
       case 'worth':
-        await _ask(
-          'Worth at the end of $name',
-          m.worth ?? 0,
-          (v) => _edit(
-            m.month,
+        await ask(
+          'Worth in $name',
+          amount: m.worth ?? 0,
+          on: m.worthOn ?? last,
+          then: (e, amount, on) {
+            // A date alone needs the value it was known by.
+            final v = amount ?? (on == null ? null : m.worth);
             // Nothing typed means it isn't known after all.
-            (e) => (paid: e.paid, interest: e.interest, worth: v > 0 ? v : -1),
-          ),
+            return e.withWorth(
+              v == null || v > 0 ? v : -1,
+              v == null ? null : on,
+            );
+          },
+          was: (e) => (e.worth, e.worthOn),
         );
       case 'reset':
         setState(() => _edit(m.month, (_) => noEdit));
@@ -507,7 +557,8 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
           asSpending: _loan && _spending,
           linked: [for (final e in _twins) e.id],
         );
-    ref.invalidate(planCatchUpProvider);
+    // Anything already due, today's included, goes in before the page shows.
+    await ref.read(planRepositoryProvider).catchUp(DateTime.now());
     if (!mounted) return;
     setState(() => _done = true);
     await closeAfterTick<void>(context);
@@ -565,6 +616,8 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
                             ? '$count earlier EMI${count == 1 ? '' : 's'}'
                             : count == 0
                             ? 'Nothing put in yet'
+                            : _payout
+                            ? '$count payment${count == 1 ? '' : 's'} so far'
                             : 'Put in over $count '
                                   'month${count == 1 ? '' : 's'}',
                         style: inter(13, 18, color: ui.dim),
@@ -615,13 +668,18 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
             _loan
                 ? 'This fills in how ${_account.name} got to $today today. '
                       'Your other accounts stay as they are.'
-                : 'This fills in how ${_account.name} grew to $today. '
+                : 'This fills in how ${_account.name} '
+                      '${_payout ? 'got' : 'grew'} to $today. '
                       'Your other accounts stay as they are.',
             style: inter(14, 20, color: ui.dim),
           ),
         ),
         PlanStepper(
-          label: _loan ? 'First EMI' : 'First month you put money in',
+          label: _loan
+              ? 'First EMI'
+              : _payout
+              ? 'First payment'
+              : 'First month you put money in',
           value: monthLabel(_first),
           wide: true,
           onStep: (by) => _moveFirst(DateTime(_first.year, _first.month + by)),
@@ -653,16 +711,24 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
               ),
             ),
             PlanRow(
-              title: _loan ? 'EMI then' : 'You put in each month',
+              title: _loan
+                  ? 'EMI then'
+                  : _payout
+                  ? 'Each payment'
+                  : 'You put in each month',
               subtitle: 'One month was different? Change it below',
               value: _payment == 0 ? 'Nothing' : rupees(_payment).show(),
               onTap: () => _ask(
-                _loan ? 'EMI in those months' : 'Put in each month',
+                _loan
+                    ? 'EMI in those months'
+                    : _payout
+                    ? 'Each payment'
+                    : 'Put in each month',
                 _payment,
                 (v) => _payment = v,
               ),
             ),
-            if (!_market)
+            if (!_market && !_payout)
               PlanRow(
                 title: 'Interest a year then',
                 subtitle: 'For the months before Spendly',
@@ -784,7 +850,7 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
                           leading: null,
                           title: DateFormat('MMMM').format(m.month),
                           subtitle: _monthLine(m),
-                          subtitleColor: _edits.containsKey(m.month)
+                          subtitleColor: _edits[m.month]?.hasAmount == true
                               ? ui.primaryText
                               : null,
                           amount: m.paid + m.logged == 0
@@ -815,7 +881,13 @@ class _PlanPastScreenState extends ConsumerState<PlanPastScreen> {
     final parts = [
       if (m.interest > 0) '${rupees(m.interest).show()} interest',
       if (m.worth != null) 'Worth ${rupees(m.worth!).show()}',
-      if (_edits.containsKey(m.month)) 'changed by you',
+      if (_edits[m.month] case final e?)
+        if (e.hasAmount)
+          'changed by you'
+        else if (e.paidOn != null && m.paid > 0)
+          '${_loan ? 'paid' : 'put in'} on ${dayLabel(e.paidOn!)}'
+        else if (e.interestOn != null)
+          'on ${dayLabel(e.interestOn!)}',
     ];
     return parts.isEmpty
         ? '${rupees(m.left.abs()).show()} ${_loan ? 'left' : 'in it'}'

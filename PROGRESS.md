@@ -1574,3 +1574,19 @@ Decided while building:
 
 Known, unchanged since before the redesign: the weekly trend chart in Custom report has at most
 twelve bars, so a whole year puts everything after the eleventh week into the last one.
+
+### After trying it on a phone (2026-12-24)
+
+- [x] Interest set to today's day is added today. It used to wait a month: the first day was taken
+      as the first one *after* today. A new loan now asks "Starting: today or next month". Saving
+      also adds what is due straight away rather than leaving it to the check on launch.
+- [x] "Add interest" on loans and interest-earning investments, with amount and date. In the
+      month the next one is due it stands for that one; a missed month is pointed out.
+- [x] A third way an investment can work, "Fixed amount back" (`PlanKind.payout`, schema v25,
+      backup v12): LIC and other policies, or an FD with a maturity amount. No interest anywhere:
+      what you pay, how often, for how long, and what comes back when. `payout_form.dart`,
+      `payout_screen.dart`.
+- [x] Earlier months and What happened: the date can be changed as well as the amount
+      (`entry_sheet.dart`). A date stays in its month and never changes an amount.
+- [x] A colour for every account (`accounts.color_value`), same picker as categories.
+

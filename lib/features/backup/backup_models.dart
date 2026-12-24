@@ -122,6 +122,7 @@ class BackupAccount {
     this.customTypeName,
     this.customTypeIcon,
     this.customTypeColorValue,
+    this.colorValue,
     this.isFrequent = false,
     this.isInvestment = false,
   });
@@ -156,6 +157,10 @@ class BackupAccount {
   final String? customTypeName;
   final String? customTypeIcon;
   final int? customTypeColorValue;
+
+  /// The account's own colour (schema v25). Additive; absent = null, the
+  /// colour of its type.
+  final int? colorValue;
 
   /// Additive field (schema v23) — no backup version bump, same pattern as
   /// `includeInNetWorth`/`isLiability`. Restored verbatim by both Merge and
@@ -200,6 +205,7 @@ class BackupAccount {
     customTypeName: row.customTypeName,
     customTypeIcon: row.customTypeIcon,
     customTypeColorValue: row.customTypeColorValue,
+    colorValue: row.colorValue,
     isFrequent: row.isFrequent,
     isInvestment: row.isInvestment,
   );
@@ -224,6 +230,7 @@ class BackupAccount {
     customTypeName: j['customTypeName'] as String?,
     customTypeIcon: j['customTypeIcon'] as String?,
     customTypeColorValue: j['customTypeColorValue'] as int?,
+    colorValue: j['colorValue'] as int?,
     // Pre-v23 files have no "isFrequent" key; absent = false.
     isFrequent: j['isFrequent'] as bool? ?? false,
     isInvestment:
@@ -249,6 +256,7 @@ class BackupAccount {
     'customTypeName': customTypeName,
     'customTypeIcon': customTypeIcon,
     'customTypeColorValue': customTypeColorValue,
+    'colorValue': colorValue,
     'isFrequent': isFrequent,
     'isInvestment': isInvestment,
   };
@@ -272,6 +280,7 @@ class BackupAccount {
         customTypeName: Value(customTypeName),
         customTypeIcon: Value(customTypeIcon),
         customTypeColorValue: Value(customTypeColorValue),
+        colorValue: Value(colorValue),
         isFrequent: Value(isFrequent),
         isInvestment: Value(isInvestment),
         externalId: externalId == null
@@ -296,6 +305,7 @@ class BackupAccount {
     customTypeName: Value(customTypeName),
     customTypeIcon: Value(customTypeIcon),
     customTypeColorValue: Value(customTypeColorValue),
+    colorValue: Value(colorValue),
     isFrequent: Value(isFrequent),
     isInvestment: Value(isInvestment),
     externalId: externalId == null ? const Value.absent() : Value(externalId),
@@ -1092,6 +1102,12 @@ class BackupPlan {
       earnedBeforeMinor: j['earnedBeforeMinor'] as int,
       remindToUpdate: j['remindToUpdate'] as bool,
       estimateBps: j['estimateBps'] as int?,
+      // Backup v12 (schema v25).
+      paymentEveryMonths: j['paymentEveryMonths'] as int? ?? 1,
+      paymentUntil: _date(j['paymentUntil']),
+      maturesOn: _date(j['maturesOn']),
+      maturesMinor: j['maturesMinor'] as int?,
+      paidOutOn: _date(j['paidOutOn']),
       externalId: j['externalId'] as String?,
     ),
   );
@@ -1120,6 +1136,11 @@ class BackupPlan {
     'earnedBeforeMinor': row.earnedBeforeMinor,
     'remindToUpdate': row.remindToUpdate,
     'estimateBps': row.estimateBps,
+    'paymentEveryMonths': row.paymentEveryMonths,
+    'paymentUntil': row.paymentUntil?.toIso8601String(),
+    'maturesOn': row.maturesOn?.toIso8601String(),
+    'maturesMinor': row.maturesMinor,
+    'paidOutOn': row.paidOutOn?.toIso8601String(),
     'externalId': row.externalId,
   };
 

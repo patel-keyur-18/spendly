@@ -10,15 +10,18 @@ import '../accounts/account_repository.dart';
 import '../ledger/account_balance_provider.dart';
 import '../ledger/ledger_repository.dart'
     show growthTotalsByAccountRangeProvider;
+import 'payout_form.dart';
+import 'payout_screen.dart' show backAgainst;
 import 'plan_look.dart';
 import 'plan_math.dart';
+import 'plan_past.dart';
 import 'plan_past_screen.dart';
 import 'plan_providers.dart';
 import 'plan_repository.dart';
 import 'plan_setup.dart';
 
-/// How an investment grows: a known interest rate, or a value the user
-/// updates.
+/// How an investment grows: a known interest rate, a value the user updates,
+/// or a fixed amount that comes back at the end.
 class InvestSetupScreen extends ConsumerStatefulWidget {
   const InvestSetupScreen({super.key, required this.account, this.plan});
 
@@ -48,9 +51,15 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
   /// Whether interest counts from the start of the current period rather than
   /// from this month (a new plan), or a changed rate does (an existing one).
   late bool _fromStart = _was == null;
-  late int? _deposit = _was?.autoPay == true ? _was!.paymentMinor : null;
-  late int _depositDay = _was?.paymentDay ?? 5;
+  late int? _deposit = _was?.autoPay == true && _was!.kind != PlanKind.payout
+      ? _was.paymentMinor
+      : null;
+  late int _depositDay = _was == null || _was.kind == PlanKind.payout
+      ? 5
+      : _was.paymentDay;
   late int? _from = _was?.payFromAccountId;
+  late final _payout = PayoutDraft(_today, _was);
+  late bool _payForMe = _was?.kind == PlanKind.payout ? _was!.autoPay : true;
   late bool _remind = _was?.remindToUpdate ?? true;
   late int? _estimate = _was?.estimateBps;
 
@@ -63,6 +72,11 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
   PlanKind _guess() {
     final name = '${widget.account.name} ${widget.account.customTypeName}'
         .toLowerCase();
+    if (RegExp(
+      r'\b(lic|policy|insurance|endowment|money back|jeevan)\b',
+    ).hasMatch(name)) {
+      return PlanKind.payout;
+    }
     return RegExp(
           r'\b(nps|shares?|stocks?|mutual|funds?|equity|sip|elss|gold|demat|'
           r'crypto)\b',
@@ -155,7 +169,10 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
             ?.id;
     final from = accounts[_from];
 
-    final value = _valueTyped ?? balance;
+    final payout = _kind == PlanKind.payout;
+    // A policy that isn't in yet: what was paid follows from its dates.
+    final paid = _payout.made.length * (_payout.each ?? 0);
+    final value = _valueTyped ?? (payout && balance == 0 ? paid : balance);
     final putIn =
         _putInTyped ??
         (balance - growth - (_was?.earnedBeforeMinor ?? 0)).clamp(0, 1 << 60);
@@ -189,16 +206,18 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  steady
+                  payout
+                      ? 'You get back on ${fullDay(_payout.matures)}'
+                      : steady
                       ? 'Next interest, ${dayLabel(_credit)}'
                       : 'You update the value',
                   style: inter(13, 18, color: ui.dim),
                 ),
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: steady
+                  child: steady || payout
                       ? RollingText(
-                          rupees(expected).show(),
+                          rupees(payout ? _payout.back ?? 0 : expected).show(),
                           fromZero: false,
                           style: sora(24, 32, color: ui.text),
                         )
@@ -209,53 +228,28 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
                           style: sora(24, 32, color: ui.text),
                         ),
                 ),
+                if (payout && _payout.missing == null)
+                  Text(
+                    backAgainst(_payout.back!, _payout.total),
+                    style: inter(
+                      13,
+                      18,
+                      weight: FontWeight.w600,
+                      color: _payout.back! < _payout.total ? ui.red : ui.green,
+                    ),
+                  ),
               ],
             ),
           ),
           UiCta(
-            label: _earlier ? 'Next, the earlier months' : 'Save',
+            label: _earlier && !payout ? 'Next, the earlier months' : 'Save',
             done: _done,
             onTap: _saving ? null : () => _save(value, balance, putIn, growth),
           ),
         ],
       ),
       children: [
-        PlanAmountCard(
-          account: account,
-          label: steady ? 'In it today' : 'Worth today',
-          amount: rupees(value),
-          onTap: () => _editAmount(
-            steady ? 'In it today' : 'Worth today',
-            value,
-            (v) => _valueTyped = v,
-          ),
-        ),
-        const SizedBox(height: 12),
-        UiSettingsCard(
-          children: [
-            PlanRow(
-              title: 'You put in',
-              subtitle: value == putIn
-                  ? 'The rest shows as what it earned'
-                  : '${rupees((value - putIn).abs()).show()} '
-                        '${value >= putIn ? 'is what it earned' : 'is what it lost'}',
-              value: rupees(putIn).show(),
-              onTap: () => _editAmount(
-                'How much did you put in?',
-                putIn,
-                (v) => _putInTyped = v,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        EarlierMonths(
-          account: account,
-          isNew: _was == null,
-          value: _earlier,
-          onChanged: (v) => setState(() => _earlier = v),
-        ),
-        const UiFormLabel('How does it grow?'),
+        const UiFormLabel('How does it work?'),
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -269,27 +263,137 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
                     color: ui.primaryText,
                   ),
                   title: 'Steady interest',
-                  text: 'PPF, fixed deposits, savings accounts',
+                  text: 'You know the rate, as with a PPF or a fixed deposit',
                   onTap: () => setState(() => _kind = PlanKind.steady),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: PlanChoice(
-                  selected: !steady,
+                  selected: _kind == PlanKind.market,
                   top: Icon(
                     Icons.show_chart_rounded,
                     size: 26,
                     color: ui.primaryText,
                   ),
                   title: 'Market price',
-                  text: 'NPS, shares, mutual funds',
+                  text: 'It goes up and down: NPS, shares, mutual funds',
                   onTap: () => setState(() => _kind = PlanKind.market),
                 ),
               ),
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        PlanChoice(
+          selected: payout,
+          top: Icon(
+            Icons.event_available_rounded,
+            size: 26,
+            color: ui.primaryText,
+          ),
+          title: 'Fixed amount back',
+          text:
+              'You know what you pay and what you get at the end: LIC and '
+              'other policies, or an FD with a maturity amount',
+          onTap: () => setState(() => _kind = PlanKind.payout),
+        ),
+        if (payout) ...[
+          PayoutQuestions(
+            draft: _payout,
+            onChanged: setState,
+            askAmount: _editAmount,
+          ),
+          const UiFormLabel('Paid in so far'),
+          PlanAmountCard(
+            account: account,
+            label: _valueTyped == null && balance == 0 && paid > 0
+                ? '${_payout.made.length} '
+                      'payment${_payout.made.length == 1 ? '' : 's'} by today'
+                : 'Paid in so far',
+            amount: rupees(value),
+            onTap: () =>
+                _editAmount('Paid in so far', value, (v) => _valueTyped = v),
+          ),
+          if (_was?.kind == PlanKind.payout &&
+              _was!.paidOutOn == null &&
+              rows != null &&
+              hasEarlierMonths(id, rows)) ...[
+            const SizedBox(height: 12),
+            EarlierMonths(
+              account: account,
+              isNew: false,
+              value: false,
+              onChanged: (_) {},
+            ),
+          ],
+          if (_payout.next != null) ...[
+            const SizedBox(height: 12),
+            UiSettingsCard(
+              children: [
+                UiSwitchRow(
+                  title: 'Pay it for me',
+                  subtitle: _payForMe
+                      ? 'Recorded by itself, next on '
+                            '${fullDay(_payout.next!)}'
+                      : 'You get a reminder on the day',
+                  value: _payForMe,
+                  onChanged: (v) => setState(() => _payForMe = v),
+                ),
+                PlanRow(
+                  title: 'Paid from',
+                  subtitle: from?.name ?? 'Choose an account',
+                  onTap: () async {
+                    final picked = await pickPayFrom(
+                      context,
+                      accounts: others,
+                      balances: balances,
+                      selected: _from,
+                    );
+                    if (picked != null) setState(() => _from = picked);
+                  },
+                ),
+              ],
+            ),
+          ],
+        ] else ...[
+          const SizedBox(height: 12),
+          PlanAmountCard(
+            account: account,
+            label: steady ? 'In it today' : 'Worth today',
+            amount: rupees(value),
+            onTap: () => _editAmount(
+              steady ? 'In it today' : 'Worth today',
+              value,
+              (v) => _valueTyped = v,
+            ),
+          ),
+          const SizedBox(height: 12),
+          UiSettingsCard(
+            children: [
+              PlanRow(
+                title: 'You put in',
+                subtitle: value == putIn
+                    ? 'The rest shows as what it earned'
+                    : '${rupees((value - putIn).abs()).show()} '
+                          '${value >= putIn ? 'is what it earned' : 'is what it lost'}',
+                value: rupees(putIn).show(),
+                onTap: () => _editAmount(
+                  'How much did you put in?',
+                  putIn,
+                  (v) => _putInTyped = v,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          EarlierMonths(
+            account: account,
+            isNew: _was == null,
+            value: _earlier,
+            onChanged: (v) => setState(() => _earlier = v),
+          ),
+        ],
         if (steady) ...[
           const UiFormLabel('Interest'),
           PlanStepper(
@@ -328,53 +432,55 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
             }),
           ),
         ],
-        const SizedBox(height: 12),
-        UiSettingsCard(
-          children: [
-            if (steady) ...[
-              PlanRow(
-                title: 'On ${dayLabel(_credit)}',
-                subtitle: 'Change the day',
-                onTap: _pickCredit,
-              ),
-              if (_was?.interestFrom == null && starts)
-                UiSwitchRow(
-                  title: 'Count from ${dayLabel(_periodStart)}',
-                  subtitle: 'Off if your bank already added it up to now',
-                  value: _fromStart,
-                  onChanged: (v) => setState(() => _fromStart = v),
+        if (!payout) ...[
+          const SizedBox(height: 12),
+          UiSettingsCard(
+            children: [
+              if (steady) ...[
+                PlanRow(
+                  title: 'On ${dayLabel(_credit)}',
+                  subtitle: 'Change the day',
+                  onTap: _pickCredit,
                 ),
-            ] else ...[
-              UiSwitchRow(
-                title: 'Remind me to update the value',
-                subtitle: 'On the 1st of every month',
-                value: _remind,
-                onChanged: (v) => setState(() => _remind = v),
-              ),
-              UiSwitchRow(
-                title: 'Estimate in between',
-                subtitle: _estimate == null
-                    ? 'Shows a guess, never added to the balance'
-                    : 'Shows ${rateLabel(_estimate!)} a year as a guess, never '
-                          'added to the balance',
-                value: _estimate != null,
-                onChanged: (v) async {
-                  if (!v) return setState(() => _estimate = null);
-                  final bps = await askRate(context, 1000);
-                  if (bps != null) setState(() => _estimate = bps);
-                },
+                if (_was?.interestFrom == null && starts)
+                  UiSwitchRow(
+                    title: 'Count from ${dayLabel(_periodStart)}',
+                    subtitle: 'Off if your bank already added it up to now',
+                    value: _fromStart,
+                    onChanged: (v) => setState(() => _fromStart = v),
+                  ),
+              ] else ...[
+                UiSwitchRow(
+                  title: 'Remind me to update the value',
+                  subtitle: 'On the 1st of every month',
+                  value: _remind,
+                  onChanged: (v) => setState(() => _remind = v),
+                ),
+                UiSwitchRow(
+                  title: 'Estimate in between',
+                  subtitle: _estimate == null
+                      ? 'Shows a guess, never added to the balance'
+                      : 'Shows ${rateLabel(_estimate!)} a year as a guess, never '
+                            'added to the balance',
+                  value: _estimate != null,
+                  onChanged: (v) async {
+                    if (!v) return setState(() => _estimate = null);
+                    final bps = await askRate(context, 1000);
+                    if (bps != null) setState(() => _estimate = bps);
+                  },
+                ),
+              ],
+              PlanRow(
+                title: 'Monthly deposit',
+                subtitle: _deposit == null || from == null
+                    ? 'Moves money in by itself'
+                    : 'From ${from.name}, on ${_dayName(_depositDay)}',
+                value: _deposit == null ? 'Off' : rupees(_deposit!).show(),
+                onTap: () => _editDeposit(others, balances),
               ),
             ],
-            PlanRow(
-              title: 'Monthly deposit',
-              subtitle: _deposit == null || from == null
-                  ? 'Moves money in by itself'
-                  : 'From ${from.name}, on ${_dayName(_depositDay)}',
-              value: _deposit == null ? 'Off' : rupees(_deposit!).show(),
-              onTap: () => _editDeposit(others, balances),
-            ),
-          ],
-        ),
+          ),
+        ],
         if (steady)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
@@ -486,7 +592,96 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
     },
   );
 
+  /// A plan with a fixed amount back. Payments made before today go in with
+  /// their own dates, unless the account already has something in it.
+  Future<void> _savePayout(int value, int balance) async {
+    final d = _payout;
+    final next = d.next;
+    if (d.missing case final why?) {
+      showUiToast(context, why);
+      return;
+    }
+    if (next != null && _from == null) {
+      showUiToast(context, 'Choose the account it is paid from');
+      return;
+    }
+    setState(() => _saving = true);
+    final repo = ref.read(planRepositoryProvider);
+    final h = await repo.history(widget.account.id);
+    final paid = d.made.length * d.each!;
+    final fill =
+        paid > 0 && _valueTyped == null && balance == 0 && h.moves.isEmpty;
+    if (!fill && value != balance) {
+      await correctBalance(ref, widget.account, rupees(value));
+    }
+    // Switched back on: the ones missed until now may well be paid already.
+    final waiting = _was?.kind == PlanKind.payout && !_was!.autoPay;
+    final due = _payForMe && waiting && next != null && next.isBefore(_today)
+        ? d.days.where((x) => !x.isBefore(_today)).firstOrNull
+        : next;
+    await repo.save(
+      AccountPlansCompanion(
+        accountId: Value(widget.account.id),
+        kind: const Value(PlanKind.payout),
+        rates: const Value(''),
+        nextInterestDate: const Value(null),
+        interestFrom: const Value(null),
+        startDate: Value(d.start),
+        startBalanceMinor: Value(value),
+        paymentMinor: Value(d.each),
+        paymentDay: Value(d.start.day),
+        paymentEveryMonths: Value(d.every),
+        paymentUntil: Value(d.until),
+        nextPaymentDate: Value(_was?.paidOutOn == null ? due : null),
+        payFromAccountId: Value(_from),
+        autoPay: Value(_payForMe),
+        countAsSpending: const Value(false),
+        earnedBeforeMinor: const Value(0),
+        remindToUpdate: const Value(false),
+        estimateBps: const Value(null),
+        maturesOn: Value(d.matures),
+        maturesMinor: Value(d.back),
+      ),
+    );
+    if (fill) {
+      final past = fillPast(
+        PastInput(
+          kind: PlanKind.payout,
+          mode: InterestMode.floating,
+          rates: const [],
+          first: monthOf(d.start),
+          payment: d.each!,
+          payDay: d.start.day,
+          payEvery: d.every,
+          payUntil: d.until,
+          interestDay: 31,
+          everyMonths: 1,
+          nextInterest: null,
+          nextPayment: due,
+          today: _today,
+          opening: 0,
+          target: paid,
+          moves: const [],
+          edits: const {},
+          known: const [],
+        ),
+      );
+      await repo.savePast(
+        widget.account.id,
+        past,
+        first: monthOf(d.start),
+        rates: const [],
+      );
+    }
+    // Anything already due, today's included, goes in before the page shows.
+    await ref.read(planRepositoryProvider).catchUp(DateTime.now());
+    if (!mounted) return;
+    setState(() => _done = true);
+    await closeAfterTick<void>(context);
+  }
+
   Future<void> _save(int value, int balance, int putIn, int growth) async {
+    if (_kind == PlanKind.payout) return _savePayout(value, balance);
     setState(() => _saving = true);
     if (value != balance) {
       await correctBalance(ref, widget.account, rupees(value));
@@ -497,7 +692,9 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
     final corrected = h.moves.isEmpty ? 0 : value - balance;
     final steady = _kind == PlanKind.steady;
     // The next deposit stays in the month it was due in.
-    final wasDeposit = _was?.autoPay == true ? _was!.nextPaymentDate : null;
+    final wasDeposit = _was?.autoPay == true && _was!.kind != PlanKind.payout
+        ? _was.nextPaymentDate
+        : null;
     await ref
         .read(planRepositoryProvider)
         .save(
@@ -526,9 +723,16 @@ class _InvestSetupScreenState extends ConsumerState<InvestSetupScreen> {
             earnedBeforeMinor: Value(value - putIn - growth - corrected),
             remindToUpdate: Value(!steady && _remind),
             estimateBps: Value(steady ? null : _estimate),
+            // In case it was a fixed amount before.
+            paymentEveryMonths: const Value(1),
+            paymentUntil: const Value(null),
+            maturesOn: const Value(null),
+            maturesMinor: const Value(null),
+            paidOutOn: const Value(null),
           ),
         );
-    ref.invalidate(planCatchUpProvider);
+    // Anything already due, today's included, goes in before the page shows.
+    await ref.read(planRepositoryProvider).catchUp(DateTime.now());
     if (!mounted) return;
     if (_earlier) {
       await openPlanPast(context, widget.account, replace: true);

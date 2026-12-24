@@ -729,6 +729,17 @@ class $AccountsTable extends Accounts
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _colorValueMeta = const VerificationMeta(
+    'colorValue',
+  );
+  @override
+  late final GeneratedColumn<int> colorValue = GeneratedColumn<int>(
+    'color_value',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isFrequentMeta = const VerificationMeta(
     'isFrequent',
   );
@@ -785,6 +796,7 @@ class $AccountsTable extends Accounts
     customTypeName,
     customTypeIcon,
     customTypeColorValue,
+    colorValue,
     isFrequent,
     isInvestment,
     externalId,
@@ -887,6 +899,12 @@ class $AccountsTable extends Accounts
         ),
       );
     }
+    if (data.containsKey('color_value')) {
+      context.handle(
+        _colorValueMeta,
+        colorValue.isAcceptableOrUnknown(data['color_value']!, _colorValueMeta),
+      );
+    }
     if (data.containsKey('is_frequent')) {
       context.handle(
         _isFrequentMeta,
@@ -966,6 +984,10 @@ class $AccountsTable extends Accounts
       customTypeColorValue: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}custom_type_color_value'],
+      ),
+      colorValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color_value'],
       ),
       isFrequent: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
@@ -1047,6 +1069,10 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
   /// alongside [customTypeName].
   final int? customTypeColorValue;
 
+  /// ARGB int the user picked for this account, whatever its type (schema
+  /// v25). Null = the colour of its type, or [customTypeColorValue].
+  final int? colorValue;
+
   /// Whether this account should be offered first in every account picker
   /// (Quick Add, Transfer, Income) once at least one account has it set
   /// (schema v23) — independent of [isDefault]: no "at most one" invariant,
@@ -1075,6 +1101,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     this.customTypeName,
     this.customTypeIcon,
     this.customTypeColorValue,
+    this.colorValue,
     required this.isFrequent,
     required this.isInvestment,
     this.externalId,
@@ -1103,6 +1130,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     }
     if (!nullToAbsent || customTypeColorValue != null) {
       map['custom_type_color_value'] = Variable<int>(customTypeColorValue);
+    }
+    if (!nullToAbsent || colorValue != null) {
+      map['color_value'] = Variable<int>(colorValue);
     }
     map['is_frequent'] = Variable<bool>(isFrequent);
     map['is_investment'] = Variable<bool>(isInvestment);
@@ -1134,6 +1164,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       customTypeColorValue: customTypeColorValue == null && nullToAbsent
           ? const Value.absent()
           : Value(customTypeColorValue),
+      colorValue: colorValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorValue),
       isFrequent: Value(isFrequent),
       isInvestment: Value(isInvestment),
       externalId: externalId == null && nullToAbsent
@@ -1168,6 +1201,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       customTypeColorValue: serializer.fromJson<int?>(
         json['customTypeColorValue'],
       ),
+      colorValue: serializer.fromJson<int?>(json['colorValue']),
       isFrequent: serializer.fromJson<bool>(json['isFrequent']),
       isInvestment: serializer.fromJson<bool>(json['isInvestment']),
       externalId: serializer.fromJson<String?>(json['externalId']),
@@ -1191,6 +1225,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       'customTypeName': serializer.toJson<String?>(customTypeName),
       'customTypeIcon': serializer.toJson<String?>(customTypeIcon),
       'customTypeColorValue': serializer.toJson<int?>(customTypeColorValue),
+      'colorValue': serializer.toJson<int?>(colorValue),
       'isFrequent': serializer.toJson<bool>(isFrequent),
       'isInvestment': serializer.toJson<bool>(isInvestment),
       'externalId': serializer.toJson<String?>(externalId),
@@ -1210,6 +1245,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     Value<String?> customTypeName = const Value.absent(),
     Value<String?> customTypeIcon = const Value.absent(),
     Value<int?> customTypeColorValue = const Value.absent(),
+    Value<int?> colorValue = const Value.absent(),
     bool? isFrequent,
     bool? isInvestment,
     Value<String?> externalId = const Value.absent(),
@@ -1234,6 +1270,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     customTypeColorValue: customTypeColorValue.present
         ? customTypeColorValue.value
         : this.customTypeColorValue,
+    colorValue: colorValue.present ? colorValue.value : this.colorValue,
     isFrequent: isFrequent ?? this.isFrequent,
     isInvestment: isInvestment ?? this.isInvestment,
     externalId: externalId.present ? externalId.value : this.externalId,
@@ -1268,6 +1305,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       customTypeColorValue: data.customTypeColorValue.present
           ? data.customTypeColorValue.value
           : this.customTypeColorValue,
+      colorValue: data.colorValue.present
+          ? data.colorValue.value
+          : this.colorValue,
       isFrequent: data.isFrequent.present
           ? data.isFrequent.value
           : this.isFrequent,
@@ -1295,6 +1335,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           ..write('customTypeName: $customTypeName, ')
           ..write('customTypeIcon: $customTypeIcon, ')
           ..write('customTypeColorValue: $customTypeColorValue, ')
+          ..write('colorValue: $colorValue, ')
           ..write('isFrequent: $isFrequent, ')
           ..write('isInvestment: $isInvestment, ')
           ..write('externalId: $externalId')
@@ -1316,6 +1357,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     customTypeName,
     customTypeIcon,
     customTypeColorValue,
+    colorValue,
     isFrequent,
     isInvestment,
     externalId,
@@ -1336,6 +1378,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           other.customTypeName == this.customTypeName &&
           other.customTypeIcon == this.customTypeIcon &&
           other.customTypeColorValue == this.customTypeColorValue &&
+          other.colorValue == this.colorValue &&
           other.isFrequent == this.isFrequent &&
           other.isInvestment == this.isInvestment &&
           other.externalId == this.externalId);
@@ -1354,6 +1397,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
   final Value<String?> customTypeName;
   final Value<String?> customTypeIcon;
   final Value<int?> customTypeColorValue;
+  final Value<int?> colorValue;
   final Value<bool> isFrequent;
   final Value<bool> isInvestment;
   final Value<String?> externalId;
@@ -1370,6 +1414,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     this.customTypeName = const Value.absent(),
     this.customTypeIcon = const Value.absent(),
     this.customTypeColorValue = const Value.absent(),
+    this.colorValue = const Value.absent(),
     this.isFrequent = const Value.absent(),
     this.isInvestment = const Value.absent(),
     this.externalId = const Value.absent(),
@@ -1387,6 +1432,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     this.customTypeName = const Value.absent(),
     this.customTypeIcon = const Value.absent(),
     this.customTypeColorValue = const Value.absent(),
+    this.colorValue = const Value.absent(),
     this.isFrequent = const Value.absent(),
     this.isInvestment = const Value.absent(),
     this.externalId = const Value.absent(),
@@ -1405,6 +1451,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Expression<String>? customTypeName,
     Expression<String>? customTypeIcon,
     Expression<int>? customTypeColorValue,
+    Expression<int>? colorValue,
     Expression<bool>? isFrequent,
     Expression<bool>? isInvestment,
     Expression<String>? externalId,
@@ -1425,6 +1472,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       if (customTypeIcon != null) 'custom_type_icon': customTypeIcon,
       if (customTypeColorValue != null)
         'custom_type_color_value': customTypeColorValue,
+      if (colorValue != null) 'color_value': colorValue,
       if (isFrequent != null) 'is_frequent': isFrequent,
       if (isInvestment != null) 'is_investment': isInvestment,
       if (externalId != null) 'external_id': externalId,
@@ -1444,6 +1492,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Value<String?>? customTypeName,
     Value<String?>? customTypeIcon,
     Value<int?>? customTypeColorValue,
+    Value<int?>? colorValue,
     Value<bool>? isFrequent,
     Value<bool>? isInvestment,
     Value<String?>? externalId,
@@ -1461,6 +1510,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       customTypeName: customTypeName ?? this.customTypeName,
       customTypeIcon: customTypeIcon ?? this.customTypeIcon,
       customTypeColorValue: customTypeColorValue ?? this.customTypeColorValue,
+      colorValue: colorValue ?? this.colorValue,
       isFrequent: isFrequent ?? this.isFrequent,
       isInvestment: isInvestment ?? this.isInvestment,
       externalId: externalId ?? this.externalId,
@@ -1512,6 +1562,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
         customTypeColorValue.value,
       );
     }
+    if (colorValue.present) {
+      map['color_value'] = Variable<int>(colorValue.value);
+    }
     if (isFrequent.present) {
       map['is_frequent'] = Variable<bool>(isFrequent.value);
     }
@@ -1539,6 +1592,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
           ..write('customTypeName: $customTypeName, ')
           ..write('customTypeIcon: $customTypeIcon, ')
           ..write('customTypeColorValue: $customTypeColorValue, ')
+          ..write('colorValue: $colorValue, ')
           ..write('isFrequent: $isFrequent, ')
           ..write('isInvestment: $isInvestment, ')
           ..write('externalId: $externalId')
@@ -4750,6 +4804,61 @@ class $AccountPlansTable extends AccountPlans
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _paymentEveryMonthsMeta =
+      const VerificationMeta('paymentEveryMonths');
+  @override
+  late final GeneratedColumn<int> paymentEveryMonths = GeneratedColumn<int>(
+    'payment_every_months',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _paymentUntilMeta = const VerificationMeta(
+    'paymentUntil',
+  );
+  @override
+  late final GeneratedColumn<DateTime> paymentUntil = GeneratedColumn<DateTime>(
+    'payment_until',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maturesOnMeta = const VerificationMeta(
+    'maturesOn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> maturesOn = GeneratedColumn<DateTime>(
+    'matures_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maturesMinorMeta = const VerificationMeta(
+    'maturesMinor',
+  );
+  @override
+  late final GeneratedColumn<int> maturesMinor = GeneratedColumn<int>(
+    'matures_minor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paidOutOnMeta = const VerificationMeta(
+    'paidOutOn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> paidOutOn = GeneratedColumn<DateTime>(
+    'paid_out_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _externalIdMeta = const VerificationMeta(
     'externalId',
   );
@@ -4787,6 +4896,11 @@ class $AccountPlansTable extends AccountPlans
     earnedBeforeMinor,
     remindToUpdate,
     estimateBps,
+    paymentEveryMonths,
+    paymentUntil,
+    maturesOn,
+    maturesMinor,
+    paidOutOn,
     externalId,
   ];
   @override
@@ -4973,6 +5087,45 @@ class $AccountPlansTable extends AccountPlans
         ),
       );
     }
+    if (data.containsKey('payment_every_months')) {
+      context.handle(
+        _paymentEveryMonthsMeta,
+        paymentEveryMonths.isAcceptableOrUnknown(
+          data['payment_every_months']!,
+          _paymentEveryMonthsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payment_until')) {
+      context.handle(
+        _paymentUntilMeta,
+        paymentUntil.isAcceptableOrUnknown(
+          data['payment_until']!,
+          _paymentUntilMeta,
+        ),
+      );
+    }
+    if (data.containsKey('matures_on')) {
+      context.handle(
+        _maturesOnMeta,
+        maturesOn.isAcceptableOrUnknown(data['matures_on']!, _maturesOnMeta),
+      );
+    }
+    if (data.containsKey('matures_minor')) {
+      context.handle(
+        _maturesMinorMeta,
+        maturesMinor.isAcceptableOrUnknown(
+          data['matures_minor']!,
+          _maturesMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('paid_out_on')) {
+      context.handle(
+        _paidOutOnMeta,
+        paidOutOn.isAcceptableOrUnknown(data['paid_out_on']!, _paidOutOnMeta),
+      );
+    }
     if (data.containsKey('external_id')) {
       context.handle(
         _externalIdMeta,
@@ -5084,6 +5237,26 @@ class $AccountPlansTable extends AccountPlans
         DriftSqlType.int,
         data['${effectivePrefix}estimate_bps'],
       ),
+      paymentEveryMonths: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}payment_every_months'],
+      )!,
+      paymentUntil: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}payment_until'],
+      ),
+      maturesOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}matures_on'],
+      ),
+      maturesMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}matures_minor'],
+      ),
+      paidOutOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}paid_out_on'],
+      ),
       externalId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}external_id'],
@@ -5161,6 +5334,18 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
   final bool remindToUpdate;
   final int? estimateBps;
 
+  /// [PlanKind.payout] (schema v25). Months between payments, 0 for a single
+  /// one; every other kind pays monthly. [paymentUntil] is the day of the last
+  /// payment.
+  final int paymentEveryMonths;
+  final DateTime? paymentUntil;
+
+  /// [PlanKind.payout]: when the money comes back and how much, then the day
+  /// it really did.
+  final DateTime? maturesOn;
+  final int? maturesMinor;
+  final DateTime? paidOutOn;
+
   /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
   final String? externalId;
   const AccountPlanRow({
@@ -5187,6 +5372,11 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
     required this.earnedBeforeMinor,
     required this.remindToUpdate,
     this.estimateBps,
+    required this.paymentEveryMonths,
+    this.paymentUntil,
+    this.maturesOn,
+    this.maturesMinor,
+    this.paidOutOn,
     this.externalId,
   });
   @override
@@ -5237,6 +5427,19 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
     if (!nullToAbsent || estimateBps != null) {
       map['estimate_bps'] = Variable<int>(estimateBps);
     }
+    map['payment_every_months'] = Variable<int>(paymentEveryMonths);
+    if (!nullToAbsent || paymentUntil != null) {
+      map['payment_until'] = Variable<DateTime>(paymentUntil);
+    }
+    if (!nullToAbsent || maturesOn != null) {
+      map['matures_on'] = Variable<DateTime>(maturesOn);
+    }
+    if (!nullToAbsent || maturesMinor != null) {
+      map['matures_minor'] = Variable<int>(maturesMinor);
+    }
+    if (!nullToAbsent || paidOutOn != null) {
+      map['paid_out_on'] = Variable<DateTime>(paidOutOn);
+    }
     if (!nullToAbsent || externalId != null) {
       map['external_id'] = Variable<String>(externalId);
     }
@@ -5282,6 +5485,19 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
       estimateBps: estimateBps == null && nullToAbsent
           ? const Value.absent()
           : Value(estimateBps),
+      paymentEveryMonths: Value(paymentEveryMonths),
+      paymentUntil: paymentUntil == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paymentUntil),
+      maturesOn: maturesOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maturesOn),
+      maturesMinor: maturesMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maturesMinor),
+      paidOutOn: paidOutOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paidOutOn),
       externalId: externalId == null && nullToAbsent
           ? const Value.absent()
           : Value(externalId),
@@ -5323,6 +5539,11 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
       earnedBeforeMinor: serializer.fromJson<int>(json['earnedBeforeMinor']),
       remindToUpdate: serializer.fromJson<bool>(json['remindToUpdate']),
       estimateBps: serializer.fromJson<int?>(json['estimateBps']),
+      paymentEveryMonths: serializer.fromJson<int>(json['paymentEveryMonths']),
+      paymentUntil: serializer.fromJson<DateTime?>(json['paymentUntil']),
+      maturesOn: serializer.fromJson<DateTime?>(json['maturesOn']),
+      maturesMinor: serializer.fromJson<int?>(json['maturesMinor']),
+      paidOutOn: serializer.fromJson<DateTime?>(json['paidOutOn']),
       externalId: serializer.fromJson<String?>(json['externalId']),
     );
   }
@@ -5357,6 +5578,11 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
       'earnedBeforeMinor': serializer.toJson<int>(earnedBeforeMinor),
       'remindToUpdate': serializer.toJson<bool>(remindToUpdate),
       'estimateBps': serializer.toJson<int?>(estimateBps),
+      'paymentEveryMonths': serializer.toJson<int>(paymentEveryMonths),
+      'paymentUntil': serializer.toJson<DateTime?>(paymentUntil),
+      'maturesOn': serializer.toJson<DateTime?>(maturesOn),
+      'maturesMinor': serializer.toJson<int?>(maturesMinor),
+      'paidOutOn': serializer.toJson<DateTime?>(paidOutOn),
       'externalId': serializer.toJson<String?>(externalId),
     };
   }
@@ -5385,6 +5611,11 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
     int? earnedBeforeMinor,
     bool? remindToUpdate,
     Value<int?> estimateBps = const Value.absent(),
+    int? paymentEveryMonths,
+    Value<DateTime?> paymentUntil = const Value.absent(),
+    Value<DateTime?> maturesOn = const Value.absent(),
+    Value<int?> maturesMinor = const Value.absent(),
+    Value<DateTime?> paidOutOn = const Value.absent(),
     Value<String?> externalId = const Value.absent(),
   }) => AccountPlanRow(
     id: id ?? this.id,
@@ -5418,6 +5649,11 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
     earnedBeforeMinor: earnedBeforeMinor ?? this.earnedBeforeMinor,
     remindToUpdate: remindToUpdate ?? this.remindToUpdate,
     estimateBps: estimateBps.present ? estimateBps.value : this.estimateBps,
+    paymentEveryMonths: paymentEveryMonths ?? this.paymentEveryMonths,
+    paymentUntil: paymentUntil.present ? paymentUntil.value : this.paymentUntil,
+    maturesOn: maturesOn.present ? maturesOn.value : this.maturesOn,
+    maturesMinor: maturesMinor.present ? maturesMinor.value : this.maturesMinor,
+    paidOutOn: paidOutOn.present ? paidOutOn.value : this.paidOutOn,
     externalId: externalId.present ? externalId.value : this.externalId,
   );
   AccountPlanRow copyWithCompanion(AccountPlansCompanion data) {
@@ -5479,6 +5715,17 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
       estimateBps: data.estimateBps.present
           ? data.estimateBps.value
           : this.estimateBps,
+      paymentEveryMonths: data.paymentEveryMonths.present
+          ? data.paymentEveryMonths.value
+          : this.paymentEveryMonths,
+      paymentUntil: data.paymentUntil.present
+          ? data.paymentUntil.value
+          : this.paymentUntil,
+      maturesOn: data.maturesOn.present ? data.maturesOn.value : this.maturesOn,
+      maturesMinor: data.maturesMinor.present
+          ? data.maturesMinor.value
+          : this.maturesMinor,
+      paidOutOn: data.paidOutOn.present ? data.paidOutOn.value : this.paidOutOn,
       externalId: data.externalId.present
           ? data.externalId.value
           : this.externalId,
@@ -5511,6 +5758,11 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
           ..write('earnedBeforeMinor: $earnedBeforeMinor, ')
           ..write('remindToUpdate: $remindToUpdate, ')
           ..write('estimateBps: $estimateBps, ')
+          ..write('paymentEveryMonths: $paymentEveryMonths, ')
+          ..write('paymentUntil: $paymentUntil, ')
+          ..write('maturesOn: $maturesOn, ')
+          ..write('maturesMinor: $maturesMinor, ')
+          ..write('paidOutOn: $paidOutOn, ')
           ..write('externalId: $externalId')
           ..write(')'))
         .toString();
@@ -5541,6 +5793,11 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
     earnedBeforeMinor,
     remindToUpdate,
     estimateBps,
+    paymentEveryMonths,
+    paymentUntil,
+    maturesOn,
+    maturesMinor,
+    paidOutOn,
     externalId,
   ]);
   @override
@@ -5570,6 +5827,11 @@ class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
           other.earnedBeforeMinor == this.earnedBeforeMinor &&
           other.remindToUpdate == this.remindToUpdate &&
           other.estimateBps == this.estimateBps &&
+          other.paymentEveryMonths == this.paymentEveryMonths &&
+          other.paymentUntil == this.paymentUntil &&
+          other.maturesOn == this.maturesOn &&
+          other.maturesMinor == this.maturesMinor &&
+          other.paidOutOn == this.paidOutOn &&
           other.externalId == this.externalId);
 }
 
@@ -5597,6 +5859,11 @@ class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
   final Value<int> earnedBeforeMinor;
   final Value<bool> remindToUpdate;
   final Value<int?> estimateBps;
+  final Value<int> paymentEveryMonths;
+  final Value<DateTime?> paymentUntil;
+  final Value<DateTime?> maturesOn;
+  final Value<int?> maturesMinor;
+  final Value<DateTime?> paidOutOn;
   final Value<String?> externalId;
   const AccountPlansCompanion({
     this.id = const Value.absent(),
@@ -5622,6 +5889,11 @@ class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
     this.earnedBeforeMinor = const Value.absent(),
     this.remindToUpdate = const Value.absent(),
     this.estimateBps = const Value.absent(),
+    this.paymentEveryMonths = const Value.absent(),
+    this.paymentUntil = const Value.absent(),
+    this.maturesOn = const Value.absent(),
+    this.maturesMinor = const Value.absent(),
+    this.paidOutOn = const Value.absent(),
     this.externalId = const Value.absent(),
   });
   AccountPlansCompanion.insert({
@@ -5648,6 +5920,11 @@ class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
     this.earnedBeforeMinor = const Value.absent(),
     this.remindToUpdate = const Value.absent(),
     this.estimateBps = const Value.absent(),
+    this.paymentEveryMonths = const Value.absent(),
+    this.paymentUntil = const Value.absent(),
+    this.maturesOn = const Value.absent(),
+    this.maturesMinor = const Value.absent(),
+    this.paidOutOn = const Value.absent(),
     this.externalId = const Value.absent(),
   }) : accountId = Value(accountId),
        kind = Value(kind),
@@ -5676,6 +5953,11 @@ class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
     Expression<int>? earnedBeforeMinor,
     Expression<bool>? remindToUpdate,
     Expression<int>? estimateBps,
+    Expression<int>? paymentEveryMonths,
+    Expression<DateTime>? paymentUntil,
+    Expression<DateTime>? maturesOn,
+    Expression<int>? maturesMinor,
+    Expression<DateTime>? paidOutOn,
     Expression<String>? externalId,
   }) {
     return RawValuesInsertable({
@@ -5703,6 +5985,12 @@ class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
       if (earnedBeforeMinor != null) 'earned_before_minor': earnedBeforeMinor,
       if (remindToUpdate != null) 'remind_to_update': remindToUpdate,
       if (estimateBps != null) 'estimate_bps': estimateBps,
+      if (paymentEveryMonths != null)
+        'payment_every_months': paymentEveryMonths,
+      if (paymentUntil != null) 'payment_until': paymentUntil,
+      if (maturesOn != null) 'matures_on': maturesOn,
+      if (maturesMinor != null) 'matures_minor': maturesMinor,
+      if (paidOutOn != null) 'paid_out_on': paidOutOn,
       if (externalId != null) 'external_id': externalId,
     });
   }
@@ -5731,6 +6019,11 @@ class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
     Value<int>? earnedBeforeMinor,
     Value<bool>? remindToUpdate,
     Value<int?>? estimateBps,
+    Value<int>? paymentEveryMonths,
+    Value<DateTime?>? paymentUntil,
+    Value<DateTime?>? maturesOn,
+    Value<int?>? maturesMinor,
+    Value<DateTime?>? paidOutOn,
     Value<String?>? externalId,
   }) {
     return AccountPlansCompanion(
@@ -5757,6 +6050,11 @@ class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
       earnedBeforeMinor: earnedBeforeMinor ?? this.earnedBeforeMinor,
       remindToUpdate: remindToUpdate ?? this.remindToUpdate,
       estimateBps: estimateBps ?? this.estimateBps,
+      paymentEveryMonths: paymentEveryMonths ?? this.paymentEveryMonths,
+      paymentUntil: paymentUntil ?? this.paymentUntil,
+      maturesOn: maturesOn ?? this.maturesOn,
+      maturesMinor: maturesMinor ?? this.maturesMinor,
+      paidOutOn: paidOutOn ?? this.paidOutOn,
       externalId: externalId ?? this.externalId,
     );
   }
@@ -5837,6 +6135,21 @@ class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
     if (estimateBps.present) {
       map['estimate_bps'] = Variable<int>(estimateBps.value);
     }
+    if (paymentEveryMonths.present) {
+      map['payment_every_months'] = Variable<int>(paymentEveryMonths.value);
+    }
+    if (paymentUntil.present) {
+      map['payment_until'] = Variable<DateTime>(paymentUntil.value);
+    }
+    if (maturesOn.present) {
+      map['matures_on'] = Variable<DateTime>(maturesOn.value);
+    }
+    if (maturesMinor.present) {
+      map['matures_minor'] = Variable<int>(maturesMinor.value);
+    }
+    if (paidOutOn.present) {
+      map['paid_out_on'] = Variable<DateTime>(paidOutOn.value);
+    }
     if (externalId.present) {
       map['external_id'] = Variable<String>(externalId.value);
     }
@@ -5869,6 +6182,11 @@ class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
           ..write('earnedBeforeMinor: $earnedBeforeMinor, ')
           ..write('remindToUpdate: $remindToUpdate, ')
           ..write('estimateBps: $estimateBps, ')
+          ..write('paymentEveryMonths: $paymentEveryMonths, ')
+          ..write('paymentUntil: $paymentUntil, ')
+          ..write('maturesOn: $maturesOn, ')
+          ..write('maturesMinor: $maturesMinor, ')
+          ..write('paidOutOn: $paidOutOn, ')
           ..write('externalId: $externalId')
           ..write(')'))
         .toString();
@@ -8351,6 +8669,7 @@ typedef $$AccountsTableCreateCompanionBuilder =
       Value<String?> customTypeName,
       Value<String?> customTypeIcon,
       Value<int?> customTypeColorValue,
+      Value<int?> colorValue,
       Value<bool> isFrequent,
       Value<bool> isInvestment,
       Value<String?> externalId,
@@ -8369,6 +8688,7 @@ typedef $$AccountsTableUpdateCompanionBuilder =
       Value<String?> customTypeName,
       Value<String?> customTypeIcon,
       Value<int?> customTypeColorValue,
+      Value<int?> colorValue,
       Value<bool> isFrequent,
       Value<bool> isInvestment,
       Value<String?> externalId,
@@ -8536,6 +8856,11 @@ class $$AccountsTableFilterComposer
 
   ColumnFilters<int> get customTypeColorValue => $composableBuilder(
     column: $table.customTypeColorValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8749,6 +9074,11 @@ class $$AccountsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isFrequent => $composableBuilder(
     column: $table.isFrequent,
     builder: (column) => ColumnOrderings(column),
@@ -8823,6 +9153,11 @@ class $$AccountsTableAnnotationComposer
 
   GeneratedColumn<int> get customTypeColorValue => $composableBuilder(
     column: $table.customTypeColorValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
     builder: (column) => column,
   );
 
@@ -9013,6 +9348,7 @@ class $$AccountsTableTableManager
                 Value<String?> customTypeName = const Value.absent(),
                 Value<String?> customTypeIcon = const Value.absent(),
                 Value<int?> customTypeColorValue = const Value.absent(),
+                Value<int?> colorValue = const Value.absent(),
                 Value<bool> isFrequent = const Value.absent(),
                 Value<bool> isInvestment = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
@@ -9029,6 +9365,7 @@ class $$AccountsTableTableManager
                 customTypeName: customTypeName,
                 customTypeIcon: customTypeIcon,
                 customTypeColorValue: customTypeColorValue,
+                colorValue: colorValue,
                 isFrequent: isFrequent,
                 isInvestment: isInvestment,
                 externalId: externalId,
@@ -9047,6 +9384,7 @@ class $$AccountsTableTableManager
                 Value<String?> customTypeName = const Value.absent(),
                 Value<String?> customTypeIcon = const Value.absent(),
                 Value<int?> customTypeColorValue = const Value.absent(),
+                Value<int?> colorValue = const Value.absent(),
                 Value<bool> isFrequent = const Value.absent(),
                 Value<bool> isInvestment = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
@@ -9063,6 +9401,7 @@ class $$AccountsTableTableManager
                 customTypeName: customTypeName,
                 customTypeIcon: customTypeIcon,
                 customTypeColorValue: customTypeColorValue,
+                colorValue: colorValue,
                 isFrequent: isFrequent,
                 isInvestment: isInvestment,
                 externalId: externalId,
@@ -11550,6 +11889,11 @@ typedef $$AccountPlansTableCreateCompanionBuilder =
       Value<int> earnedBeforeMinor,
       Value<bool> remindToUpdate,
       Value<int?> estimateBps,
+      Value<int> paymentEveryMonths,
+      Value<DateTime?> paymentUntil,
+      Value<DateTime?> maturesOn,
+      Value<int?> maturesMinor,
+      Value<DateTime?> paidOutOn,
       Value<String?> externalId,
     });
 typedef $$AccountPlansTableUpdateCompanionBuilder =
@@ -11577,6 +11921,11 @@ typedef $$AccountPlansTableUpdateCompanionBuilder =
       Value<int> earnedBeforeMinor,
       Value<bool> remindToUpdate,
       Value<int?> estimateBps,
+      Value<int> paymentEveryMonths,
+      Value<DateTime?> paymentUntil,
+      Value<DateTime?> maturesOn,
+      Value<int?> maturesMinor,
+      Value<DateTime?> paidOutOn,
       Value<String?> externalId,
     });
 
@@ -11745,6 +12094,31 @@ class $$AccountPlansTableFilterComposer
 
   ColumnFilters<int> get estimateBps => $composableBuilder(
     column: $table.estimateBps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get paymentEveryMonths => $composableBuilder(
+    column: $table.paymentEveryMonths,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get paymentUntil => $composableBuilder(
+    column: $table.paymentUntil,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get maturesOn => $composableBuilder(
+    column: $table.maturesOn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maturesMinor => $composableBuilder(
+    column: $table.maturesMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get paidOutOn => $composableBuilder(
+    column: $table.paidOutOn,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11932,6 +12306,31 @@ class $$AccountPlansTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get paymentEveryMonths => $composableBuilder(
+    column: $table.paymentEveryMonths,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get paymentUntil => $composableBuilder(
+    column: $table.paymentUntil,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get maturesOn => $composableBuilder(
+    column: $table.maturesOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maturesMinor => $composableBuilder(
+    column: $table.maturesMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get paidOutOn => $composableBuilder(
+    column: $table.paidOutOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get externalId => $composableBuilder(
     column: $table.externalId,
     builder: (column) => ColumnOrderings(column),
@@ -12107,6 +12506,27 @@ class $$AccountPlansTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get paymentEveryMonths => $composableBuilder(
+    column: $table.paymentEveryMonths,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get paymentUntil => $composableBuilder(
+    column: $table.paymentUntil,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get maturesOn =>
+      $composableBuilder(column: $table.maturesOn, builder: (column) => column);
+
+  GeneratedColumn<int> get maturesMinor => $composableBuilder(
+    column: $table.maturesMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get paidOutOn =>
+      $composableBuilder(column: $table.paidOutOn, builder: (column) => column);
+
   GeneratedColumn<String> get externalId => $composableBuilder(
     column: $table.externalId,
     builder: (column) => column,
@@ -12237,6 +12657,11 @@ class $$AccountPlansTableTableManager
                 Value<int> earnedBeforeMinor = const Value.absent(),
                 Value<bool> remindToUpdate = const Value.absent(),
                 Value<int?> estimateBps = const Value.absent(),
+                Value<int> paymentEveryMonths = const Value.absent(),
+                Value<DateTime?> paymentUntil = const Value.absent(),
+                Value<DateTime?> maturesOn = const Value.absent(),
+                Value<int?> maturesMinor = const Value.absent(),
+                Value<DateTime?> paidOutOn = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
               }) => AccountPlansCompanion(
                 id: id,
@@ -12262,6 +12687,11 @@ class $$AccountPlansTableTableManager
                 earnedBeforeMinor: earnedBeforeMinor,
                 remindToUpdate: remindToUpdate,
                 estimateBps: estimateBps,
+                paymentEveryMonths: paymentEveryMonths,
+                paymentUntil: paymentUntil,
+                maturesOn: maturesOn,
+                maturesMinor: maturesMinor,
+                paidOutOn: paidOutOn,
                 externalId: externalId,
               ),
           createCompanionCallback:
@@ -12289,6 +12719,11 @@ class $$AccountPlansTableTableManager
                 Value<int> earnedBeforeMinor = const Value.absent(),
                 Value<bool> remindToUpdate = const Value.absent(),
                 Value<int?> estimateBps = const Value.absent(),
+                Value<int> paymentEveryMonths = const Value.absent(),
+                Value<DateTime?> paymentUntil = const Value.absent(),
+                Value<DateTime?> maturesOn = const Value.absent(),
+                Value<int?> maturesMinor = const Value.absent(),
+                Value<DateTime?> paidOutOn = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
               }) => AccountPlansCompanion.insert(
                 id: id,
@@ -12314,6 +12749,11 @@ class $$AccountPlansTableTableManager
                 earnedBeforeMinor: earnedBeforeMinor,
                 remindToUpdate: remindToUpdate,
                 estimateBps: estimateBps,
+                paymentEveryMonths: paymentEveryMonths,
+                paymentUntil: paymentUntil,
+                maturesOn: maturesOn,
+                maturesMinor: maturesMinor,
+                paidOutOn: paidOutOn,
                 externalId: externalId,
               ),
           withReferenceMapper: (p0) => p0

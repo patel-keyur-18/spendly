@@ -12,9 +12,69 @@ import 'plan_math.dart';
 
 /// What the user (or an earlier visit) says about one month. Null means "work
 /// it out"; a [worth] of -1 means "not known" where there used to be a value.
-typedef PastEdit = ({int? paid, int? interest, int? worth});
+///
+/// A date stays within its month. It says when something happened, never how
+/// much it came to.
+class PastEdit {
+  const PastEdit({
+    this.paid,
+    this.paidOn,
+    this.interest,
+    this.interestOn,
+    this.worth,
+    this.worthOn,
+  });
 
-const noEdit = (paid: null, interest: null, worth: null);
+  final int? paid;
+  final DateTime? paidOn;
+  final int? interest;
+  final DateTime? interestOn;
+  final int? worth;
+  final DateTime? worthOn;
+
+  /// Whether an amount was typed, not only a date.
+  bool get hasAmount => paid != null || interest != null || worth != null;
+
+  PastEdit withPaid(int? amount, DateTime? on) => PastEdit(
+    paid: amount,
+    paidOn: on,
+    interest: interest,
+    interestOn: interestOn,
+    worth: worth,
+    worthOn: worthOn,
+  );
+
+  PastEdit withInterest(int? amount, DateTime? on) => PastEdit(
+    paid: paid,
+    paidOn: paidOn,
+    interest: amount,
+    interestOn: on,
+    worth: worth,
+    worthOn: worthOn,
+  );
+
+  PastEdit withWorth(int? amount, DateTime? on) => PastEdit(
+    paid: paid,
+    paidOn: paidOn,
+    interest: interest,
+    interestOn: interestOn,
+    worth: amount,
+    worthOn: on,
+  );
+
+  Object get _key => (paid, paidOn, interest, interestOn, worth, worthOn);
+
+  @override
+  bool operator ==(Object other) => other is PastEdit && other._key == _key;
+
+  @override
+  int get hashCode => _key.hashCode;
+
+  @override
+  String toString() => 'PastEdit$_key';
+}
+
+const noEdit = PastEdit();
 
 /// Entries this feature makes carry these times, so they can be told apart
 /// from what the user logged on the same day.
@@ -25,42 +85,99 @@ DateTime pastInterestTime(DateTime day) =>
 DateTime pastValueTime(DateTime day) =>
     DateTime(day.year, day.month, day.day, 20);
 
-typedef PastInput = ({
-  PlanKind kind,
-  InterestMode mode,
-  List<RateFrom> rates,
+class PastInput {
+  const PastInput({
+    required this.kind,
+    required this.mode,
+    required this.rates,
+    required this.first,
+    required this.payment,
+    required this.payDay,
+    this.payEvery = 1,
+    this.payUntil,
+    required this.interestDay,
+    required this.everyMonths,
+    required this.nextInterest,
+    required this.nextPayment,
+    required this.today,
+    required this.opening,
+    required this.target,
+    required this.moves,
+    required this.edits,
+    required this.known,
+  });
+
+  final PlanKind kind;
+  final InterestMode mode;
+  final List<RateFrom> rates;
 
   /// First month there is anything for: a loan's first EMI, an investment's
   /// first deposit.
-  DateTime first,
+  final DateTime first;
 
-  /// The usual payment, and the day it falls on.
-  int payment,
-  int payDay,
+  /// The usual payment, the day it falls on, and how many months apart they
+  /// are (0 for only one), up to [payUntil].
+  final int payment;
+  final int payDay;
+  final int payEvery;
+  final DateTime? payUntil;
 
   /// When interest lands: this day, every so many months, counted back from
   /// the next one that is due.
-  int interestDay,
-  int everyMonths,
-  DateTime? nextInterest,
+  final int interestDay;
+  final int everyMonths;
+  final DateTime? nextInterest;
 
   /// A payment from here on is still waiting to be made.
-  DateTime? nextPayment,
-  DateTime today,
+  final DateTime? nextPayment;
+  final DateTime today;
 
   /// The balance before [first], signed. Null works it out from [target].
-  int? opening,
+  final int? opening;
 
   /// The balance today, signed.
-  int target,
+  final int target;
 
   /// Everything else that ever moved the balance: what the user logged.
-  List<Movement> moves,
-  Map<DateTime, PastEdit> edits,
+  final List<Movement> moves;
+  final Map<DateTime, PastEdit> edits;
 
   /// What a market investment was known to be worth, and when.
-  List<({DateTime date, int worth})> known,
-});
+  final List<({DateTime date, int worth})> known;
+
+  /// Whether a payment belongs to [month] at all.
+  bool paysIn(DateTime month) {
+    final after = (month.year - first.year) * 12 + month.month - first.month;
+    if (payUntil != null && month.isAfter(monthOf(payUntil!))) return false;
+    return payEvery <= 0 ? after == 0 : after % payEvery == 0;
+  }
+
+  PastInput copyWith({
+    DateTime? today,
+    int? opening,
+    Map<DateTime, PastEdit>? edits,
+    List<({DateTime date, int worth})>? known,
+  }) => PastInput(
+    kind: kind,
+    mode: mode,
+    rates: rates,
+    first: first,
+    payment: payment,
+    payDay: payDay,
+    payEvery: payEvery,
+    payUntil: payUntil,
+    interestDay: interestDay,
+    everyMonths: everyMonths,
+    nextInterest: nextInterest,
+    nextPayment: nextPayment,
+    today: today ?? this.today,
+    opening: opening ?? this.opening,
+    target: target,
+    moves: moves,
+    edits: edits ?? this.edits,
+    known: known ?? this.known,
+  );
+}
 
 typedef PastMonth = ({
   DateTime month,
@@ -80,6 +197,7 @@ typedef PastMonth = ({
 
   /// The last value known in this month (market investments).
   int? worth,
+  DateTime? worthOn,
 
   /// The balance at the end of the month, signed.
   int left,
@@ -116,12 +234,17 @@ List<DateTime> _monthsOf(PastInput p) => [
 /// Days interest landed on, from the first month to today.
 Map<DateTime, DateTime> _interestDays(PastInput p) {
   final next = p.nextInterest;
-  if (next == null || p.kind == PlanKind.market) return const {};
+  if (next == null || p.kind == PlanKind.market || p.kind == PlanKind.payout) {
+    return const {};
+  }
   final out = <DateTime, DateTime>{};
   for (var k = p.everyMonths; k < 1200; k += p.everyMonths) {
     final d = onDay(monthOf(next), p.interestDay, -k);
     if (d.isBefore(monthOf(p.first))) break;
-    if (!d.isAfter(p.today)) out[monthOf(d)] = d;
+    // It may be known to have landed before its usual day.
+    if (!d.isAfter(p.today) || p.edits[monthOf(d)]?.interestOn != null) {
+      out[monthOf(d)] = d;
+    }
   }
   return out;
 }
@@ -156,10 +279,15 @@ Past _run(PastInput p, int opening) {
     final edit = p.edits[month] ?? noEdit;
     final due = interestDays[month];
 
+    // Recorded by hand in a month that has none of its own.
+    final extra = due == null && edit.interest != null ? edit.interestOn : null;
+
     int addInterest() {
-      if (due == null) return 0;
       final int auto;
-      if (loan) {
+      if (due == null) {
+        if (extra == null) return 0;
+        auto = 0;
+      } else if (loan) {
         final before = DateTime(due.year, due.month, due.day - 1);
         final owed = math.max(0, -balanceOn(opening, all, before));
         if (periods % 12 == 0 || base == 0) base = owed;
@@ -183,7 +311,10 @@ Past _run(PastInput p, int opening) {
       }
       final amount = edit.interest ?? auto;
       if (amount > 0) {
-        final m = (date: pastInterestTime(due), delta: loan ? -amount : amount);
+        final m = (
+          date: pastInterestTime(edit.interestOn ?? due!),
+          delta: loan ? -amount : amount,
+        );
         interest.add(m);
         all.add(m);
       }
@@ -192,10 +323,13 @@ Past _run(PastInput p, int opening) {
 
     final payDay = onDay(month, p.payDay);
     final payable =
-        !payDay.isAfter(p.today) &&
-        (p.nextPayment == null || payDay.isBefore(dayOf(p.nextPayment!))) &&
-        // A loan's payment goes with its interest.
-        (!loan || due != null);
+        // Known to have been made, whatever the usual days say.
+        edit.paidOn != null ||
+        p.paysIn(month) &&
+            !payDay.isAfter(p.today) &&
+            (p.nextPayment == null || payDay.isBefore(dayOf(p.nextPayment!))) &&
+            // A loan's payment goes with its interest.
+            (!loan || due != null);
     final logged = recorded[month] ?? 0;
     int pay() {
       if (!payable) return 0;
@@ -203,11 +337,15 @@ Past _run(PastInput p, int opening) {
       if (loan) {
         amount = math.min(
           amount,
-          math.max(0, -balanceOn(opening, all, payDay)),
+          // The whole month: its interest is owed too, whichever came first.
+          math.max(
+            0,
+            -balanceOn(opening, all, DateTime(month.year, month.month + 1, 0)),
+          ),
         );
       }
       if (amount > 0) {
-        final m = (date: pastPaymentTime(payDay), delta: amount);
+        final m = (date: pastPaymentTime(edit.paidOn ?? payDay), delta: amount);
         payments.add(m);
         all.add(m);
       }
@@ -215,7 +353,8 @@ Past _run(PastInput p, int opening) {
     }
 
     final int added, paid;
-    // On the same day interest goes first, so an EMI pays that month's.
+    // On the same day interest goes first, so an EMI pays that month's. The
+    // usual days decide, so moving a date never changes an amount.
     if (due != null && !due.isAfter(payDay)) {
       added = addInterest();
       paid = pay();
@@ -225,17 +364,17 @@ Past _run(PastInput p, int opening) {
     }
     rows.add((
       month: month,
-      payOn: payable ? payDay : null,
+      payOn: payable ? edit.paidOn ?? payDay : null,
       paid: paid,
       logged: logged,
-      interestOn: due,
+      interestOn: due == null ? extra : edit.interestOn ?? due,
       interest: added,
     ));
   }
 
   // A market investment moves by what it was found to be worth.
   final values = <Movement>[];
-  final worths = <DateTime, int>{};
+  final worths = <DateTime, ({DateTime date, int worth})>{};
   if (p.kind == PlanKind.market) {
     final typed = {
       for (final MapEntry(key: m, value: e) in p.edits.entries)
@@ -250,7 +389,14 @@ Past _run(PastInput p, int opening) {
       for (final k in p.known)
         if (!typed.containsKey(monthOf(k.date))) k,
       for (final MapEntry(key: m, value: w) in typed.entries)
-        if (w >= 0 && !m.isBefore(monthOf(p.first))) (date: endOf(m), worth: w),
+        if (w >= 0 && !m.isBefore(monthOf(p.first)))
+          (
+            date: switch (p.edits[m]!.worthOn) {
+              null => endOf(m),
+              final on => pastValueTime(on),
+            },
+            worth: w,
+          ),
     ]..sort((a, b) => a.date.compareTo(b.date));
     var grown = 0;
     for (final point in points) {
@@ -258,7 +404,7 @@ Past _run(PastInput p, int opening) {
           opening + grown + _sum(all.where((m) => !m.date.isAfter(point.date)));
       final delta = point.worth - held;
       grown += delta;
-      worths[monthOf(point.date)] = point.worth;
+      worths[monthOf(point.date)] = point;
       if (delta != 0) values.add((date: point.date, delta: delta));
     }
     all.addAll(values);
@@ -279,7 +425,8 @@ Past _run(PastInput p, int opening) {
           logged: r.logged,
           interestOn: r.interestOn,
           interest: r.interest,
-          worth: worths[r.month],
+          worth: worths[r.month]?.worth,
+          worthOn: worths[r.month]?.date,
           left: balanceOn(
             opening,
             all,
@@ -385,36 +532,24 @@ Past _even(PastInput p, Past past) {
   final more = month.interest + (p.kind == PlanKind.loan ? -gap : gap);
   if (more <= 0) return best;
   // As if it had been typed, so every balance after it follows.
-  return _run((
-    kind: p.kind,
-    mode: p.mode,
-    rates: p.rates,
-    first: p.first,
-    payment: p.payment,
-    payDay: p.payDay,
-    interestDay: p.interestDay,
-    everyMonths: p.everyMonths,
-    nextInterest: p.nextInterest,
-    nextPayment: p.nextPayment,
-    today: p.today,
-    opening: p.opening,
-    target: p.target,
-    moves: p.moves,
-    edits: {
-      ...p.edits,
-      month.month: (
-        paid: p.edits[month.month]?.paid,
-        interest: more,
-        worth: p.edits[month.month]?.worth,
-      ),
-    },
-    known: p.known,
-  ), best.opening);
+  return _run(
+    p.copyWith(
+      edits: {
+        ...p.edits,
+        month.month: (p.edits[month.month] ?? noEdit).withInterest(
+          more,
+          p.edits[month.month]?.interestOn,
+        ),
+      },
+    ),
+    best.opening,
+  );
 }
 
 /// Turns what is already in the account into edits: only the months that
 /// differ from what would be worked out anyway, so changing the rate or the
-/// EMI still moves all the others.
+/// EMI still moves all the others. [paidOn] and [interestOn] are the days
+/// those amounts are really on.
 ///
 /// A month after [knownFrom] with nothing in it was left empty on purpose.
 Map<DateTime, PastEdit> readPast(
@@ -422,6 +557,8 @@ Map<DateTime, PastEdit> readPast(
   required Map<DateTime, int> paid,
   required Map<DateTime, int> interest,
   required DateTime knownFrom,
+  Map<DateTime, DateTime> paidOn = const {},
+  Map<DateTime, DateTime> interestOn = const {},
 }) {
   final edits = <DateTime, PastEdit>{};
   final lastInterest = _interestDays(
@@ -429,27 +566,33 @@ Map<DateTime, PastEdit> readPast(
   ).keys.fold<DateTime?>(null, (a, m) => a == null || m.isAfter(a) ? m : a);
   // Each month depends on the ones before it, so they are settled in order.
   for (final month in _monthsOf(p)) {
-    final row = _run((
-      kind: p.kind,
-      mode: p.mode,
-      rates: p.rates,
-      first: p.first,
-      payment: p.payment,
-      payDay: p.payDay,
-      interestDay: p.interestDay,
-      everyMonths: p.everyMonths,
-      nextInterest: p.nextInterest,
-      nextPayment: p.nextPayment,
-      // No need to look past the month being settled.
-      today: DateTime(month.year, month.month + 1, 0).isAfter(p.today)
-          ? p.today
-          : DateTime(month.year, month.month + 1, 0),
-      opening: p.opening ?? 0,
-      target: p.target,
-      moves: p.moves,
-      edits: edits,
-      known: const [],
-    ), p.opening ?? 0).months.last;
+    final end = DateTime(month.year, month.month + 1, 0);
+    PastMonth settle() => _run(
+      p.copyWith(
+        // No need to look past the month being settled.
+        today: end.isAfter(p.today) ? p.today : end,
+        opening: p.opening ?? 0,
+        edits: edits,
+        known: const [],
+      ),
+      p.opening ?? 0,
+    ).months.last;
+    var row = settle();
+    // Something already in where nothing is expected: earlier than its usual
+    // day, or in a month that has none.
+    final paidEarly = row.payOn == null && paidOn[month] != null;
+    final interestEarly = row.interestOn == null && interestOn[month] != null;
+    final early = PastEdit(
+      paid: paidEarly ? paid[month] : null,
+      paidOn: paidEarly ? paidOn[month] : null,
+      interest: interestEarly ? interest[month] : null,
+      interestOn: interestEarly ? interestOn[month] : null,
+    );
+    if (early != noEdit) {
+      edits[month] = early;
+      row = settle();
+      edits.remove(month);
+    }
     int? differs(int? had, int auto, DateTime? on, {bool loose = false}) {
       if (on == null) return null;
       // See [_even].
@@ -458,17 +601,26 @@ Map<DateTime, PastEdit> readPast(
       return had == auto ? null : had;
     }
 
-    final e = (
-      paid: differs(paid[month], row.paid, row.payOn),
-      interest: differs(
-        interest[month],
-        row.interest,
-        row.interestOn,
-        loose: month == lastInterest,
-      ),
-      worth: null,
+    DateTime? moved(DateTime? had, DateTime? usual, DateTime? early) =>
+        early ??
+        (had == null || usual == null || dayOf(had) == dayOf(usual)
+            ? null
+            : dayOf(had));
+
+    final e = PastEdit(
+      paid: early.paid ?? differs(paid[month], row.paid, row.payOn),
+      paidOn: moved(paidOn[month], row.payOn, early.paidOn),
+      interest:
+          early.interest ??
+          differs(
+            interest[month],
+            row.interest,
+            row.interestOn,
+            loose: month == lastInterest,
+          ),
+      interestOn: moved(interestOn[month], row.interestOn, early.interestOn),
     );
-    if (e.paid != null || e.interest != null) edits[month] = e;
+    if (e != noEdit) edits[month] = e;
   }
   return edits;
 }

@@ -7,12 +7,14 @@ import 'package:spendly/core/money/money.dart';
 import 'package:spendly/core/ui/ui.dart';
 import 'package:spendly/features/accounts/account_detail_screen.dart';
 import 'package:spendly/features/expenses/expense_repository.dart';
+import 'package:spendly/features/accounts/account_look.dart';
 import 'package:spendly/features/accounts/account_page.dart';
 import 'package:spendly/features/accounts/account_repository.dart';
 import 'package:spendly/features/accounts/accounts_screen.dart';
 import 'package:spendly/features/accounts/widgets/coming_in.dart';
 import 'package:spendly/features/plans/invest_screen.dart';
 import 'package:spendly/features/plans/loan_screen.dart';
+import 'package:spendly/features/plans/payout_screen.dart';
 import 'package:spendly/features/plans/plan_math.dart';
 import 'package:spendly/features/plans/plan_repository.dart';
 
@@ -28,8 +30,9 @@ void main() {
     String name,
     Widget Function(Map<String, AccountRow> accounts) screen,
     Future<void> Function(WidgetTester t, AppDatabase db, Map<String, int> ids)
-    body,
-  ) => testWidgets(name, (t) async {
+    body, {
+    bool skip = false,
+  }) => testWidgets(name, skip: skip, (t) async {
     await t.runAsync(loadAppFonts);
     t.view.physicalSize = const Size(780, 2600);
     t.view.devicePixelRatio = 2;
@@ -45,6 +48,13 @@ void main() {
         openingBalance: Money.parse('-300000'),
         isLiability: true,
         includeInNetWorth: false,
+      );
+      ids['policy'] = await repo.create(
+        name: 'LIC Jeevan',
+        type: AccountType.custom,
+        isInvestment: true,
+        includeInNetWorth: false,
+        customTypeName: 'Investment',
       );
       return (
         db,
@@ -266,12 +276,13 @@ void main() {
       expect(find.text('₹2,13,705'), findsOneWidget);
       expect(find.text('₹2,55,816'), findsOneWidget);
       await tap(t, find.text('Fixed for the year'));
-      await tap(t, label('Day 10'));
+      final day = now.day == 10 ? 15 : 10;
+      await tap(t, label('Day $day'));
       await tap(t, label('Save loan'));
       final plan = (await read(t, () => PlanRepository(db).forAccount(id)))!;
       expect(plan.interestMode, InterestMode.fixedYear);
       expect(plan.paymentMinor, 2022900);
-      expect(plan.nextInterestDate, nextOnDay(now, 10));
+      expect(plan.nextInterestDate, firstOnDay(now, day));
       expect(plan.nextPaymentDate, plan.nextInterestDate);
       expect(plan.autoPay, isTrue);
       expect(plan.payFromAccountId, ids['salary']);
@@ -524,6 +535,189 @@ void main() {
       await tap(t, find.text('This month'));
       expect(find.text('₹777'), findsNothing);
       expect(label('Year before'), findsNothing);
+    },
+  );
+
+  Future<void> type(WidgetTester t, String digits) async {
+    for (var i = 0; i < 9; i++) {
+      await t.tap(label('Delete'));
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    for (final d in digits.split('')) {
+      await t.tap(find.text(d).last);
+      await t.pump(const Duration(milliseconds: 60));
+    }
+  }
+
+  /// Picks today's day of the month, from the popup when it isn't in the row.
+  Future<void> today(WidgetTester t) async {
+    if (label('Day ${now.day}').evaluate().isEmpty) {
+      await tap(t, label('More days'));
+      await t.ensureVisible(find.text('${now.day}').last);
+      await settle(t);
+    }
+    await tap(t, find.text('${now.day}').last);
+  }
+
+  // The 29th to the 31st are only in the list as "the last day".
+  final startable = now.day <= 28;
+
+  flow(
+    'a loan whose day is today has its interest from the moment it is saved',
+    (a) => AccountPage(account: a['owed']!),
+    (t, db, ids) async {
+      final loan = ids['owed']!, plans = PlanRepository(db);
+      await tap(t, label('Track interest and EMI'));
+      await today(t);
+      expect(find.text('Starting'), findsOneWidget);
+      await tap(t, label('Save loan'));
+      final interest = monthInterest(30000000, 850);
+      final rows = await read(t, () => plans.readRecord(loan));
+      expect(rows.interest.single.amountMinor, -interest);
+      final plan = (await read(t, () => plans.forAccount(loan)))!;
+      expect(plan.nextInterestDate, onDay(now, now.day, 1));
+      // The first EMI went with it.
+      expect(
+        await read(t, () => balance(db, loan)),
+        -30000000 - interest + plan.paymentMinor!,
+      );
+    },
+    skip: !startable,
+  );
+
+  flow(
+    'or starts next month when that is chosen',
+    (a) => AccountPage(account: a['owed']!),
+    (t, db, ids) async {
+      final loan = ids['owed']!, plans = PlanRepository(db);
+      await tap(t, label('Track interest and EMI'));
+      await today(t);
+      await tap(t, label(DateFormat('d MMMM').format(onDay(now, now.day, 1))));
+      await tap(t, label('Save loan'));
+      expect(await read(t, () => balance(db, loan)), -30000000);
+
+      // The month without any says so, and takes it by hand. The page plays
+      // its opening once the form is off it.
+      await settle(t);
+      expect(find.textContaining('Nothing added for'), findsOneWidget);
+      await tap(t, label('Add interest'));
+      await type(t, '2125');
+      await tap(t, label('Add interest').last);
+      expect(await read(t, () => balance(db, loan)), -30000000 - 212500);
+      final plan = (await read(t, () => plans.forAccount(loan)))!;
+      expect(plan.nextInterestDate, onDay(now, now.day, 1));
+    },
+    skip: !startable,
+  );
+
+  flow(
+    'a policy: what is paid, what comes back, then the money itself',
+    (a) => AccountPage(account: a['policy']!),
+    (t, db, ids) async {
+      final policy = ids['policy']!, salary = ids['salary']!;
+      final plans = PlanRepository(db);
+      await tap(t, label('Choose how it grows'));
+      // Its name was enough to know.
+      expect(find.text('What you get back'), findsOneWidget);
+      expect(find.textContaining('Interest'), findsNothing);
+      await tap(t, label(RegExp('^Each payment')));
+      await type(t, '12000');
+      await tap(t, label('Use this'));
+      await tap(t, label(RegExp('^You get back, ')));
+      await type(t, '250000');
+      await tap(t, label('Use this'));
+      expect(find.text('₹70,000 more than the ₹1,80,000 you pay in'), findsOne);
+      await tap(t, label('Paid already'));
+      await tap(t, label('Save'));
+
+      expect(find.byType(PayoutScreen), findsOneWidget);
+      expect(await read(t, () => balance(db, policy)), 1200000);
+      final bank = await read(t, () => balance(db, salary));
+      expect(find.text('14 payments left'), findsOneWidget);
+      await settle(t);
+
+      await tap(t, label('Pay now'));
+      await tap(t, label('Record payment'));
+      expect(await read(t, () => balance(db, policy)), 2400000);
+      expect(await read(t, () => balance(db, salary)), bank - 1200000);
+      expect(find.text('13 payments left'), findsOneWidget);
+
+      await tap(t, label('It came back early'));
+      await type(t, '30000');
+      await tap(t, label('Save'));
+      expect(await read(t, () => balance(db, policy)), 0);
+      expect(await read(t, () => balance(db, salary)), bank + 1800000);
+      expect(find.text('₹6,000 more than you put in'), findsOneWidget);
+      expect(label('Pay now'), findsNothing);
+      expect(
+        (await read(t, () => plans.forAccount(policy)))!.nextPaymentDate,
+        isNull,
+      );
+    },
+  );
+
+  flow(
+    'one EMI put on the day it was really paid',
+    (a) => AccountPage(account: a['car']!),
+    (t, db, ids) async {
+      final car = ids['car']!;
+      await tap(t, label(RegExp('^Started before')));
+      final year = DateTime(now.year - 1, now.month).year;
+      await tap(t, label(RegExp('^$year')));
+      final month = DateTime(year, 12);
+      await tap(t, label(RegExp('^${DateFormat('MMMM').format(month)}')));
+      await tap(t, label(RegExp('^EMI paid')));
+      await tap(t, label(RegExp('^Date, ')));
+      await tap(t, find.text('9').last);
+      await tap(t, find.text('OK'));
+      await tap(t, label('Use this'));
+      expect(find.textContaining('paid on 9 December'), findsOneWidget);
+      expect(find.textContaining('changed by you'), findsNothing);
+      await tap(t, label('Add these months'));
+      final had = await read(t, () => PlanRepository(db).readRecord(car));
+      final emi = had.expenses.singleWhere((e) => monthOf(e.date) == month);
+      expect(dayOf(emi.date), DateTime(year, 12, 9));
+      expect(emi.amountMinor, 2022900);
+      expect(await read(t, () => balance(db, car)), -91676500);
+    },
+  );
+
+  flow(
+    'interest in What happened can be moved to its real day',
+    (a) => AccountPage(account: a['car']!),
+    (t, db, ids) async {
+      final plans = PlanRepository(db), car = ids['car']!;
+      final was = (await read(t, () => plans.readRecord(car))).interest.last;
+      await tap(t, find.text('Interest added').first);
+      await tap(t, label(RegExp('^Change the amount or date')));
+      await tap(t, label(RegExp('^Date, ')));
+      await tap(t, find.text('3').last);
+      await tap(t, find.text('OK'));
+      await tap(t, label('Save'));
+      final rows = (await read(t, () => plans.readRecord(car))).interest;
+      final row = rows.singleWhere((l) => l.id == was.id);
+      expect(row.date, DateTime(was.date.year, was.date.month, 3, 9));
+      expect(row.amountMinor, was.amountMinor);
+    },
+  );
+
+  flow(
+    'any account takes a colour of its own, and keeps it',
+    (_) => const AccountsScreen(),
+    (t, db, ids) async {
+      Future<AccountRow> row() => read(
+        t,
+        () async => (await AccountRepository(db).byId(ids['salary']!))!,
+      );
+      expect((await row()).colorValue, isNull);
+      await tap(t, label('Open Salary account'));
+      await tap(t, label('Edit account'));
+      await tap(t, label('Pink'));
+      await tap(t, label('Save account'));
+      final picked = await row();
+      expect(picked.colorValue, 0xFFEC4899);
+      expect(accountColor(picked), const Color(0xFFEC4899));
+      expect(picked.customTypeColorValue, isNull);
     },
   );
 }

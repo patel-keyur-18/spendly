@@ -3,17 +3,20 @@ import 'package:flutter/material.dart';
 import '../../core/db/database.dart';
 import '../../core/ui/ui.dart';
 
-/// Colour of an account wherever it appears: fixed per built-in type, or the
-/// one chosen for a custom type.
-Color accountColor(AccountRow a) => switch (a.type) {
+/// Colour of an account wherever it appears: the one picked for it, or its
+/// type's.
+Color accountColor(AccountRow a) => a.colorValue == null
+    ? accountTypeColor(a.type, a.customTypeColorValue)
+    : Color(a.colorValue!);
+
+/// Fixed per built-in type, or the one a custom type was given.
+Color accountTypeColor(AccountType type, int? custom) => switch (type) {
   AccountType.bank => UiPalette.primaryDeep,
   AccountType.cash => const Color(0xFF0F766E),
   AccountType.wallet => const Color(0xFFB45309),
   AccountType.card => const Color(0xFFBE185D),
   AccountType.custom =>
-    a.customTypeColorValue == null
-        ? UiPalette.primary
-        : Color(a.customTypeColorValue!),
+    custom == null ? UiPalette.primary : Color(custom),
 };
 
 /// [accountColor] deep enough for white text on top.

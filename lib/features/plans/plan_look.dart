@@ -21,6 +21,9 @@ String dayLabel(DateTime d) => DateFormat(
       : 'd MMMM y',
 ).format(d);
 
+/// "5 June 2035".
+String fullDay(DateTime d) => DateFormat('d MMMM y').format(d);
+
 String monthLabel(DateTime d) => DateFormat('MMMM y').format(d);
 
 /// "In 13 days", "Tomorrow", "Today", "2 days late".
@@ -47,6 +50,21 @@ String monthsLabel(int months) {
 }
 
 Money rupees(int minor) => Money.fromMinor(minor);
+
+/// Payments still to make on a [PlanKind.payout] plan.
+int paymentsLeft(AccountPlanRow plan) => plan.nextPaymentDate == null
+    ? 0
+    : paymentDays(
+        plan.nextPaymentDate!,
+        day: plan.paymentDay,
+        every: plan.paymentEveryMonths,
+        until: plan.paymentUntil ?? plan.nextPaymentDate!,
+      ).length;
+
+/// Whether the money of a [PlanKind.payout] plan has come back. Taking that
+/// entry out again puts the money back in, and the plan goes on waiting.
+bool isPaidOut(AccountPlanRow plan, int balance) =>
+    plan.paidOutOn != null && balance <= 0;
 
 /// The months left on a loan if nothing changes. Empty without an EMI.
 List<LoanMonth> loanAhead(
@@ -108,5 +126,16 @@ List<LoanMonth> loanAhead(
           : 'Value updated ${dayLabel(lastValued)}',
       gain(),
     ),
+    PlanKind.payout =>
+      isPaidOut(plan, balance.minor)
+          ? ('Paid out', 'On ${fullDay(plan.paidOutOn!)}')
+          : (
+              '${rupees(plan.maturesMinor ?? 0).show()} back in '
+                  '${monthLabel(plan.maturesOn ?? now)}',
+              plan.nextPaymentDate == null
+                  ? 'Everything is paid in'
+                  : 'Next ${rupees(plan.paymentMinor ?? 0).show()} on '
+                        '${dayLabel(plan.nextPaymentDate!)}',
+            ),
   };
 }

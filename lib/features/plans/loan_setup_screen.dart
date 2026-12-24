@@ -44,6 +44,15 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
   late int? _from = _was?.payFromAccountId;
   late int? _category = _was?.spendingCategoryId;
 
+  /// Nothing has been charged yet, so the first interest can still be on any
+  /// day from today.
+  bool _fresh = true;
+
+  /// With today as the day: whether it begins next month instead.
+  late bool _later =
+      _was?.nextInterestDate != null &&
+      _was!.nextInterestDate!.isAfter(firstOnDay(_today, _was.interestDay));
+
   /// A new loan that began before today: its earlier months come next.
   bool _earlier = false;
   bool _saving = false;
@@ -111,15 +120,19 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
     final others = (ref.watch(activeAccountsProvider).value ?? const [])
         .where((a) => a.id != id && !a.isLiability)
         .toList();
+    final rows = ref.watch(accountRowsProvider(id));
+    _fresh =
+        _was == null ||
+        (_was.periodsPosted == 0 &&
+            rows != null &&
+            rows.entries.every((l) => l.kind != LedgerEntryKind.interest));
     _from ??=
         (others.where((a) => a.isDefault).firstOrNull ?? others.firstOrNull)
             ?.id;
 
     final owed = _owed(balance);
     final emi = _emiTyped ?? emiFor(owed, _bps, _years * 12);
-    final first = _was != null && _day == _was.interestDay
-        ? _was.nextInterestDate!
-        : _nextInterest();
+    final first = _nextInterest();
     List<LoanMonth> ahead(InterestMode mode) => projectLoan(
       owed: owed,
       bps: _bps,
@@ -337,7 +350,33 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
           ),
         ),
         const UiFormLabel('Interest is added every month on'),
-        DayStrip(day: _day, onChanged: (d) => setState(() => _day = d)),
+        DayStrip(
+          day: _day,
+          onChanged: (d) => setState(() {
+            _day = d;
+            _later = false;
+          }),
+        ),
+        if (_startsToday) ...[
+          const UiFormLabel('Starting'),
+          UiSegment(
+            labels: ['Today', dayLabel(onDay(_today, _day, 1))],
+            index: _later ? 1 : 0,
+            onChanged: (i) => setState(() => _later = i == 1),
+          ),
+        ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text(
+            _startsToday && !_later
+                ? _autoPay
+                      ? 'Interest and the first EMI are added as soon as you '
+                            'save.'
+                      : 'Interest is added as soon as you save.'
+                : 'Next interest on ${dayLabel(first)}.',
+            style: inter(13, 18, color: ui.dim),
+          ),
+        ),
         const UiFormLabel('EMI'),
         UiSettingsCard(
           children: [
@@ -392,11 +431,24 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
     );
   }
 
-  /// A changed day stays in the month the next entry was due in, so no month
-  /// is ever charged twice or skipped.
-  DateTime _nextInterest() => _was?.nextInterestDate == null
-      ? nextOnDay(_today, _day)
-      : onDay(_was!.nextInterestDate!, _day);
+  bool get _startsToday => _fresh && firstOnDay(_today, _day) == _today;
+
+  /// Before anything was charged: the first such day from today, today
+  /// included. After that, a changed day stays in the month the next entry was
+  /// due in, so no month is ever charged twice or skipped.
+  DateTime _nextInterest() {
+    final was = _was?.nextInterestDate;
+    if (!_fresh && was != null) {
+      return _day == _was!.interestDay ? was : onDay(was, _day);
+    }
+    // One still waiting from before today is left where it is.
+    if (was != null && _day == _was!.interestDay && was.isBefore(_today)) {
+      return was;
+    }
+    return _startsToday && _later
+        ? onDay(_today, _day, 1)
+        : firstOnDay(_today, _day);
+  }
 
   /// "5 yrs 1 mo", for the narrow stepper.
   String _short(int months) {
@@ -434,9 +486,13 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
         : withRate(_was.rateList, _today, _bps);
     // The EMI falls on the same day as interest, in the month it was already
     // due in: one paid ahead stays paid, and one still waiting still waits.
-    var payment = _was?.nextPaymentDate == null
+    final wasPayment = _was?.nextPaymentDate;
+    var payment =
+        wasPayment == null ||
+            // Nothing has happened yet, so both begin together.
+            (_fresh && wasPayment == _was!.nextInterestDate)
         ? first
-        : onDay(_was!.nextPaymentDate!, _day);
+        : onDay(wasPayment, _day);
     // Switching this on is for what comes next, not for catching up on months
     // that may well have been paid already.
     if (_autoPay && _was?.autoPay == false) {
@@ -470,7 +526,8 @@ class _LoanSetupScreenState extends ConsumerState<LoanSetupScreen> {
             spendingCategoryId: Value(category),
           ),
         );
-    ref.invalidate(planCatchUpProvider);
+    // Anything already due, today's included, goes in before the page shows.
+    await ref.read(planRepositoryProvider).catchUp(DateTime.now());
     if (!mounted) return;
     if (_earlier) {
       await openPlanPast(context, widget.account, replace: true);

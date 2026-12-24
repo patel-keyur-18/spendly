@@ -10,6 +10,7 @@ import '../accounts/account_detail_screen.dart';
 import '../accounts/account_look.dart';
 import '../accounts/account_repository.dart';
 import '../ledger/account_balance_provider.dart';
+import 'add_interest.dart';
 import 'plan_history.dart';
 import 'plan_look.dart';
 import 'plan_math.dart';
@@ -363,6 +364,28 @@ class _LoanScreenState extends ConsumerState<LoanScreen> {
             ],
           ),
         ],
+        if (rows != null && owed > 0) ...[
+          const SizedBox(height: 12),
+          AddInterestRow(
+            account: account,
+            plan: plan,
+            rows: rows,
+            color: accountColor(account),
+            worked: (day) => plan
+                .loanInterest(
+                  math.max(
+                    0,
+                    -balanceOn(
+                      history.opening,
+                      history.moves,
+                      DateTime(day.year, day.month, day.day - 1),
+                    ),
+                  ),
+                  day,
+                )
+                .amount,
+          ),
+        ],
         if (rows != null && !hasEarlierMonths(id, rows))
           PastInvite(account: account, plan: plan),
         if (rows != null)
@@ -627,7 +650,11 @@ Future<void> payLoan(
   bool extra = false,
 }) => showUiSheet<void>(
   context,
-  title: extra ? 'Pay extra' : 'Pay this EMI',
+  title: extra
+      ? 'Pay extra'
+      : plan.kind == PlanKind.loan
+      ? 'Pay this EMI'
+      : 'Pay this one',
   builder: (_) => _PaySheet(account: account, plan: plan, extra: extra),
 );
 
@@ -654,13 +681,15 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
   bool _saving = false;
   bool _done = false;
 
+  bool get _loan => widget.plan.kind == PlanKind.loan;
+
   Future<void> _pay(int owed) async {
     final amount = Money.parse(_amount);
     if (amount.minor <= 0) {
       showUiToast(context, 'Enter an amount');
       return;
     }
-    if (amount.minor > owed) {
+    if (_loan && amount.minor > owed) {
       showUiToast(context, 'Only ${rupees(owed).show()} is left to pay');
       return;
     }
@@ -703,8 +732,8 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
           Text(
             widget.extra || next == null
                 ? 'Comes straight off what you owe'
-                : "Counts as the EMI due ${dayLabel(next)}, so it isn't paid "
-                      'twice',
+                : "Counts as the ${_loan ? 'EMI' : 'payment'} due "
+                      "${dayLabel(next)}, so it isn't paid twice",
             textAlign: TextAlign.center,
             style: inter(13, 18, color: ui.dim),
           ),
@@ -745,7 +774,11 @@ class _PaySheetState extends ConsumerState<_PaySheet> {
           ),
           const SizedBox(height: 12),
           UiCta(
-            label: widget.extra ? 'Pay extra' : 'Pay EMI',
+            label: widget.extra
+                ? 'Pay extra'
+                : _loan
+                ? 'Pay EMI'
+                : 'Record payment',
             done: _done,
             onTap: _saving ? null : () => _pay(owed),
           ),

@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -162,6 +163,46 @@ void main() {
     final row = (await AccountRepository(db).byId(ids[account]!))!;
     return page(row, await PlanRepository(db).forAccount(row.id));
   };
+
+  /// An LIC policy in its seventh year, or one that has paid out.
+  Future<Widget> Function(AppDatabase) policy(
+    Widget Function(AccountRow, AccountPlanRow) page, {
+    bool done = false,
+  }) => (db) async {
+    final ids = await seedPlans(db, now);
+    final id = await AccountRepository(db).create(
+      name: 'LIC Jeevan Anand',
+      type: AccountType.custom,
+      openingBalance: Money.parse('0'),
+      isInvestment: true,
+      customTypeName: 'Investment',
+      customTypeIcon: '📈',
+      colorValue: 0xFF14B8A6,
+    );
+    final plans = PlanRepository(db);
+    final start = DateTime(now.year - 6, 6, 5);
+    await plans.save(
+      AccountPlansCompanion.insert(
+        accountId: id,
+        kind: PlanKind.payout,
+        startDate: start,
+        paymentMinor: const Value(1200000),
+        paymentEveryMonths: const Value(12),
+        paymentUntil: Value(DateTime(start.year + 14, 6, 5)),
+        nextPaymentDate: Value(start),
+        payFromAccountId: Value(ids['salary']),
+        autoPay: const Value(true),
+        maturesOn: Value(DateTime(start.year + 15, 6, 5)),
+        maturesMinor: const Value(25000000),
+      ),
+    );
+    await plans.catchUp(now);
+    if (done) {
+      await plans.payOut(id, Money.parse('95000'), now, to: ids['salary']!);
+    }
+    final row = (await AccountRepository(db).byId(id))!;
+    return page(row, (await plans.forAccount(id))!);
+  };
   Future<void> Function(WidgetTester) tab(String l) =>
       (t) => tap(t, find.bySemanticsLabel(l).last);
   shot('goals-now', (db) async {
@@ -259,6 +300,55 @@ void main() {
     'loan-setup',
     planned('car', (a, p) => LoanSetupScreen(account: a, plan: p)),
     h: 1040,
+  );
+  shot('policy', policy((a, _) => AccountPage(account: a)), h: 1200);
+  shot(
+    'policy-done',
+    policy((a, _) => AccountPage(account: a), done: true),
+    h: 1100,
+  );
+  shot(
+    'policy-setup',
+    policy((a, p) => InvestSetupScreen(account: a, plan: p)),
+    h: 1500,
+  );
+  shot(
+    'policy-new',
+    planned('shares', (a, _) => InvestSetupScreen(account: a)),
+    h: 1500,
+    act: (t) => tap(t, find.text('Fixed amount back')),
+  );
+  shot(
+    'policy-receive',
+    policy((a, _) => AccountPage(account: a)),
+    act: (t) => tap(t, find.bySemanticsLabel('It came back early')),
+  );
+  shot('policy-past', policy((a, _) => PlanPastScreen(account: a)), h: 1200);
+  shot('policy-wallet', policy((_, _) => const AccountsScreen()), h: 1200);
+  shot(
+    'loan-today',
+    planned('car', (a, _) => LoanSetupScreen(account: a)),
+    h: 1200,
+    act: (t) async {
+      await tap(t, find.bySemanticsLabel('More days'));
+      await settle(t);
+      final day = find.text('${now.day.clamp(1, 28)}').last;
+      await t.ensureVisible(day);
+      await settle(t);
+      await tap(t, day);
+    },
+  );
+  shot(
+    'loan-interest',
+    planned('car', (a, _) => AccountPage(account: a)),
+    h: 1200,
+    act: (t) => tap(t, find.bySemanticsLabel('Add interest')),
+  );
+  shot(
+    'account-colour',
+    planned('salary', (a, _) => AccountPage(account: a)),
+    h: 1000,
+    act: (t) => tap(t, find.bySemanticsLabel('Edit account')),
   );
   shot('ppf', planned('ppf', (a, _) => AccountPage(account: a)), h: 1200);
   shot('nps', planned('nps', (a, _) => AccountPage(account: a)), h: 1200);

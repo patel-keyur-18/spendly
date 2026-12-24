@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -469,6 +470,12 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
       widget.existing?.customTypeIcon ?? _accountIconChoices.first;
   late int _customTypeColorValue =
       widget.existing?.customTypeColorValue ?? UiPalette.primary.toARGB32();
+
+  /// Picked for this account. Null follows its type.
+  late int? _colorValue = widget.existing?.colorValue;
+  int get _color =>
+      _colorValue ?? accountTypeColor(_type, _customTypeColorValue).toARGB32();
+
   late bool _isDefault = widget.existing?.isDefault ?? false;
   late bool _isFrequent = widget.existing?.isFrequent ?? false;
   bool _typePicked = false;
@@ -504,7 +511,7 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
     final magnitude = Money.parse(_openingBalance.text).abs();
     final balance = _isLiability ? magnitude * -1 : magnitude;
     final customIcon = isCustom ? _customTypeIcon : null;
-    final customColor = isCustom ? _customTypeColorValue : null;
+    final customColor = isCustom ? _color : null;
     final int id;
     if (_isEdit) {
       id = widget.existing!.id;
@@ -520,6 +527,7 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
         customTypeName: customName,
         customTypeIcon: customIcon,
         customTypeColorValue: customColor,
+        colorValue: Value(_colorValue),
       );
       if (_isDefault && !widget.existing!.isDefault) await repo.setDefault(id);
       if (_isFrequent != widget.existing!.isFrequent) {
@@ -536,6 +544,7 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
         customTypeName: customName,
         customTypeIcon: customIcon,
         customTypeColorValue: customColor,
+        colorValue: _colorValue,
       );
     }
     if (!mounted) return;
@@ -575,6 +584,11 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
     final hasPlan = ref
         .watch(plansByAccountProvider)
         .containsKey(widget.existing?.id);
+    final usedBy = <int, String>{
+      for (final a in ref.watch(activeAccountsProvider).value ?? const [])
+        if (a.id != widget.existing?.id && a.colorValue != null)
+          a.colorValue!: a.name,
+    };
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -624,19 +638,20 @@ class _AccountEditSheetState extends ConsumerState<_AccountEditSheet> {
               hint: 'Loan, Gold, Investment',
               capitalization: TextCapitalization.words,
             ),
-            const UiFormLabel('Colour'),
-            ColourPicker(
-              value: _customTypeColorValue,
-              onChanged: (v) => setState(() => _customTypeColorValue = v),
-            ),
             const UiFormLabel('Icon'),
             IconPicker(
               choices: _accountIconChoices,
               value: _customTypeIcon,
-              color: Color(_customTypeColorValue),
+              color: Color(_color),
               onChanged: (v) => setState(() => _customTypeIcon = v),
             ),
           ],
+          const UiFormLabel('Colour'),
+          ColourPicker(
+            value: _color,
+            usedBy: usedBy,
+            onChanged: (v) => setState(() => _colorValue = v),
+          ),
           const SizedBox(height: 14),
           UiField(
             controller: _openingBalance,
