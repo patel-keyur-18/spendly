@@ -1492,3 +1492,101 @@ the notification body; tap "Add" and confirm it opens the confirm sheet prefille
 Recurring screen instead; confirm iOS shows the same "Add" button (requires the category
 registration to have taken on a real device — untestable in this environment).
 
+---
+
+## Page redesign (phone app and widgets) — done, waiting for review
+
+Requested 2026-12-22: keep the theme, redesign every page. The owner picked one drawing per
+page, with drawn icons instead of emojis. Branch `claude/zen-fermi-4sqrhq`; not merged.
+
+- [x] New shared kit in `lib/core/ui/`; every phone screen rebuilt on it. Repositories, the
+      schema and the backup format are untouched (still v23 / see `docs/backup-schema.md`).
+- [x] Mac app unchanged: it got its own copies of the lock screen, day header and button it
+      used to share with the phone.
+- [x] iPhone and Android widgets redrawn. Snapshot keys and links unchanged; `quickAdd` entries
+      gained `color` and `glyph`, and amounts drop ".00".
+- [x] Independent review: 30 findings, fixed except small light-mode label contrast (as drawn)
+      and 40-point chips (as drawn).
+- [x] `test/design/`: every screen drawn on sample data in light, and on a small phone in dark
+      with 150% text; plus the main money actions driven through the real buttons.
+
+Differences from the drawings, on purpose:
+
+- The number pad keeps "." where "00" was drawn, or paise couldn't be typed.
+- Savings goals have no target date in the database, so they say how much is left instead.
+- Insights now shows every comparable category, not only moves of 30% or more.
+- Reports' daily average (and the exports') counts only days that have happened, so the
+  current month no longer looks cheaper than it is and agrees with Home.
+- iPhone's small Add expense widget is one button: iOS allows a single tap target there, so
+  the old four tiles could only open the app. The medium size has a tile per category.
+- Default and frequently-used accounts are set in the account's edit form, not on the list.
+
+**On-device testing needed:** the feel of the presses and dragging, the widgets on both home
+screens, app lock, camera and photo pickers, notifications.
+
+---
+
+## Second round (phone app) — done, waiting for review
+
+Requested 2026-12-23 after the owner tried the redesign; drawings chosen first. Same branch,
+not merged. Schema v24, backup v11 (`docs/backup-schema.md`).
+
+- [x] Widget: the amount-left line is gone. "Transfer money" is back on Home.
+- [x] Bottom bar highlight that stretches and catches up; confirm popups as centre cards.
+- [x] Accounts as a wallet in three groups; money still to come under an account's balance.
+- [x] Loans (floating, or fixed for the year; EMI) and investments (steady interest, or values
+      the owner updates). Sums in `plan_math.dart`; catching up in `plan_repository.dart` is
+      safe to run twice.
+- [x] Trips became events. Goals got time frames, an ending, and a next stretch.
+- [x] Four animations, first on Home, Accounts, Events, Add expense and Reports; on every
+      screen since the owner approved the feel (below).
+- [x] Fixed on the way: "Delete all data" left income and goals behind.
+
+Decided while building:
+
+- Interest is rounded to a whole rupee when it is added.
+- "Collect expenses by date" starts on for trips only: a hospital stay shouldn't swallow the
+  groceries.
+- An investment asks for "You put in" as well as what it is worth, or there is nothing to
+  compare with.
+- The Mac app still says Trips, and shows loans and investments as plain accounts.
+
+**On-device testing needed:** the feel of the animations, EMI and value reminders, the widget.
+
+### After the owner tried it (2026-12-23)
+
+- [x] Accounts are listed under what they are (banks, cash, cards, wallets, own types,
+      investments, loans) instead of one "Everyday" list. A long section folds.
+- [x] Earlier months for loans and investments (`plan_past.dart`, `plan_past_screen.dart`).
+      Today's balance is the fixed end; what was borrowed is worked back from it unless typed.
+      EMIs already logged as plain expenses are tied to the loan instead of added again.
+      No schema change.
+- [x] An expense can be dated up to two years back (was 90 days), when adding and when
+      editing. Opening the date of one older than the limit used to fail; it now works.
+- [x] An account's page has "By year", stepping back to its oldest entry. Loans total what was
+      paid and the interest, investments what was put in and earned. "See all" on a loan or
+      investment opens it.
+- [x] iPhone swipe back works on every page again (pages grown from a card lost it as the swipe
+      began; Add expense had become a page that can't be swiped). `test/design/swipe_back_test.dart`.
+- [x] Popups leave in 130 ms (was 520).
+- [x] The approved motion is on every screen. Rules in `DESIGN.md`, checked by
+      `test/design/motion_test.dart`. No calculation, database or backup code changed for it.
+
+Known, unchanged since before the redesign: the weekly trend chart in Custom report has at most
+twelve bars, so a whole year puts everything after the eleventh week into the last one.
+
+### After trying it on a phone (2026-12-24)
+
+- [x] Interest set to today's day is added today. It used to wait a month: the first day was taken
+      as the first one *after* today. A new loan now asks "Starting: today or next month". Saving
+      also adds what is due straight away rather than leaving it to the check on launch.
+- [x] "Add interest" on loans and interest-earning investments, with amount and date. In the
+      month the next one is due it stands for that one; a missed month is pointed out.
+- [x] A third way an investment can work, "Fixed amount back" (`PlanKind.payout`, schema v25,
+      backup v12): LIC and other policies, or an FD with a maturity amount. No interest anywhere:
+      what you pay, how often, for how long, and what comes back when. `payout_form.dart`,
+      `payout_screen.dart`.
+- [x] Earlier months and What happened: the date can be changed as well as the amount
+      (`entry_sheet.dart`). A date stays in its month and never changes an amount.
+- [x] A colour for every account (`accounts.color_value`), same picker as categories.
+

@@ -25,6 +25,7 @@ void main() {
       fxRateMicros: null,
       tripStartDate: start,
       tripEndDate: end,
+      autoTag: true,
       externalId: null,
     );
   }
@@ -62,6 +63,7 @@ void main() {
       fxRateMicros: null,
       tripStartDate: null,
       tripEndDate: null,
+        autoTag: true,
       externalId: null,
     );
     expect(tripForDate([t], DateTime(2026, 3, 5)), isNull);

@@ -5,22 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/app_card.dart';
-import '../../core/widgets/async_state_views.dart';
-import '../../core/widgets/glass.dart';
-import '../backup/backup_restore_screen.dart' show PrimaryButton;
+import '../../core/ui/ui.dart';
+import '../expenses/quick_add_screen.dart' show showPhotoSourceSheet;
 import 'avatar.dart';
 import 'profile_provider.dart';
 
-/// Avatar Picker (FR-53, FR-54) — prototype phone 12. Upload a real photo, or
-/// pick one of 5 preset colored-initials gradients.
+/// Photo picker (FR-53, FR-54): a real photo, or initials on one of five
+/// colours.
 class AvatarPickerScreen extends ConsumerStatefulWidget {
   const AvatarPickerScreen({super.key});
 
   @override
-  ConsumerState<AvatarPickerScreen> createState() =>
-      _AvatarPickerScreenState();
+  ConsumerState<AvatarPickerScreen> createState() => _AvatarPickerScreenState();
 }
 
 class _AvatarPickerScreenState extends ConsumerState<AvatarPickerScreen> {
@@ -28,6 +24,7 @@ class _AvatarPickerScreenState extends ConsumerState<AvatarPickerScreen> {
   int? _colorIndex;
   bool _seeded = false;
   bool _saving = false;
+  bool _done = false;
 
   void _seed(Profile profile) {
     if (_seeded) return;
@@ -37,28 +34,7 @@ class _AvatarPickerScreenState extends ConsumerState<AvatarPickerScreen> {
   }
 
   Future<void> _pickPhoto() async {
-    final source = await showGlassSheet<ImageSource>(
-      context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Camera'),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Photo library'),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
+    final source = await showPhotoSourceSheet(context, title: 'Your photo');
     if (source == null) return;
 
     final picked = await ImagePicker().pickImage(
@@ -86,7 +62,6 @@ class _AvatarPickerScreenState extends ConsumerState<AvatarPickerScreen> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    final messenger = ScaffoldMessenger.of(context);
     final current = ref.read(profileProvider).value ?? const Profile();
     await ref
         .read(profileProvider.notifier)
@@ -99,174 +74,116 @@ class _AvatarPickerScreenState extends ConsumerState<AvatarPickerScreen> {
           ),
         );
     if (!mounted) return;
-    setState(() => _saving = false);
-    messenger.showSnackBar(const SnackBar(content: Text('Avatar saved')));
-    Navigator.of(context).pop();
+    setState(() => _done = true);
+    await closeAfterTick<void>(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    final profileAsync = ref.watch(profileProvider);
-    final palette = Theme.of(context).extension<AppPalette>()!;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Choose photo')),
-      body: profileAsync.when(
-        loading: () => const LoadingView(),
-        error: (e, _) => ErrorView(
-          message: 'Couldn\'t load profile.',
-          onRetry: () => ref.invalidate(profileProvider),
+    const title = 'Your photo';
+    final async = ref.watch(profileProvider);
+    final profile = async.value;
+    if (profile == null) {
+      return UiStatePage(
+        title: title,
+        white: true,
+        child: async.hasError
+            ? UiError(
+                message: "Couldn't load your profile.",
+                onRetry: () => ref.invalidate(profileProvider),
+              )
+            : const UiLoading(),
+      );
+    }
+    _seed(profile);
+    final ui = context.ui;
+    final preview = profile.copyWith(
+      photoBytes: _photoBytes,
+      clearPhotoBytes: _photoBytes == null,
+      avatarColorIndex: _colorIndex,
+      clearAvatarColorIndex: _colorIndex == null,
+    );
+    return UiFillPage(
+      title: title,
+      white: true,
+      gutter: 22,
+      children: [
+        const SizedBox(height: 18),
+        Center(
+          child: Pop(
+            trigger: (_colorIndex, _photoBytes),
+            child: UiAvatar(profile: preview, size: 148, radius: 54),
+          ),
         ),
-        data: (profile) {
-          _seed(profile);
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              40,
-            ),
-            children: [
-              Center(
-                child: ProfileAvatar(
-                  name: profile.name,
-                  photoBytes: _photoBytes,
-                  avatarColorIndex: _colorIndex,
+        const SizedBox(height: 26),
+        UiButton(
+          label: _photoBytes == null ? 'Choose a photo' : 'Choose another',
+          icon: Icons.photo_camera_rounded,
+          iconColor: ui.primaryText,
+          onTap: _pickPhoto,
+        ),
+        const UiSection('Or your initials on a colour', inset: 0, size: 15),
+        Row(
+          children: [
+            for (var i = 0; i < avatarColors.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(
+                child: _ColourTile(
+                  color: avatarColors[i],
+                  index: i,
+                  selected: _photoBytes == null && (_colorIndex ?? 0) == i,
+                  onTap: () => _pickColor(i),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              Semantics(
-                button: true,
-                label: 'Upload a photo, camera or photo library',
-                child: InkWell(
-                  onTap: _pickPhoto,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 26,
-                      horizontal: 16,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                      border: Border.all(
-                        color: palette.line,
-                        width: 1.5,
-                        style: BorderStyle.solid,
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        const Text('📷', style: TextStyle(fontSize: 28)),
-                        const SizedBox(height: AppSpacing.sm),
-                        const Text(
-                          'Upload a photo',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        Text(
-                          'Camera or photo library',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: palette.textDim,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SectionTitle('Or pick an avatar style'),
-              SizedBox(
-                height: 46,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (var i = 0; i < avatarGradients.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(right: AppSpacing.sm),
-                        child: _ColorSwatch(
-                          index: i,
-                          selected: _photoBytes == null && (_colorIndex ?? 0) == i,
-                          onTap: () => _pickColor(i),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: palette.card2,
-                  border: Border.all(color: palette.line),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  "No photo? We'll always show your initials on a color you "
-                  'pick, so the app still feels personal — this is the '
-                  'default for everyone until they add a real photo.',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: palette.textDim,
-                    height: 1.6,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              PrimaryButton(
-                label: _saving ? 'Saving…' : 'Save',
-                onTap: _saving ? null : _save,
               ),
             ],
-          );
-        },
-      ),
+          ],
+        ),
+        const Spacer(),
+        const SizedBox(height: 20),
+        UiCta(label: 'Save photo', done: _done, onTap: _saving ? null : _save),
+      ],
     );
   }
 }
 
-class _ColorSwatch extends StatelessWidget {
-  const _ColorSwatch({
+class _ColourTile extends StatelessWidget {
+  const _ColourTile({
+    required this.color,
     required this.index,
     required this.selected,
     required this.onTap,
   });
 
+  final Color color;
   final int index;
   final bool selected;
   final VoidCallback onTap;
 
+  static const _names = ['Pink', 'Amber', 'Teal', 'Indigo', 'Fuchsia'];
+
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: 'Avatar color ${index + 1}',
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 46,
-          height: 46,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: gradientAt(index),
-            border: Border.all(
-              color: selected ? AppColors.primary : Colors.transparent,
-              width: 2.5,
-            ),
-          ),
-          alignment: Alignment.center,
-          child: selected
-              ? Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.black.withValues(alpha: 0.35),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.check, color: Colors.white, size: 18),
-                )
-              : null,
-        ),
+  Widget build(BuildContext context) => Squash(
+    onTap: onTap,
+    selected: selected,
+    label: _names[index],
+    sx: 0.88,
+    sy: 0.82,
+    child: AnimatedContainer(
+      duration: context.calm
+          ? Duration.zero
+          : const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+      height: 60,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(selected ? 30 : 20),
       ),
-    );
-  }
+      child: Icon(
+        Icons.check_rounded,
+        size: 26,
+        color: selected ? onSolid(color) : Colors.transparent,
+      ),
+    ),
+  );
 }

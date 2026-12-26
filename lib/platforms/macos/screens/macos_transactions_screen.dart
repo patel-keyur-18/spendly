@@ -8,11 +8,15 @@ import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/category_glyph.dart';
 import '../../../features/accounts/account_repository.dart';
-import '../../../features/expenses/all_transactions_screen.dart' show groupExpensesByDay, transactionsQueryKey, visibleCategoryChips;
+import '../../../features/expenses/all_transactions_screen.dart' show groupExpensesByDay, transactionsQueryKey;
 import '../../../features/expenses/expense_repository.dart';
 import '../../../features/home/dashboard_providers.dart' show categoriesByIdProvider;
-import '../../../features/expenses/widgets/expense_tile.dart' show DayGroupHeader;
+import '../widgets/macos_day_header.dart';
 import '../widgets/macos_expense_row.dart';
+
+/// Caps the selected-category chip row to [max] entries unless [expanded].
+List<CategoryRow> visibleCategoryChips(List<CategoryRow> selected, bool expanded, {int max = 3}) =>
+    expanded || selected.length <= max ? selected : selected.take(max).toList();
 
 /// Master-detail transactions browser — read only, so unlike the mobile
 /// `AllTransactionsScreen` there's no swipe-to-delete, tap-to-edit, or Quick
@@ -200,7 +204,7 @@ class _MacosTransactionsScreenState extends ConsumerState<MacosTransactionsScree
                       : ListView(
                           children: [
                             for (final entry in groupExpensesByDay(expenses).entries) ...[
-                              DayGroupHeader(
+                              MacosDayHeader(
                                 entry.key,
                                 total: entry.value.fold(entry.value.first.amount * 0, (s, e) => s + e.amount),
                               ),

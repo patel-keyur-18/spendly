@@ -2,60 +2,62 @@
 
 **A fast, offline-first personal expense tracker for iOS & Android.** Log an expense in
 seconds — from the app, a Home Screen widget, or the iOS Lock Screen — see where your money
-goes through charts and reports, stay inside per-month budgets, group spending by trip, and
+goes through charts and reports, stay inside per-month budgets, group spending by event, and
 own a full versioned backup so your data is never truly lost.
 
 Single codebase (Flutter), no account, no server. Money is stored as integer minor units
 (paise) — never float. Currency is INR (₹) with device-locale formatting.
 
-> **Status:** built through UX-enhancement phases 1–4 (daily-loop friction fixes,
-> recurring expenses, receipt photos, accounts), on top of Sprint 12 and the Monthly
-> Recap feature. Drift schema v21, backup format v10, 528 passing tests (59 test
-> files). Beta & hardening (Sprint 8) and store submission (Sprint 9) are not
-> started. See [PROGRESS.md](PROGRESS.md) for the full sprint-by-sprint log and
-> locked decisions.
+> **Status:** every feature below is built; the phone app and widgets were redesigned in
+> December 2026. Drift schema v25, backup format v12, over 700 passing tests. Beta &
+> hardening (Sprint 8) and store submission (Sprint 9) are not started. See
+> [PROGRESS.md](PROGRESS.md) for the full log and locked decisions.
 
 ---
 
 ## Features
 
-- **Quick Add** — custom numeric keypad (no OS keyboard), top-8 category grid + "More"
-  picker, last-used category preselected, backdate up to 90 days, optional note, optional
-  trip, optional payment method.
-- **Dashboard** — current-month hero card with a budget bar, category donut, 6-month trend
-  bars, and recent transactions.
-- **All Transactions** — full history grouped by day, month navigation, custom date range,
-  multi-select category filter, lazy paging, swipe-to-delete.
-- **Categories** — 18 defaults out of the box; create/rename/recolor/reorder; icon picker
-  (~50 emoji) and color picker (18-swatch palette + custom hex) via a preview-strip + popup;
-  archive (never lose referenced expenses) with a dedicated Archived Categories screen.
+- **Add expense** — number pad (no OS keyboard), two rows of categories with the rest behind
+  "More", last-used category preselected, backdate up to 2 years, optional note, event,
+  account, repeat and receipt photo.
+- **Home** — budget ring with what's left to spend, tiles for today, daily allowance,
+  payments to confirm and total balance (hidden until tapped), six-month bars, and where the
+  money went.
+- **All Transactions** — a bar per day, then full history grouped by day; search, month
+  steps, custom date range, multi-select category filter, lazy paging, swipe-to-delete.
+- **Categories** — 18 defaults out of the box, as tiles that show how much of each budget has
+  gone; press and hold a tile to drag it into a new order. Create/rename/recolor with 50
+  drawn icons and 18 colours (or any custom one), two rows shown and the rest behind "More".
+  Archive (never lose referenced expenses) with a dedicated Archived Categories screen.
 - **Budgets** — per-month overall and per-category budgets, carry-forward from the previous
   month, over-allocation warning, 80%/100% threshold notifications, and a per-category
   "ignore in totals" toggle for fixed costs (rent, EMI) — excluded from daily totals, budget
   math, top categories, and top expenses, while still tracked on its own budget card and
   still visible in All Transactions and exports.
-- **Trips (Tags)** — group any expenses into a trip (holiday, wedding, project) independent
-  of category, with a per-trip report and Excel/PDF export.
+- **Events (Tags)** — group any expenses into an event (a trip, a hospital stay, a wedding, a
+  renovation) independent of category, with its own drawn icon, colour, dates and optional
+  spending limit, money that came back (insurance, refunds), and a per-event report with
+  Excel/PDF export. An event can collect everything added on its days by itself; that starts
+  switched on for trips only.
 - **Reports** — auto-generated end-of-month report (scheduled local notification), on-demand
   custom-range reports, top-5 expenses, previous-period comparison, daily average; export as
   a PDF summary or an Excel workbook (Summary + Transactions sheets) and share via the OS
   share sheet. The Transactions sheet carries every attribute an expense can have: date,
-  category, note, amount, trip, account, payment method, recurring frequency, whether a
-  receipt is attached, and the foreign-currency amount for a trip expense paid abroad.
-- **Monthly Recap** — a full-screen "hero" takeover auto-shown once per new month on app
-  launch/resume (skipped on fresh installs with no prior-month expenses; gated by a
-  persisted last-shown-month flag): a gradient hero card ("you saved this month" with a
-  falling-emoji confetti overlay, "you went over budget" in amber, or a plain total if no
-  budget is set) plus a top-3 spending categories card. Also reachable any time via a
-  permanent "Monthly recap" row in Profile.
+  category, note, amount, event, account, payment method, recurring frequency, whether a
+  receipt is attached, and the foreign-currency amount for an event expense paid abroad.
+- **Monthly Recap** — a finished month told in up to three full-screen slides (what you
+  spent against the budget, where most of it went, what you kept of your income), auto-shown
+  once per new month on app launch/resume (skipped on fresh installs with no prior-month
+  expenses; gated by a persisted last-shown-month flag). Also reachable any time from
+  Profile.
 - **Recurring expenses and income** — mark any expense, or any income entry (schema
   v21), daily/weekly/monthly with an optional end date; the app reminds on the due date
   and the user confirms, never auto-logs (FR-7). Occurrences missed while the app was
   closed are all recovered, each confirmed or skipped on its own, and a month-end series
   stays pinned to its day instead of drifting onto the 28th after February. A combined
   "payments to confirm" card appears on Home only when something (either kind) is due;
-  a permanent "Recurring" row in Profile opens a two-tab screen (Expenses / Income)
-  managing every series. Confirming an expense is one silent tap; confirming income
+  "Recurring" in Profile shows the next two weeks, what is waiting for you, and every
+  scheduled payment and income in one place. Confirming an expense is one silent tap; confirming income
   always opens the entry prefilled for review — salary or a meal-card reload can vary,
   so the amount, date, account and note are all still editable before saving, and saving
   both logs the entry and advances the schedule together. The recurring-income
@@ -67,12 +69,12 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
   expense row itself, so browsing transactions never has to load photo bytes it isn't
   showing. Travels in full-fidelity backups; a device restoring a backup gets every
   attached photo back, correctly matched to its own expense.
-- **Accounts** — track cash, bank, card and wallet balances, grouped by type on the manage
-  screen; pick which account an expense was paid from in Quick Add, or let it default — one
+- **Accounts** — track cash, bank, card and wallet balances under a heading for each type (more
+  than five in one fold behind "Show more"); pick which account an expense was paid from in Quick Add, or let it default — one
   account can be marked the default (the first one you add becomes it automatically),
   prefilled on every fresh expense and still changeable per-entry. Tap an account under
-  Profile for this month's transaction history and total spent by default, with a
-  top-right toggle to switch to the full calendar year. Opening balance is a one-time
+  Profile for this month's transaction history and totals, or switch to "By year" and step
+  back through every year it has anything in. Opening balance is a one-time
   starting point set at account creation (editable any time) that carries forward
   forever — it never resets on its own. Never hard-deleted —
   archived like categories/tags, so history and exports stay intact (archiving the default
@@ -91,10 +93,24 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
   detail screen instead of "Balance ₹X", in red; paid off or overpaid, it reads like any
   other account's balance again. Beyond the four built-in types, an account can pick
   "Custom" (schema v20) and name its own type (e.g. "Loan", "Gold") with its own emoji icon
-  and color, chosen from the same icon/color-picker widget Categories uses (extracted into
-  `core/widgets/icon_color_picker.dart` so both features share one implementation) — every
+  and color, chosen from the same pickers Categories uses (`core/ui/pickers.dart`) — every
   custom-type account groups under one "Custom" section on the manage screen, though each
   tile still shows its own individual type name, icon, and color.
+- **Loans** — an account that is owed can work out its own interest: floating (each month on
+  what is left) or fixed for the year (worked out once a year on what is left, the same every
+  month until the next). Interest is added on the day the user picks, and the EMI is recorded
+  on its day from the account it is paid from, or waits to be paid by hand. An EMI is one
+  expense that also pays the loan down, so it counts in reports and budgets unless the loan
+  says otherwise. The loan's page draws the road to zero and what paying extra would save.
+  Months from before the app was used can be filled in ("Earlier months"): interest and EMIs
+  are worked out from the first EMI to today, any month can be put right by hand, and neither
+  today's figure nor any other account changes. Investments have the same.
+- **Investments** — steady interest (PPF, deposits: any rate, added monthly, quarterly or
+  yearly, with the money-in-by-the-5th rule) or a market price the user updates themselves
+  (NPS, shares), with a reminder when it has been a while. Changing a rate never changes
+  interest already added. Interest and new values are neither income nor spending.
+- **Money coming in** — an account shows what recurring income is still due this month under
+  its balance; tapping it lists each one. Nothing is shown when nothing is due.
 - **Income & savings rate** — log income (amount, date, optional account, source label,
   note) from a dedicated Income screen under Profile; swipe to delete with undo, same as
   expenses. Kept in its own table, never mixed into `Expenses` — see
@@ -109,15 +125,17 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
   two tables are ever combined. A derived running balance — opening balance + every income,
   expense and transfer ever recorded against it — shows on every account and totals up into
   a dashboard card, both computed fresh on read, never stored.
-- **Insights** — pure derived math over existing history, no schema of its own: categories
-  whose current-month spend moved at least 30% against their trailing 3-month average
-  (filtered to a minimum absolute amount so a tiny category's swing isn't noise), plus the
+- **Insights** — pure derived math over existing history, no schema of its own: each
+  category's current-month spend against its trailing 3-month average, as bars either side of
+  a middle line (filtered to a minimum absolute amount so a tiny category's swing isn't
+  noise), plus the
   monthly-equivalent total of every active recurring expense/subscription. Reachable from
   Profile; needs a few months of history to have anything to say.
 - **Savings goals** — a target amount with a manually-adjusted running total ("Add money" /
-  "Withdraw") rather than anything derived from income/expense activity — tying a
-  multi-month goal to the monthly-resetting balance machinery would reset the goal right
-  along with it. Progress bar, tap to add/withdraw or edit; archived rather than deleted.
+  "Take out") rather than anything derived from income/expense activity. A goal can run from
+  one month to another and then says what to put aside each month. Once reached, "Use the
+  money" records where it went (a transfer, or spent), the goal is marked achieved, and it can
+  carry on into the next stretch. Archived rather than deleted.
 - **App Lock** — optional biometric or device PIN/pattern unlock (`local_auth`) on cold
   start and every resume from the background, off by default. The one setting excluded
   from backup export — restoring a file on a new device must never lock you out of the app
@@ -126,9 +144,10 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
 - **Note autocomplete** — Quick Add suggests previously-used notes, ranked by how often
   you've typed them, filtered live as you type; fills the space the keypad vacates while
   the note field is focused rather than adding anything new to the screen's layout.
-- **Widgets** — iOS WidgetKit (Today, Quick Add, This Month, Lock Screen) + one adaptive
-  Android Glance widget. Quick-add tiles deep-link into a pre-filled Quick Add
-  (`spendly://quickadd?category=<id>`); read-only widgets refresh after any expense.
+- **Widgets** — iOS WidgetKit (Today, Add expense in two sizes, This month, Lock Screen) + one
+  adaptive Android Glance widget, with the app's drawn icons. Quick-add tiles deep-link into a
+  pre-filled Add expense (`spendly://quickadd?category=<id>`); read-only widgets refresh after
+  any expense.
 - **Backup & Restore** — full versioned JSON backup (expenses, categories, budgets, tags,
   accounts, settings, profile), optional AES-256-GCM password protection, save-to-cloud via the OS
   share sheet, auto-backup (daily/weekly/monthly), and restore with a preview + Merge/Replace
@@ -148,7 +167,7 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
 |---|---|
 | UI / framework | Flutter (Dart) |
 | State | Riverpod (`flutter_riverpod`) |
-| Local DB | Drift (SQLite), schema v17 — money as integer minor units |
+| Local DB | Drift (SQLite), schema v25 — money as integer minor units |
 | Charts | `fl_chart` |
 | Notifications | `flutter_local_notifications` + `timezone` / `flutter_timezone` |
 | Reports/export | `pdf`, `excel`, `share_plus` |
@@ -177,21 +196,23 @@ lib/
 │   ├── money/                      # integer-minor-unit Money type + locale formatting
 │   ├── notify/                     # local notifications (budget alerts, monthly report)
 │   ├── theme/                      # tokens, light/dark ThemeData
-│   └── widgets/                    # shared UI (keypad, cards, async states, glyphs)
+│   ├── ui/                         # the phone app's look: colours, type, motion, controls
+│   └── widgets/                    # older shared pieces, now mostly the Mac app's
 └── features/
     ├── onboarding/                 # welcome screen
     ├── home/                       # dashboard + charts + providers
     ├── expenses/                   # quick add, all-transactions, repository, recurrence
     ├── accounts/                   # cash/bank/card/wallet accounts, manage screen
     ├── ledger/                     # income entries, transfers, cashflow/balance math
-    ├── goals/                      # savings goals: manual add/withdraw, progress
+    ├── goals/                      # savings goals: time frames, achieved, carry on
     ├── insights/                   # category trend + subscriptions math, feed screen
     ├── security/                   # App Lock: local_auth wrapper, lock screen
-    ├── categories/                 # manager, edit sheet (strip+popup), archived
+    ├── categories/                 # tile grid with drag to reorder, edit screen, archived
     ├── budgets/                    # per-month budget setup + repository
     ├── reports/                    # monthly/custom reports, export (PDF/CSV)
     ├── recap/                      # monthly recap: auto-shown summary + manual replay from Profile
-    ├── tags/                       # trips: manager, edit, per-trip reports
+    ├── plans/                      # loans and investments: interest, EMI, values
+    ├── tags/                       # events: list, edit, per-event reports, archived
     ├── profile/                    # profile hub, edit, avatar picker, lifetime stats
     ├── backup/                     # backup/restore, crypto, format, auto-backup
     ├── widgets/                    # home-widget snapshot + refresh bridge
@@ -205,7 +226,7 @@ docs/adr/                           # 9 architecture decision records
 docs/known-issues.md                # known-issues ledger
 docs/backup-schema.md               # versioned backup file format (v1→v3)
 docs/requirement_docs/              # requirements + interactive prototype
-test/                               # 37 test files (money, repos, backup, reports, recap, …)
+test/                               # unit tests, plus design/: every screen drawn and driven
 ```
 
 ---
@@ -246,7 +267,9 @@ seeded with 18 default categories. No configuration or account is required.
 
 - **Single currency (INR ₹)** with locale formatting; multi-currency is a v2 candidate.
 - **Offline-first, no backend.** Cloud "sync" is share-sheet save/restore only — no account.
-- **Recurring expenses remind, never auto-log** — the user confirms on the due date.
+- **Recurring expenses remind, never auto-log** — the user confirms on the due date. The one
+  exception is a loan's EMI or an investment's monthly deposit with "Pay it for me" on, which
+  the user switches on per account.
 - **Backups are optionally password-protected** (AES-256-GCM + PBKDF2), per the user's choice.
 - **Auto-backup runs on app launch/resume** (no background service), default weekly.
 - **Categories and expenses carry a stable `externalId`** (since schema v7), independent of the

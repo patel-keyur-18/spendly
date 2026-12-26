@@ -22,6 +22,34 @@ enum BudgetPeriod { monthly }
 /// rather than a reusable type — see `Accounts.customTypeName` and friends.
 enum AccountType { cash, bank, card, wallet, custom }
 
+/// What an account's automatic growth or repayment follows (schema v24).
+/// [loan]: interest is added to what is owed and an EMI pays it down.
+/// [steady]: a known interest rate (PPF, a fixed deposit). [market]: worth
+/// whatever the user last said it is (NPS, shares). [payout]: fixed payments
+/// in and one fixed amount back (an LIC policy, a deposit with a set
+/// maturity amount), with no interest to follow in between (schema v25).
+enum PlanKind { loan, steady, market, payout }
+
+/// How a loan's monthly interest is worked out. [floating]: each month on
+/// what is left that month. [fixedYear]: once a year on what is left, then
+/// the same amount every month until the next year.
+enum InterestMode { floating, fixedYear }
+
+/// What became of the money once a goal was reached.
+enum GoalOutcome { moved, spent }
+
+/// Whether an account reads like an investment, for accounts made before
+/// [Accounts.isInvestment] existed and for older backup files. Only a first
+/// guess: the user can change it on the account's edit form.
+bool looksLikeInvestment(String name, String? typeName, bool isLiability) {
+  if (isLiability) return false;
+  final words = '$name ${typeName ?? ''}'.toLowerCase();
+  return RegExp(
+    r'\b(ppf|epf|nps|vpf|fd|rd|sip|elss|nsc|ulip|stocks?|shares?|equity|'
+    r'mutual|funds?|gold|bonds?|invest\w*|demat|crypto)\b',
+  ).hasMatch(words);
+}
+
 /// 'YYYY-MM' key a budget row is scoped to (also the family key for budget
 /// providers — a String avoids DateTime equality footguns across rebuilds).
 String monthKeyFor(DateTime month) =>
@@ -131,6 +159,10 @@ class Accounts extends Table {
   /// alongside [customTypeName].
   IntColumn get customTypeColorValue => integer().nullable()();
 
+  /// ARGB int the user picked for this account, whatever its type (schema
+  /// v25). Null = the colour of its type, or [customTypeColorValue].
+  IntColumn get colorValue => integer().nullable()();
+
   /// Whether this account should be offered first in every account picker
   /// (Quick Add, Transfer, Income) once at least one account has it set
   /// (schema v23) — independent of [isDefault]: no "at most one" invariant,
@@ -139,6 +171,103 @@ class Accounts extends Table {
   /// (see [AccountRepository.setArchived]), same as [isDefault] already is.
   BoolColumn get isFrequent =>
       boolean().withDefault(const Constant(false))();
+
+  /// Whether this is money put away to grow rather than to spend from
+  /// (schema v24). Together with [isLiability] it decides which group the
+  /// account sits in on the Accounts screen; no money math reads it.
+  BoolColumn get isInvestment =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
+  TextColumn get externalId =>
+      text().nullable().clientDefault(generateExternalId)();
+}
+
+/// How one account grows or is paid off by itself (schema v24): a loan's
+/// interest and EMI, a PPF's yearly interest, a reminder to update what
+/// shares are worth. At most one per account; an account without one behaves
+/// exactly as it always did.
+///
+/// Money math never reads this table. Everything it causes is written as an
+/// ordinary dated row — [LedgerEntryKind.interest], a transfer, or an expense
+/// — by `plan_service.dart`, so balances stay a plain sum of history and
+/// changing a rate can never rewrite the past.
+@DataClassName('AccountPlanRow')
+class AccountPlans extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get accountId => integer().unique().references(Accounts, #id)();
+  TextColumn get kind => textEnum<PlanKind>()();
+  TextColumn get interestMode =>
+      textEnum<InterestMode>().withDefault(const Constant('floating'))();
+
+  /// Yearly rate in basis points (7.9% = 790) with the day each one took
+  /// effect, oldest first: `2026-04-01:710;2027-01-01:700`. Kept as history
+  /// because interest credited once a year has to use the rate each month
+  /// really had.
+  TextColumn get rates => text().withDefault(const Constant(''))();
+
+  /// Months between interest entries: 1, 3 or 12.
+  IntColumn get everyMonths => integer().withDefault(const Constant(1))();
+
+  /// Day of the month interest is added; 31 means the last day.
+  IntColumn get interestDay => integer().withDefault(const Constant(31))();
+  DateTimeColumn get nextInterestDate => dateTime().nullable()();
+
+  /// [PlanKind.steady]: the first month whose interest hasn't been added yet,
+  /// as its first day. Moves on with every interest entry.
+  DateTimeColumn get interestFrom => dateTime().nullable()();
+
+  /// When the plan began, and what was owed or held then: the left end of a
+  /// loan's graph. Interest is never worked out for days before this.
+  DateTimeColumn get startDate => dateTime()();
+  IntColumn get startBalanceMinor => integer().withDefault(const Constant(0))();
+
+  /// Interest entries made so far, and what this loan year's fixed interest
+  /// is worked out on. Only [InterestMode.fixedYear] reads them.
+  IntColumn get periodsPosted => integer().withDefault(const Constant(0))();
+  IntColumn get yearBaseMinor => integer().withDefault(const Constant(0))();
+
+  /// The EMI, or a monthly deposit into an investment. Null = none.
+  IntColumn get paymentMinor => integer().nullable()();
+  IntColumn get paymentDay => integer().withDefault(const Constant(5))();
+  DateTimeColumn get nextPaymentDate => dateTime().nullable()();
+  @ReferenceName('payingPlans')
+  IntColumn get payFromAccountId =>
+      integer().nullable().references(Accounts, #id)();
+
+  /// Whether the payment is recorded by itself on its day.
+  BoolColumn get autoPay => boolean().withDefault(const Constant(false))();
+
+  /// Whether an EMI counts as spending ([Expenses.toAccountId]) or is only
+  /// money moved between accounts (a transfer).
+  BoolColumn get countAsSpending =>
+      boolean().withDefault(const Constant(true))();
+  IntColumn get spendingCategoryId =>
+      integer().nullable().references(Categories, #id)();
+
+  /// How much of the opening balance was already growth when the plan was
+  /// set up, so "put in" and "earned" are right from the first day.
+  IntColumn get earnedBeforeMinor => integer().withDefault(const Constant(0))();
+
+  /// [PlanKind.market]: a monthly nudge to update the value, and a yearly
+  /// rate (basis points) for an on-screen estimate in between. The estimate
+  /// is never added to the balance.
+  BoolColumn get remindToUpdate =>
+      boolean().withDefault(const Constant(false))();
+  IntColumn get estimateBps => integer().nullable()();
+
+  /// [PlanKind.payout] (schema v25). Months between payments, 0 for a single
+  /// one; every other kind pays monthly. [paymentUntil] is the day of the last
+  /// payment.
+  IntColumn get paymentEveryMonths =>
+      integer().withDefault(const Constant(1))();
+  DateTimeColumn get paymentUntil => dateTime().nullable()();
+
+  /// [PlanKind.payout]: when the money comes back and how much, then the day
+  /// it really did.
+  DateTimeColumn get maturesOn => dateTime().nullable()();
+  IntColumn get maturesMinor => integer().nullable()();
+  DateTimeColumn get paidOutOn => dateTime().nullable()();
 
   /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
   TextColumn get externalId =>
@@ -180,6 +309,14 @@ class Expenses extends Table {
   /// Optional last date the series may produce an occurrence on — for a lease
   /// or a fixed-term EMI. Null = repeats until switched off.
   DateTimeColumn get recurrenceEndDate => dateTime().nullable()();
+
+  /// The account this expense also pays into, for an EMI that counts as
+  /// spending (schema v24). One row then does both halves — it leaves
+  /// [accountId] and lowers what [toAccountId] owes — so editing, deleting
+  /// or undoing it can never leave the loan and the spending disagreeing.
+  @ReferenceName('expensesPaidIn')
+  IntColumn get toAccountId =>
+      integer().nullable().references(Accounts, #id)();
 
   /// Optional grouping across categories (e.g. a vacation trip) — orthogonal
   /// to [categoryId], which an expense keeps regardless of its tag.
@@ -243,8 +380,23 @@ class Tags extends Table {
   /// ignored). Both null = no auto-tagging. Independent of [fxCurrency] — a
   /// domestic trip can use this without ever touching the currency switch.
   /// Always set together; never one without the other.
+  ///
+  /// Since schema v24 a start with no end is an event still going on: it
+  /// covers every day from its start until it is finished.
   DateTimeColumn get tripStartDate => dateTime().nullable()();
   DateTimeColumn get tripEndDate => dateTime().nullable()();
+
+  /// Emoji glyph chosen for the event, same convention as [Categories.icon]
+  /// (schema v24). Null = one is guessed from the name.
+  TextColumn get icon => text().nullable()();
+
+  /// Optional spending limit in home currency (schema v24).
+  IntColumn get limitMinor => integer().nullable()();
+
+  /// Whether expenses dated inside the event's days join it by themselves
+  /// (schema v24). True by default: before this column, having dates was what
+  /// switched that on.
+  BoolColumn get autoTag => boolean().withDefault(const Constant(true))();
 
   /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
   TextColumn get externalId =>
@@ -317,7 +469,12 @@ class Settings extends Table {
 /// would each need an opt-out guard to exclude this if it lived there — a
 /// single missed one silently inflates spend. Keeping it structurally apart
 /// means every one of those queries is correct by construction.
-enum LedgerEntryKind { income, transfer }
+///
+/// [interest] and [valuation] (schema v24) belong to an account's plan
+/// (`AccountPlans`). They are the only kinds whose amount carries a sign: it
+/// is exactly what they do to the balance, so interest on a loan is negative
+/// and a share price that fell is too. Neither is ever income.
+enum LedgerEntryKind { income, transfer, interest, valuation }
 
 @DataClassName('LedgerEntryRow')
 @TableIndex(name: 'idx_ledger_entries_date', columns: {#date})
@@ -364,6 +521,10 @@ class LedgerEntries extends Table {
   /// column's doc comment. Never meaningful on a transfer row.
   BoolColumn get templateOnly =>
       boolean().withDefault(const Constant(false))();
+
+  /// Money that came back for an event, e.g. an insurance claim (schema
+  /// v24). Income only.
+  IntColumn get tagId => integer().nullable().references(Tags, #id)();
 }
 
 /// A savings target the user is putting money aside for (Phase 7, schema
@@ -382,6 +543,26 @@ class SavingsGoals extends Table {
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
+  /// The days the goal is for, both inclusive (schema v24). Null on goals
+  /// made before time frames existed.
+  DateTimeColumn get startDate => dateTime().nullable()();
+  DateTimeColumn get endDate => dateTime().nullable()();
+
+  /// Where the money goes once it is reached, and whether the same goal
+  /// should start again for the next stretch of the same length.
+  IntColumn get toAccountId =>
+      integer().nullable().references(Accounts, #id)();
+  BoolColumn get repeats => boolean().withDefault(const Constant(false))();
+
+  /// Set when the money was used, which is what makes a goal achieved — a
+  /// goal that only has enough saved is still waiting to be used.
+  DateTimeColumn get achievedAt => dateTime().nullable()();
+  TextColumn get outcome => textEnum<GoalOutcome>().nullable()();
+
+  /// The achieved goal this one carries on from. Not a reference: that goal
+  /// may be deleted later, which changes nothing here.
+  IntColumn get carriedFromId => integer().nullable()();
+
   /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
   TextColumn get externalId =>
       text().nullable().clientDefault(generateExternalId)();
@@ -396,6 +577,7 @@ class SavingsGoals extends Table {
     Tags,
     ExpenseReceipts,
     Accounts,
+    AccountPlans,
     LedgerEntries,
     SavingsGoals,
   ],
@@ -415,7 +597,7 @@ class AppDatabase extends _$AppDatabase {
   /// three times already for exactly this reason (see the fixes this comment
   /// shipped with).
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -653,6 +835,63 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(accounts, accounts.isFrequent);
         }
       }
+      if (from < 24) {
+        // Loans, investments, events and goals with a time frame. Every
+        // column is nullable or defaulted, so existing rows read exactly as
+        // they did. Same createTable trap as above: anything created earlier
+        // in this same pass already has its new columns.
+        Future<void> add(String table, TableInfo t, GeneratedColumn c) async {
+          if (!await _hasColumn(table, c.$name)) await m.addColumn(t, c);
+        }
+
+        if (!await _hasColumn('accounts', 'is_investment')) {
+          await m.addColumn(accounts, accounts.isInvestment);
+          final rows = await customSelect(
+            'SELECT id, name, custom_type_name, is_liability FROM accounts',
+          ).get();
+          for (final row in rows) {
+            if (looksLikeInvestment(
+              row.read<String>('name'),
+              row.readNullable<String>('custom_type_name'),
+              row.read<bool>('is_liability'),
+            )) {
+              await customStatement(
+                'UPDATE accounts SET is_investment = 1 WHERE id = ?',
+                [row.read<int>('id')],
+              );
+            }
+          }
+        }
+        await add('expenses', expenses, expenses.toAccountId);
+        await add('tags', tags, tags.icon);
+        await add('tags', tags, tags.limitMinor);
+        await add('tags', tags, tags.autoTag);
+        await add('ledger_entries', ledgerEntries, ledgerEntries.tagId);
+        await add('savings_goals', savingsGoals, savingsGoals.startDate);
+        await add('savings_goals', savingsGoals, savingsGoals.endDate);
+        await add('savings_goals', savingsGoals, savingsGoals.toAccountId);
+        await add('savings_goals', savingsGoals, savingsGoals.repeats);
+        await add('savings_goals', savingsGoals, savingsGoals.achievedAt);
+        await add('savings_goals', savingsGoals, savingsGoals.outcome);
+        await add('savings_goals', savingsGoals, savingsGoals.carriedFromId);
+        await m.createTable(accountPlans);
+      }
+      if (from < 25) {
+        // Account colours and plans that pay a fixed amount back. Additive:
+        // nullable or defaulted, so nothing already saved reads differently.
+        // Same createTable trap as above.
+        Future<void> add(String table, TableInfo t, GeneratedColumn c) async {
+          if (!await _hasColumn(table, c.$name)) await m.addColumn(t, c);
+        }
+
+        await add('accounts', accounts, accounts.colorValue);
+        const plans = 'account_plans';
+        await add(plans, accountPlans, accountPlans.paymentEveryMonths);
+        await add(plans, accountPlans, accountPlans.paymentUntil);
+        await add(plans, accountPlans, accountPlans.maturesOn);
+        await add(plans, accountPlans, accountPlans.maturesMinor);
+        await add(plans, accountPlans, accountPlans.paidOutOn);
+      }
     },
   );
 
@@ -706,14 +945,17 @@ class AppDatabase extends _$AppDatabase {
     return columns.any((row) => row.data['name'] == column);
   }
 
-  /// Wipes expenses/budgets/categories/settings (profile, theme, prefs — all
-  /// of it) and re-seeds the default categories, matching a fresh install.
+  /// Wipes everything (expenses, income, accounts, goals, budgets, events,
+  /// profile, theme, prefs) and re-seeds the default categories, matching a fresh install.
   /// Never touches backup files — those live outside this database.
   Future<void> resetToDefaults() async {
     await transaction(() async {
       // Children before parents (FK order), same as BackupRepository.replaceAll.
       await delete(expenseReceipts).go();
       await delete(expenses).go();
+      await delete(ledgerEntries).go();
+      await delete(savingsGoals).go();
+      await delete(accountPlans).go();
       await delete(accounts).go();
       await delete(tags).go();
       await delete(budgets).go();

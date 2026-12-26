@@ -350,7 +350,7 @@ Uint8List buildXlsx(
     'Category',
     'Note',
     'Amount',
-    'Trip',
+    'Event',
     'Account',
     'Payment method',
     'Recurring',

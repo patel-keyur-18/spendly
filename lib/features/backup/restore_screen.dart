@@ -3,16 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/theme/app_theme.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/app_card.dart';
+import '../../core/ui/ui.dart';
 import 'backup_format.dart';
 import 'backup_import.dart';
 import 'backup_providers.dart';
-import 'backup_restore_screen.dart' show PrimaryButton;
+import 'backup_restore_screen.dart' show backupSize;
 
-/// Restore flow (FR-38, FR-39, FR-40) — prototype phone 10: pick a file,
-/// preview it, choose Merge/Replace, restore.
+/// Restore flow (FR-38, FR-39, FR-40): pick a file, see what's in it, then
+/// replace what's on this phone.
 class RestoreScreen extends ConsumerStatefulWidget {
   const RestoreScreen({super.key});
 
@@ -27,109 +25,143 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Restore data')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-          40,
-        ),
-        children: [
-          Semantics(
-            button: true,
-            label: _preview == null ? 'Choose backup file' : _preview!.fileName,
-            child: GestureDetector(
-              onTap: _busy ? null : _pickFile,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 26,
-                  horizontal: 16,
-                ),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: palette.line,
-                    width: 1.5,
-                    style: BorderStyle.solid,
-                  ),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  children: [
-                    const Text('📄', style: TextStyle(fontSize: 28)),
-                    const SizedBox(height: 8),
-                    Text(
-                      _preview == null
-                          ? 'Choose backup file'
-                          : _preview!.fileName,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _busy
-                          ? 'Reading…'
-                          : 'Tap to browse iCloud Drive, Google Drive, or Files',
-                      style: TextStyle(fontSize: 12, color: palette.textDim),
-                    ),
+    final ui = context.ui;
+    final preview = _preview;
+    return UiFillPage(
+      title: 'Restore from a file',
+      white: true,
+      gutter: 22,
+      children: [
+        Rise(
+          child: Squash(
+            onTap: _busy ? null : _pickFile,
+            label: preview == null
+                ? 'Choose a backup file'
+                : 'Chosen file, ${preview.fileName}. Choose another',
+            sx: 0.97,
+            sy: 0.93,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 190),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                gradient: AngleGradient(
+                  135,
+                  colors: [
+                    tint(UiPalette.primary, 28),
+                    tint(UiPalette.pink, 28),
                   ],
                 ),
+                borderRadius: BorderRadius.circular(36),
               ),
-            ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              _error!,
-              style: const TextStyle(color: AppColors.red, fontSize: 13),
-            ),
-          ],
-          if (_preview != null) ...[
-            const SectionTitle('File preview'),
-            AppCard(
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _PreviewRow('File', _preview!.fileName),
-                  _PreviewRow(
-                    'Backup date',
-                    DateFormat.yMMMd().add_jm().format(_preview!.exportedAt),
+                  Container(
+                    width: 72,
+                    height: 72,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: ui.card,
+                      borderRadius: BorderRadius.circular(26),
+                    ),
+                    child: _busy
+                        ? const SizedBox.square(
+                            dimension: 28,
+                            child: CircularProgressIndicator(strokeWidth: 3),
+                          )
+                        : Icon(
+                            preview == null
+                                ? Icons.folder_open_rounded
+                                : Icons.description_rounded,
+                            size: 34,
+                            color: ui.primaryText,
+                          ),
                   ),
-                  _PreviewRow(
-                    'Expenses',
-                    '${_preview!.expenseCount} transactions',
+                  const SizedBox(height: 12),
+                  Text(
+                    preview?.fileName ?? 'Choose a backup file',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: inter(
+                      15,
+                      21,
+                      weight: FontWeight.w600,
+                      color: ui.text,
+                    ),
                   ),
-                  _PreviewRow(
-                    'Date range',
-                    _dateRangeLabel(_preview!.expenseDateRange),
-                  ),
-                  _PreviewRow(
-                    'File size',
-                    _formatSize(_preview!.fileSizeBytes),
+                  Text(
+                    preview == null
+                        ? 'From Files, iCloud Drive or Google Drive'
+                        : 'Tap to choose another',
+                    textAlign: TextAlign.center,
+                    style: inter(13, 18, color: ui.text),
                   ),
                 ],
               ),
             ),
-            const SectionTitle('How should we restore?'),
-            _RestoreModeCard(
-              title: 'Replace',
-              description:
-                  'Erase current data on this device and restore only from the backup file.',
-              selected: true,
-              onTap: () {},
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 14),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: inter(14, 20, color: ui.red),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            PrimaryButton(
-              label: _busy ? 'Restoring…' : 'Restore data',
-              onTap: _busy ? null : _restore,
-            ),
-          ],
+          ),
         ],
-      ),
+        if (preview != null) ...[
+          const UiSection("What's in it", inset: 0),
+          UiDivided(
+            children: [
+              UiFact(
+                'Backed up',
+                DateFormat('d MMM y, h:mm a').format(preview.exportedAt),
+              ),
+              UiFact('Expenses', '${preview.expenseCount}'),
+              if (preview.expenseDateRange != null)
+                UiFact(
+                  'Covers',
+                  '${DateFormat.yMMM().format(preview.expenseDateRange!.$1)} '
+                      'to '
+                      '${DateFormat.yMMM().format(preview.expenseDateRange!.$2)}',
+                ),
+              UiFact('Size', backupSize(preview.fileSizeBytes)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: tint(UiPalette.amberFill, 16),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.warning_rounded, size: 24, color: ui.amber),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Everything on this phone now is erased and replaced '
+                    'with this backup.',
+                    style: inter(14, 20, color: ui.text),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Spacer(),
+          const SizedBox(height: 20),
+          UiCta(
+            label: _busy ? 'Restoring' : 'Restore this backup',
+            onTap: _busy ? null : _restore,
+          ),
+        ] else
+          const Spacer(),
+      ],
     );
   }
 
@@ -184,43 +216,29 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     required bool wrongPassword,
   }) {
     final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (dialogContext) => Theme(
-        data: AppTheme.boldDialogActions(dialogContext),
-        child: AlertDialog(
-          title: const Text('Password required'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (wrongPassword)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Text(
-                    'Incorrect password — try again.',
-                    style: TextStyle(color: AppColors.red, fontSize: 12),
-                  ),
-                ),
-              TextField(
-                controller: controller,
-                obscureText: true,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: 'Password'),
-              ),
-            ],
+    return showUiDialog<String>(
+      context,
+      builder: (dialog) => UiDialogCard(
+        icon: Icons.lock_rounded,
+        color: wrongPassword ? uiDeleteColor : UiPalette.primaryDeep,
+        title: 'This backup has a password',
+        message: wrongPassword ? "That password didn't work. Try again." : null,
+        actions: [
+          UiDialogButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(dialog).pop(),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text),
-              child: const Text('Unlock'),
-            ),
-          ],
+          UiDialogButton(
+            label: 'Unlock',
+            color: UiPalette.primaryDeep,
+            onTap: () => Navigator.of(dialog).pop(controller.text),
+          ),
+        ],
+        child: UiField(
+          controller: controller,
+          hint: 'Password',
+          obscure: true,
+          autofocus: true,
         ),
       ),
     );
@@ -242,138 +260,5 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  String _dateRangeLabel((DateTime, DateTime)? range) {
-    if (range == null) return '—';
-    final df = DateFormat.yMMM();
-    return '${df.format(range.$1)} – ${df.format(range.$2)}';
-  }
-
-  String _formatSize(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
-}
-
-class _PreviewRow extends StatelessWidget {
-  const _PreviewRow(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: TextStyle(fontSize: 13, color: palette.textDim)),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RestoreModeCard extends StatelessWidget {
-  const _RestoreModeCard({
-    required this.title,
-    required this.description,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final String description;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$title. $description',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.button),
-        child: Container(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.primary.withValues(alpha: 0.08)
-                : palette.card,
-            borderRadius: BorderRadius.circular(AppRadius.button),
-            border: Border.all(
-              color: selected ? AppColors.primary : palette.line,
-              width: 1.5,
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 20,
-                height: 20,
-                margin: const EdgeInsets.only(top: 2),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: selected ? AppColors.primary : palette.line,
-                    width: 2,
-                  ),
-                ),
-                child: selected
-                    ? Center(
-                        child: Container(
-                          width: 10,
-                          height: 10,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      description,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: palette.textDim,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

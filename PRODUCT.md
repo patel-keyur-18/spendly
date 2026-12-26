@@ -20,12 +20,14 @@ Single Flutter codebase, no account, no server, no cloud sync (by design — see
 
 ## Operating Context
 
-- Quick Add: custom numeric keypad (no OS keyboard), top-8 category grid + "More" picker, last-used category preselected, backdate up to 90 days, optional note/trip/payment method.
-- Dashboard: current-month hero card, budget bar, category donut, 6-month trend bars, recent transactions.
+- Quick Add: custom numeric keypad (no OS keyboard), top-8 category grid + "More" picker, last-used category preselected, backdate up to 2 years, optional note/event/account.
+- Home: budget ring, tiles for today, daily allowance, payments to confirm and balance, 6-month bars, category tiles, recent transactions.
 - All Transactions: grouped by day/month, custom date range, multi-select category filter, lazy paging, swipe-to-delete.
 - Categories: 18 defaults, create/rename/recolor/reorder, icon + color pickers, archive (never hard-delete referenced categories).
 - Budgets: per-month overall + per-category, carry-forward, over-allocation warning, 80%/100% threshold notifications, per-category "ignore in totals" toggle.
-- Trips (tags): group expenses independent of category, per-trip report + CSV/PDF export.
+- Events (tags): group expenses independent of category (trip, hospital, wedding), own icon, limit and money back, per-event report + Excel/PDF export.
+- Accounts: a wallet grouped Everyday / Investments / You owe; loans with interest and EMI, investments with interest or values the user updates.
+- Savings goals: time frame, amount to put aside each month, use the money, carry on.
 - Reports: auto end-of-month report (scheduled local notification), on-demand custom-range reports, PDF/CSV export via OS share sheet.
 - Monthly Recap: full-screen takeover shown once per new month on launch/resume.
 - Widgets: iOS WidgetKit (Today, Quick Add, This Month, Lock Screen) + Android Glance; deep-link into pre-filled Quick Add.
@@ -39,7 +41,7 @@ Single Flutter codebase, no account, no server, no cloud sync (by design — see
 - No networking dependencies at all (no `http`, `dio`, `connectivity_plus`) — offline-first is met by construction.
 - Widget refresh is push-based (`HomeWidget.updateWidget` → reload) with a periodic iOS safety-net timeline; both iOS WidgetKit and Android Glance impose OS-level refresh-frequency ceilings (unresolved tension, see ADR-006).
 - No multi-device sync, live or otherwise (ADR-004); correctness bar is backup/restore fidelity, not sync consistency. Rows carry a stable `externalId` (UUID) for Merge-restore matching.
-- Local DB: Drift (SQLite), schema v7. Money as integer minor units — never float (ADR-008).
+- Local DB: Drift (SQLite), schema v24. Money as integer minor units — never float (ADR-008).
 - Several dependencies are deliberately pinned (`file_picker 10.3.10`, `share_plus ^12`) for Android toolchain reasons; iOS deployment target is 26.0 by explicit choice (real floor is iOS 14). See README "Tech stack" note and PROGRESS.md "Stack / tooling" before bumping.
 - Beta/hardening (Sprint 8) and store submission (Sprint 9) are planned but not started — public app-store release is the eventual target.
 

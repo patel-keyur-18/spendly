@@ -10,7 +10,7 @@ import 'ledger_repository.dart';
 /// `all_transactions_screen.dart`'s search range) through tomorrow, so
 /// every income/expense/transfer ever recorded counts — a running balance
 /// carries forward forever, it never resets on the 1st of the month.
-(DateTime, DateTime) _allTimeRange() {
+(DateTime, DateTime) allTimeRange() {
   final now = DateTime.now();
   return (
     DateTime(2000),
@@ -19,12 +19,12 @@ import 'ledger_repository.dart';
 }
 
 /// Every account's running balance (`balance_math.dart`): opening balance
-/// plus every income/expense/transfer ever recorded against it. Computed
-/// from four independently-reactive maps, never stored — each term updates
+/// plus every income/expense/transfer/interest ever recorded against it. Computed
+/// from six independently-reactive maps, never stored — each term updates
 /// its own provider as its underlying data changes, and this just
 /// recombines them.
 final accountBalancesProvider = Provider<Map<int, Money>>((ref) {
-  final range = _allTimeRange();
+  final range = allTimeRange();
   final accounts = ref.watch(allAccountsProvider).value ?? const [];
   final expense = ref.watch(accountTotalsByRangeProvider(range)).value ?? const {};
   final income =
@@ -35,6 +35,10 @@ final accountBalancesProvider = Provider<Map<int, Money>>((ref) {
   final transfersOut =
       ref.watch(transfersOutTotalsByAccountRangeProvider(range)).value ??
       const {};
+  final paidIn =
+      ref.watch(paidIntoTotalsByAccountProvider(range)).value ?? const {};
+  final growth =
+      ref.watch(growthTotalsByAccountRangeProvider(range)).value ?? const {};
   return {
     for (final a in accounts)
       a.id: computeAccountBalance(
@@ -43,6 +47,8 @@ final accountBalancesProvider = Provider<Map<int, Money>>((ref) {
         expense: expense[a.id] ?? Money.zero,
         transfersIn: transfersIn[a.id] ?? Money.zero,
         transfersOut: transfersOut[a.id] ?? Money.zero,
+        paidIn: paidIn[a.id] ?? Money.zero,
+        growth: growth[a.id] ?? Money.zero,
       ),
   };
 });
@@ -64,6 +70,24 @@ final totalBalanceProvider = Provider<Money>((ref) {
     Money.zero,
     (sum, a) => sum + (balances[a.id] ?? Money.zero),
   );
+});
+
+/// What there is and what is owed across every active account: money held and
+/// invested on one side, debts on the other. Unlike [totalBalanceProvider]
+/// nothing is left out, since both figures are shown.
+final haveAndOweProvider = Provider<({Money have, Money owe})>((ref) {
+  final active = ref.watch(activeAccountsProvider).value ?? const [];
+  final balances = ref.watch(accountBalancesProvider);
+  var have = Money.zero, owe = Money.zero;
+  for (final a in active) {
+    final b = balances[a.id] ?? Money.zero;
+    if (a.isLiability && b.minor < 0) {
+      owe += b.abs();
+    } else {
+      have += b;
+    }
+  }
+  return (have: have, owe: owe);
 });
 
 /// Whether the Home "Balance across accounts" figure is masked, so opening

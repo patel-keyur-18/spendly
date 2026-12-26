@@ -34,75 +34,34 @@ void main() {
     });
   });
 
-  group('significantCategoryTrends', () {
-    test('flags a category that moved past the threshold', () {
-      final trends = [
+  group('comparableCategoryTrends', () {
+    CategoryTrend trend(String name, String current, String average) =>
         CategoryTrend(
-          categoryName: 'Food',
-          current: Money.parse('1500'),
-          priorAverage: Money.parse('1000'),
-        ),
-      ];
-      final flagged = significantCategoryTrends(trends, thresholdPercent: 30);
-      expect(flagged, hasLength(1));
-      expect(flagged.single.categoryName, 'Food');
+          categoryName: name,
+          current: Money.parse(current),
+          priorAverage: Money.parse(average),
+        );
+
+    test('runs from most above the average to most below', () {
+      final trends = comparableCategoryTrends([
+        trend('Less', '600', '1000'),
+        trend('More', '1500', '1000'),
+        trend('Same', '1000', '1000'),
+      ]);
+      expect(trends.map((t) => t.categoryName), ['More', 'Same', 'Less']);
     });
 
-    test('excludes a category that moved less than the threshold', () {
-      final trends = [
-        CategoryTrend(
-          categoryName: 'Food',
-          current: Money.parse('1100'),
-          priorAverage: Money.parse('1000'),
-        ),
-      ];
-      expect(significantCategoryTrends(trends, thresholdPercent: 30), isEmpty);
+    test('leaves out a category too small on both sides', () {
+      expect(comparableCategoryTrends([trend('Misc', '20', '5')]), isEmpty);
     });
 
-    test('excludes a category below the minimum absolute amount even with a '
-        'huge percent swing', () {
-      final trends = [
-        CategoryTrend(
-          categoryName: 'Misc',
-          current: Money.parse('20'),
-          priorAverage: Money.parse('5'),
-        ),
-      ];
-      final flagged = significantCategoryTrends(
-        trends,
-        thresholdPercent: 30,
-        minCurrentMinor: Money.parse('500').minor,
-      );
-      expect(flagged, isEmpty);
+    test('keeps one that dropped to nothing from a real amount', () {
+      final trends = comparableCategoryTrends([trend('Travel', '0', '2000')]);
+      expect(trends.single.percentChange, -100);
     });
 
-    test('excludes a category with no prior average (null percentChange)',
-        () {
-      final trends = [
-        CategoryTrend(
-          categoryName: 'New',
-          current: Money.parse('1000'),
-          priorAverage: Money.zero,
-        ),
-      ];
-      expect(significantCategoryTrends(trends), isEmpty);
-    });
-
-    test('sorts by the size of the move, largest first', () {
-      final trends = [
-        CategoryTrend(
-          categoryName: 'Small move',
-          current: Money.parse('1300'),
-          priorAverage: Money.parse('1000'),
-        ),
-        CategoryTrend(
-          categoryName: 'Big move',
-          current: Money.parse('3000'),
-          priorAverage: Money.parse('1000'),
-        ),
-      ];
-      final flagged = significantCategoryTrends(trends, thresholdPercent: 30);
-      expect(flagged.map((t) => t.categoryName), ['Big move', 'Small move']);
+    test('leaves out a category with no average to compare with', () {
+      expect(comparableCategoryTrends([trend('New', '1000', '0')]), isEmpty);
     });
   });
 

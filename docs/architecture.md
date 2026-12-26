@@ -104,7 +104,7 @@ accounts, own their data locally and via their own backup destination of choice)
 Single-user local expense/category/budget/trip tracking; reports with PDF/CSV export;
 home-screen widgets (iOS WidgetKit ×4 variants, one adaptive Android Glance widget) with
 quick-add deep linking; local notifications for recurring-expense reminders (the app reminds,
-the user confirms on the due date — it never auto-logs) and budget threshold alerts; local
+the user confirms on the due date — it never auto-logs, except an EMI or monthly deposit the user has told the app to record itself) and budget threshold alerts; local
 AES-256-GCM/PBKDF2-encrypted backup export via the OS share sheet; automatic local-only
 snapshot writer on app launch/resume; manual pull-based restore with a Merge/Replace choice.
 
@@ -233,8 +233,8 @@ Four scenarios that best show how the pieces interact:
 
 **Quick Add → dashboard → widget.**
 User submits Quick Add → `ExpenseRepository` writes the row → Drift's `.watch()` stream
-re-emits → dashboard `StreamProvider`s (`dashboard_providers.dart`) rebuild the donut/trend/
-budget bar → `quick_add_screen.dart` explicitly calls `refreshWidgets(ref)` → fresh one-shot
+re-emits → dashboard `StreamProvider`s (`dashboard_providers.dart`) rebuild the budget ring,
+bars and tiles → `quick_add_screen.dart` explicitly calls `refreshWidgets(ref)` → fresh one-shot
 reads rebuild the snapshot → `WidgetBridge().write()` saves it and calls
 `HomeWidget.updateWidget` → native `reloadTimelines`/broadcast → widget UI updates.
 
@@ -411,8 +411,8 @@ caused.
 | Term | Meaning |
 |---|---|
 | Money / minor units | Amounts stored and computed as integers in the currency's smallest unit (paise for INR) — never floats. `lib/core/money/money.dart`. |
-| Trip | User-facing name for what the codebase calls a **Tag** (`lib/features/tags/`) — a label grouping expenses independent of category. |
-| Quick Add | The primary expense-entry flow: numeric keypad, top category grid, optional note/trip/payment method. |
+| Event | User-facing name ("Trip" before December 2026, and still in the Mac app) for what the codebase calls a **Tag** (`lib/features/tags/`) — a label grouping expenses independent of category. |
+| Quick Add | The primary expense-entry flow: numeric keypad, top category grid, optional note/event/account. |
 | Snapshot | The flat key/value map (`buildWidgetSnapshot()`) written to shared storage for native widgets to render. |
 | Merge vs. Replace | The two restore modes: Merge additively inserts unmatched records (never overwrites); Replace wipes and reloads from the backup file. |
 | App Group | iOS's shared-storage mechanism (`group.com.spendly.spendly`) letting the main app and the WidgetKit extension read/write the same `UserDefaults` suite. |

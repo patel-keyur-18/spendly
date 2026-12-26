@@ -95,6 +95,7 @@ ReportData buildReport({
   required List<ExpenseRow> expenses,
   required Money previousTotal,
   required Map<int, CategoryRow> categoriesById,
+  DateTime? now,
 }) {
   // Categories flagged "ignore for budget" are excluded from every aggregate
   // below, but [expenses] itself stays the full raw list (Excel export/FR-32).
@@ -125,7 +126,15 @@ ReportData buildReport({
 
   // Daily average over the inclusive day span (>= 1 to avoid /0).
   final days = end.difference(start).inDays;
-  final dailyAverage = Money.fromMinor(total.minor ~/ (days < 1 ? 1 : days));
+  // The current month has days still to come; averaging over them would make
+  // it look cheaper than it is.
+  final past = now == null
+      ? days
+      : DateTime(now.year, now.month, now.day + 1).difference(start).inDays;
+  final averaged = past > 0 && past < days ? past : days;
+  final dailyAverage = Money.fromMinor(
+    total.minor ~/ (averaged < 1 ? 1 : averaged),
+  );
 
   final changePct = previousTotal.minor == 0
       ? null

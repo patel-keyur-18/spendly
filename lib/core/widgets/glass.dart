@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 
 /// Frosted glass surface: blurred translucent tint + hairline border. The
-/// shared primitive behind [AppCard] (`app_card.dart`) and [showGlassSheet]
-/// below — anything drawn behind this widget is blurred by
+/// shared primitive behind [AppCard] (`app_card.dart`) — anything drawn behind this widget is blurred by
 /// [AppRadius.glassBlurSigma] before the tint/border paint on top.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
@@ -60,30 +59,4 @@ class GlassSurface extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Bottom sheet with a glass surface instead of a flat opaque one — the
-/// shared shell for every add/edit sheet (Transfer, Account, Income, Goal,
-/// Category, Tag, ...). Drop-in replacement for the repeated
-/// `showModalBottomSheet(context: ..., isScrollControlled: true,
-/// backgroundColor: scaffoldBackgroundColor, shape: RoundedRectangleBorder(
-/// borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.card))))`
-/// boilerplate every one of those screens used to hand-roll — this owns
-/// `backgroundColor`/`shape` so call sites don't repeat them.
-Future<T?> showGlassSheet<T>(
-  BuildContext context, {
-  required WidgetBuilder builder,
-  bool isScrollControlled = true,
-}) {
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: isScrollControlled,
-    backgroundColor: Colors.transparent,
-    builder: (context) => GlassSurface(
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(AppRadius.card),
-      ),
-      child: builder(context),
-    ),
-  );
 }

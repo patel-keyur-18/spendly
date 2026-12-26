@@ -54,6 +54,32 @@ void main() {
     expect(r.dailyAverage, Money.fromMinor(10000)); // 100000 / 10 days
   });
 
+  test('the daily average only counts days that have happened', () async {
+    final id = await repo.add(
+      amount: Money.parse('3100'),
+      categoryId: 1,
+      date: DateTime(2026, 3, 3),
+    );
+    final spent = (await repo.listInRange(
+      DateTime(2026, 3),
+      DateTime(2026, 4),
+    )).singleWhere((e) => e.id == id);
+    ReportData on(DateTime? now) => buildReport(
+      start: DateTime(2026, 3, 1),
+      end: DateTime(2026, 4, 1),
+      expenses: [spent],
+      previousTotal: Money.zero,
+      categoriesById: const {},
+      now: now,
+    );
+    // 31 days once March is over, 10 on its tenth day.
+    expect(on(DateTime(2026, 4, 5)).dailyAverage, Money.parse('100'));
+    expect(on(DateTime(2026, 3, 10, 23)).dailyAverage, Money.parse('310'));
+    // Before it starts, and with no clock given, the whole period.
+    expect(on(DateTime(2026, 2, 1)).dailyAverage, Money.parse('100'));
+    expect(on(null).dailyAverage, Money.parse('100'));
+  });
+
   test('changePct vs previous period; null when previous is zero', () async {
     await repo.add(
       amount: Money.parse('1000'),

@@ -42,6 +42,9 @@ class TagRepository {
     int? fxRateMicros,
     DateTime? tripStartDate,
     DateTime? tripEndDate,
+    String? icon,
+    int? limitMinor,
+    bool autoTag = true,
   }) {
     return _db
         .into(_db.tags)
@@ -53,6 +56,9 @@ class TagRepository {
             fxRateMicros: Value(fxRateMicros),
             tripStartDate: Value(tripStartDate),
             tripEndDate: Value(tripEndDate),
+            icon: Value(icon),
+            limitMinor: Value(limitMinor),
+            autoTag: Value(autoTag),
           ),
         );
   }
@@ -77,23 +83,36 @@ class TagRepository {
 
   /// Sets or clears the trip date range. Pass both null to turn off
   /// auto-tagging for this trip.
-  Future<void> setTripDates(int id, DateTime? start, DateTime? end) => _update(
-    id,
-    tripStartDate: Value(start),
-    tripEndDate: Value(end),
+  Future<void> setTripDates(int id, DateTime? start, DateTime? end) =>
+      _update(id, tripStartDate: Value(start), tripEndDate: Value(end));
+
+  /// The event's own icon, spending limit, and whether its days collect
+  /// expenses (schema v24).
+  Future<void> setDetails(
+    int id, {
+    required String? icon,
+    required int? limitMinor,
+    required bool autoTag,
+  }) => (_db.update(_db.tags)..where((t) => t.id.equals(id))).write(
+    TagsCompanion(
+      icon: Value(icon),
+      limitMinor: Value(limitMinor),
+      autoTag: Value(autoTag),
+    ),
   );
 
   /// Truncates to the calendar date, dropping time of day — every trip-range
   /// comparison in this class is date-only.
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  /// Date-only, inclusive range check — matches [tripForDate] and
-  /// [hasOverlappingDateRange]'s own comparison, in one place.
-  static bool _covers(TagRow t, DateTime day) {
-    if (t.tripStartDate == null || t.tripEndDate == null) return false;
+  /// Whether an expense dated [day] joins [t] by itself: it collects by date,
+  /// has begun, and hasn't ended — an event with no last day is still going.
+  /// Date-only and inclusive, the one rule behind every auto-tagging check.
+  static bool covers(TagRow t, DateTime day) {
+    if (!t.autoTag || t.tripStartDate == null) return false;
     final d = _dateOnly(day);
     return !d.isBefore(_dateOnly(t.tripStartDate!)) &&
-        !d.isAfter(_dateOnly(t.tripEndDate!));
+        (t.tripEndDate == null || !d.isAfter(_dateOnly(t.tripEndDate!)));
   }
 
   /// The active trip whose date range covers [date], or null. Fresh one-shot
@@ -103,7 +122,7 @@ class TagRepository {
     final active = await (_db.select(
       _db.tags,
     )..where((t) => t.isArchived.equals(false))).get();
-    return active.where((t) => _covers(t, date)).cast<TagRow?>().firstOrNull;
+    return active.where((t) => covers(t, date)).cast<TagRow?>().firstOrNull;
   }
 
   /// Whether [start]..[end] (inclusive) overlaps any OTHER active trip's
@@ -111,23 +130,35 @@ class TagRepository {
   /// same day would make auto-tagging ambiguous, so it's blocked outright
   /// rather than picked arbitrarily. [excludeId] is the tag being edited, so
   /// it doesn't collide with its own unchanged dates.
+  ///
+  /// A null [end] runs on for good. Events that don't collect by date can
+  /// overlap freely.
   Future<bool> hasOverlappingDateRange(
     int? excludeId,
     DateTime start,
-    DateTime end,
+    DateTime? end,
+  ) async => await overlapping(excludeId, start, end) != null;
+
+  /// The other active event that already collects a day in [start]..[end].
+  Future<TagRow?> overlapping(
+    int? excludeId,
+    DateTime start,
+    DateTime? end,
   ) async {
     final active = await (_db.select(
       _db.tags,
     )..where((t) => t.isArchived.equals(false))).get();
     final s = _dateOnly(start);
-    final e = _dateOnly(end);
-    return active.any((t) {
-      if (t.id == excludeId) return false;
-      if (t.tripStartDate == null || t.tripEndDate == null) return false;
+    final e = end == null ? null : _dateOnly(end);
+    return active.where((t) {
+      if (t.id == excludeId || !t.autoTag || t.tripStartDate == null) {
+        return false;
+      }
       final otherStart = _dateOnly(t.tripStartDate!);
-      final otherEnd = _dateOnly(t.tripEndDate!);
-      return !s.isAfter(otherEnd) && !e.isBefore(otherStart);
-    });
+      final otherEnd = t.tripEndDate == null ? null : _dateOnly(t.tripEndDate!);
+      return (otherEnd == null || !s.isAfter(otherEnd)) &&
+          (e == null || !e.isBefore(otherStart));
+    }).firstOrNull;
   }
 
   /// Fresh one-shot read of a single tag, or null if it's gone.
@@ -157,6 +188,7 @@ class TagRepository {
             .getSingle();
     return (row.read(count) ?? 0) > 0;
   }
+
   Future<void> archive(int id) => _update(id, isArchived: const Value(true));
   Future<void> unarchive(int id) => _update(id, isArchived: const Value(false));
 
@@ -167,6 +199,9 @@ class TagRepository {
       await (_db.update(_db.expenses)..where((t) => t.tagId.equals(id))).write(
         const ExpensesCompanion(tagId: Value(null)),
       );
+      // Money that came back for it stays income, just not this event's.
+      await (_db.update(_db.ledgerEntries)..where((t) => t.tagId.equals(id)))
+          .write(const LedgerEntriesCompanion(tagId: Value(null)));
       await (_db.delete(_db.tags)..where((t) => t.id.equals(id))).go();
     });
   }

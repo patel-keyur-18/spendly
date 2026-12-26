@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's header gradient. Rounded here as well as by the launcher, for
+     Android 11 and older where widgets round their own corners. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:centerColor="#6366F1"
+        android:centerX="0.6"
+        android:centerY="0.6"
+        android:endColor="#A855C9"
+        android:startColor="#4F46E5" />
+    <corners android:radius="28dp" />
+</shape>

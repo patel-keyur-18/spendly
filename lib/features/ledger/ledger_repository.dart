@@ -37,6 +37,7 @@ class LedgerRepository {
     DateTime? nextDueDate,
     DateTime? recurrenceEndDate,
     bool templateOnly = false,
+    int? tagId,
   }) => _db
       .into(_db.ledgerEntries)
       .insert(
@@ -52,6 +53,7 @@ class LedgerRepository {
           nextDueDate: Value(nextDueDate),
           recurrenceEndDate: Value(recurrenceEndDate),
           templateOnly: Value(templateOnly),
+          tagId: Value(tagId),
         ),
       );
 
@@ -296,6 +298,8 @@ class LedgerRepository {
       ..addColumns([_db.ledgerEntries.accountId, sum])
       ..where(
         _db.ledgerEntries.kind.equalsValue(LedgerEntryKind.transfer) &
+            // A payment from before the app was used came from no account.
+            _db.ledgerEntries.accountId.isNotNull() &
             _db.ledgerEntries.date.isBiggerOrEqualValue(start) &
             _db.ledgerEntries.date.isSmallerThanValue(end),
       )
@@ -328,6 +332,35 @@ class LedgerRepository {
       (rows) => {
         for (final r in rows)
           r.read(_db.ledgerEntries.counterAccountId)!: Money.fromMinor(
+            r.read(sum) ?? 0,
+          ),
+      },
+    );
+  }
+
+  /// Interest and value updates per account within [start, end), signed: what
+  /// they did to each balance (schema v24).
+  Stream<Map<int, Money>> watchGrowthTotalsByAccount(
+    DateTime start,
+    DateTime end,
+  ) {
+    final sum = _db.ledgerEntries.amountMinor.sum();
+    final query = _db.selectOnly(_db.ledgerEntries)
+      ..addColumns([_db.ledgerEntries.accountId, sum])
+      ..where(
+        _db.ledgerEntries.kind.isInValues(const [
+              LedgerEntryKind.interest,
+              LedgerEntryKind.valuation,
+            ]) &
+            _db.ledgerEntries.accountId.isNotNull() &
+            _db.ledgerEntries.date.isBiggerOrEqualValue(start) &
+            _db.ledgerEntries.date.isSmallerThanValue(end),
+      )
+      ..groupBy([_db.ledgerEntries.accountId]);
+    return query.watch().map(
+      (rows) => {
+        for (final r in rows)
+          r.read(_db.ledgerEntries.accountId)!: Money.fromMinor(
             r.read(sum) ?? 0,
           ),
       },
@@ -403,7 +436,9 @@ class LedgerRepository {
   /// [occurrence] alone drives how the schedule advances, regardless of what
   /// [date] ends up being — paying a salary two days late doesn't shift every
   /// future payday.
-  Future<void> confirmIncome(
+  ///
+  /// Returns the new entry's id.
+  Future<int> confirmIncome(
     LedgerEntryRow template,
     DateTime occurrence, {
     required Money amount,
@@ -411,17 +446,55 @@ class LedgerRepository {
     int? accountId,
     String? sourceLabel,
     String? note,
-  }) async {
-    await _db.transaction(() async {
-      await addIncome(
-        amount: amount,
-        date: date,
-        accountId: accountId,
-        sourceLabel: sourceLabel,
-        note: note,
-      );
-      await _advanceIncomePast(template, occurrence);
-    });
+  }) => _db.transaction(() async {
+    final id = await addIncome(
+      amount: amount,
+      date: date,
+      accountId: accountId,
+      sourceLabel: sourceLabel,
+      note: note,
+    );
+    await _advanceIncomePast(template, occurrence);
+    return id;
+  });
+
+  /// Takes back [confirmIncome]: removes the entry it made and puts the
+  /// series back to waiting for that day.
+  Future<void> undoConfirmIncome(int id, LedgerEntryRow template) =>
+      _db.transaction(() async {
+        await delete(id);
+        await update(
+          template.id,
+          isRecurring: template.isRecurring,
+          nextDueDate: Value(template.nextDueDate),
+        );
+      });
+
+  /// Money that came back for one event, newest first.
+  Stream<List<LedgerEntryRow>> watchForTag(int tagId) =>
+      (_db.select(_db.ledgerEntries)
+            ..where((t) => t.tagId.equals(tagId) & t.templateOnly.equals(false))
+            ..orderBy([
+              (t) => OrderingTerm(expression: t.date, mode: OrderingMode.desc),
+            ]))
+          .watch();
+
+  /// When each account's value was last updated by hand.
+  Stream<Map<int, DateTime>> watchLastValued() {
+    final last = _db.ledgerEntries.date.max();
+    final query = _db.selectOnly(_db.ledgerEntries)
+      ..addColumns([_db.ledgerEntries.accountId, last])
+      ..where(
+        _db.ledgerEntries.kind.equalsValue(LedgerEntryKind.valuation) &
+            _db.ledgerEntries.accountId.isNotNull(),
+      )
+      ..groupBy([_db.ledgerEntries.accountId]);
+    return query.watch().map(
+      (rows) => {
+        for (final r in rows)
+          r.read(_db.ledgerEntries.accountId)!: ?r.read(last),
+      },
+    );
   }
 
   /// Declines [occurrence] — nothing is logged, the pointer still moves on.
@@ -499,8 +572,23 @@ final transfersInTotalsByAccountRangeProvider =
           .watchTransfersInTotalsByAccount(range.$1, range.$2),
     );
 
+final moneyBackProvider = StreamProvider.family<List<LedgerEntryRow>, int>(
+  (ref, tagId) => ref.watch(ledgerRepositoryProvider).watchForTag(tagId),
+);
+
+final lastValuedProvider = StreamProvider<Map<int, DateTime>>(
+  (ref) => ref.watch(ledgerRepositoryProvider).watchLastValued(),
+);
+
+final growthTotalsByAccountRangeProvider =
+    StreamProvider.family<Map<int, Money>, DateRange>(
+      (ref, range) => ref
+          .watch(ledgerRepositoryProvider)
+          .watchGrowthTotalsByAccount(range.$1, range.$2),
+    );
+
 /// Live recurring income series with their pending occurrences — feeds the
-/// Recurring screen's Income tab and the Home due card. Income-side twin of
+/// Recurring screen and Home's "To confirm" tile. Income-side twin of
 /// `recurring_repository.dart`'s `recurringSeriesProvider`.
 final incomeRecurringSeriesProvider =
     StreamProvider<List<IncomeRecurringSeries>>(

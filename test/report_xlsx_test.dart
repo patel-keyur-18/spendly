@@ -65,7 +65,7 @@ void main() {
         'Category',
         'Note',
         'Amount',
-        'Trip',
+        'Event',
         'Account',
         'Payment method',
         'Recurring',

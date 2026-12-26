@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/async_state_views.dart';
-import '../backup/backup_restore_screen.dart' show PrimaryButton;
+import '../../core/ui/ui.dart';
 import 'avatar.dart';
 import 'avatar_picker_screen.dart';
 import 'profile_provider.dart';
 
-/// Edit profile (FR-52) — prototype phone 11. Name/phone/email form, with the
-/// avatar + edit-pencil at top linking to the Avatar Picker.
+/// Edit profile (FR-52): name, phone and email, with the photo at the top
+/// opening the photo picker.
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
 
@@ -23,6 +21,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _phone = TextEditingController();
   bool _seeded = false;
   bool _saving = false;
+  bool _done = false;
 
   @override
   void dispose() {
@@ -41,8 +40,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   Future<void> _save() async {
+    // A blank name sends the app back to the welcome screen, so ask instead.
+    if (_name.text.trim().isEmpty) {
+      showUiToast(context, 'Enter your name');
+      return;
+    }
     setState(() => _saving = true);
-    final messenger = ScaffoldMessenger.of(context);
     final current = ref.read(profileProvider).value ?? const Profile();
     await ref
         .read(profileProvider.notifier)
@@ -54,117 +57,178 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           ),
         );
     if (!mounted) return;
-    setState(() => _saving = false);
-    messenger.showSnackBar(const SnackBar(content: Text('Profile updated')));
+    setState(() => _done = true);
+    await closeAfterTick<void>(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    final profileAsync = ref.watch(profileProvider);
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Edit profile')),
-      body: profileAsync.when(
-        loading: () => const LoadingView(),
-        error: (e, _) => ErrorView(
-          message: 'Couldn\'t load profile.',
-          onRetry: () => ref.invalidate(profileProvider),
-        ),
-        data: (profile) {
-          _seed(profile);
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              40,
+    const title = 'Edit profile';
+    final async = ref.watch(profileProvider);
+    final profile = async.value;
+    if (profile == null) {
+      return UiStatePage(
+        title: title,
+        white: true,
+        child: async.hasError
+            ? UiError(
+                message: "Couldn't load your profile.",
+                onRetry: () => ref.invalidate(profileProvider),
+              )
+            : const UiLoading(),
+      );
+    }
+    _seed(profile);
+    final ui = context.ui;
+    return UiFillPage(
+      title: title,
+      white: true,
+      gutter: 22,
+      children: [
+        Rise(
+          child: Squash(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AvatarPickerScreen()),
             ),
-            children: [
-              Center(
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    ProfileAvatar(
-                      name: profile.name,
-                      photoBytes: profile.photoBytes,
-                      avatarColorIndex: profile.avatarColorIndex,
-                    ),
-                    Positioned(
-                      bottom: -2,
-                      right: -2,
-                      child: _EditBadge(
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const AvatarPickerScreen(),
-                          ),
-                        ),
-                      ),
-                    ),
+            label: 'Change photo',
+            sx: 0.97,
+            sy: 0.93,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 190),
+              decoration: BoxDecoration(
+                gradient: AngleGradient(
+                  135,
+                  colors: [
+                    tint(UiPalette.primary, 28),
+                    tint(UiPalette.pink, 28),
                   ],
                 ),
+                borderRadius: BorderRadius.circular(36),
               ),
-              const SizedBox(height: AppSpacing.xxl),
-              TextField(
-                controller: _name,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.person_outline),
-                  labelText: 'Your name',
-                ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  UiAvatar(
+                    profile: profile,
+                    size: 92,
+                    radius: 34,
+                    fontSize: 37,
+                    background: ui.card,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Change photo',
+                    style: inter(
+                      14,
+                      20,
+                      weight: FontWeight.w600,
+                      color: ui.text,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.phone_outlined),
-                  labelText: 'Phone number',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.mail_outline),
-                  labelText: 'Email address',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              PrimaryButton(
-                label: _saving ? 'Saving…' : 'Save changes',
-                onTap: _saving ? null : _save,
-              ),
-            ],
-          );
-        },
-      ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Rise(
+          index: 1,
+          child: _Line(
+            label: 'Name',
+            controller: _name,
+            hint: 'Your name',
+            capitalization: TextCapitalization.words,
+          ),
+        ),
+        Rise(
+          index: 2,
+          child: _Line(
+            label: 'Phone',
+            controller: _phone,
+            hint: 'Not added',
+            keyboardType: TextInputType.phone,
+          ),
+        ),
+        Rise(
+          index: 3,
+          child: _Line(
+            label: 'Email',
+            controller: _email,
+            hint: 'Not added',
+            keyboardType: TextInputType.emailAddress,
+          ),
+        ),
+        // Read-only: multi-currency is v2, see PROGRESS.md.
+        const Rise(
+          index: 4,
+          child: _Line(label: 'Currency', value: 'Indian rupee'),
+        ),
+        const Spacer(),
+        const SizedBox(height: 20),
+        UiCta(
+          label: 'Save changes',
+          done: _done,
+          onTap: _saving ? null : _save,
+        ),
+      ],
     );
   }
 }
 
-class _EditBadge extends StatelessWidget {
-  const _EditBadge({required this.onTap});
-  final VoidCallback onTap;
+/// Label on the left, what's typed on the right, a hairline underneath.
+class _Line extends StatelessWidget {
+  const _Line({
+    required this.label,
+    this.controller,
+    this.value,
+    this.hint,
+    this.keyboardType,
+    this.capitalization = TextCapitalization.none,
+  });
+
+  final String label;
+  final TextEditingController? controller;
+  final String? value;
+  final String? hint;
+  final TextInputType? keyboardType;
+  final TextCapitalization capitalization;
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Semantics(
-      button: true,
-      label: 'Change photo or avatar',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: palette.card,
-            border: Border.all(color: palette.textDim.withValues(alpha: 0.3)),
-          ),
-          alignment: Alignment.center,
-          child: const Icon(Icons.edit, size: 14),
+    final ui = context.ui;
+    final style = inter(17, 24, weight: FontWeight.w600, color: ui.text);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 70),
+      decoration: BoxDecoration(
+        border: controller == null
+            ? null
+            : Border(bottom: BorderSide(color: ui.line)),
+      ),
+      child: MergeSemantics(
+        child: Row(
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 92),
+              child: Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Text(label, style: inter(14, 20, color: ui.dim)),
+              ),
+            ),
+            Expanded(
+              child: controller == null
+                  ? Text(value!, style: style)
+                  : TextField(
+                      controller: controller,
+                      keyboardType: keyboardType,
+                      textCapitalization: capitalization,
+                      style: style,
+                      decoration: uiInput(
+                        context,
+                        hint: hint,
+                      ).copyWith(hintStyle: style.copyWith(color: ui.dim)),
+                    ),
+            ),
+          ],
         ),
       ),
     );

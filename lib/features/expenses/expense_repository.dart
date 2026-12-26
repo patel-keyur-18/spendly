@@ -10,11 +10,7 @@ import '../categories/category_repository.dart';
 /// "no search" and every field is inert.
 typedef ExpenseQuery = ({String? text, int? amountMinor, Set<int> categoryIds});
 
-const _emptyQuery = (
-  text: null,
-  amountMinor: null,
-  categoryIds: <int>{},
-);
+const _emptyQuery = (text: null, amountMinor: null, categoryIds: <int>{});
 
 /// Splits a raw search box into a note match, an amount match, and the set of
 /// categories whose name matches — combined with OR when the query runs, so
@@ -71,6 +67,7 @@ class ExpenseRepository {
     String? fxCurrency,
     Money? fxAmount,
     bool templateOnly = false,
+    int? toAccountId,
   }) {
     return _db
         .into(_db.expenses)
@@ -90,6 +87,7 @@ class ExpenseRepository {
             fxCurrency: Value(fxCurrency),
             fxAmountMinor: Value(fxAmount?.minor),
             templateOnly: Value(templateOnly),
+            toAccountId: Value(toAccountId),
           ),
         );
   }
@@ -118,6 +116,7 @@ class ExpenseRepository {
     Recurrence? recurrence,
     DateTime? nextDueDate,
     DateTime? recurrenceEndDate,
+    int? toAccountId,
   }) {
     return _db.transaction(() async {
       final id = await add(
@@ -130,6 +129,7 @@ class ExpenseRepository {
         accountId: accountId,
         fxCurrency: fxCurrency,
         fxAmount: fxAmount,
+        toAccountId: toAccountId,
       );
       if (recurrence != null && nextDueDate != null) {
         await add(
@@ -295,7 +295,10 @@ class ExpenseRepository {
       query.where((t) => t.categoryId.isIn(categoryIds));
     }
     if (accountIds != null && accountIds.isNotEmpty) {
-      query.where((t) => t.accountId.isIn(accountIds));
+      // An EMI belongs to both: the account it left and the loan it pays.
+      query.where(
+        (t) => t.accountId.isIn(accountIds) | t.toAccountId.isIn(accountIds),
+      );
     }
     final text = search?.text;
     if (text != null) {
@@ -319,6 +322,25 @@ class ExpenseRepository {
     }
     if (limit != null) query.limit(limit);
     return query.watch();
+  }
+
+  /// First and last expense date per tag, for events without dates of their
+  /// own.
+  Stream<Map<int, (DateTime, DateTime)>> watchSpanByTag() {
+    final first = _db.expenses.date.min(), last = _db.expenses.date.max();
+    final query = _db.selectOnly(_db.expenses)
+      ..addColumns([_db.expenses.tagId, first, last])
+      ..where(
+        _db.expenses.tagId.isNotNull() &
+            _db.expenses.templateOnly.equals(false),
+      )
+      ..groupBy([_db.expenses.tagId]);
+    return query.watch().map(
+      (rows) => {
+        for (final r in rows)
+          r.read(_db.expenses.tagId)!: (r.read(first)!, r.read(last)!),
+      },
+    );
   }
 
   /// Distinct category ids with at least one expense in [start, end) — feeds
@@ -386,15 +408,22 @@ class ExpenseRepository {
     return Money.fromMinor(row.read(sum) ?? 0);
   }
 
+  /// Leaves out a loan's EMIs from before the app was used (see
+  /// `PlanRepository.savePast`): they belong in those months' reports, but say
+  /// nothing about how long the user has been keeping track.
+  Expression<bool> get _notFilledIn =>
+      _db.expenses.toAccountId.isNull() | _db.expenses.accountId.isNotNull();
+
   /// Date of the single oldest expense across every category, or null when
   /// there are no expenses at all (fresh install). Feeds the recommendation
   /// engine's "how many of the last 6 months are real usage history" check.
   Future<DateTime?> earliestExpenseDate() async {
     final min = _db.expenses.date.min();
-    final row = await (_db.selectOnly(_db.expenses)
-          ..addColumns([min])
-          ..where(_db.expenses.templateOnly.equals(false)))
-        .getSingle();
+    final row =
+        await (_db.selectOnly(_db.expenses)
+              ..addColumns([min])
+              ..where(_db.expenses.templateOnly.equals(false) & _notFilledIn))
+            .getSingle();
     return row.read(min);
   }
 
@@ -419,7 +448,7 @@ class ExpenseRepository {
   Stream<List<(DateTime, int)>> watchLifetimeStats() {
     final query = _db.selectOnly(_db.expenses)
       ..addColumns([_db.expenses.date, _db.expenses.categoryId])
-      ..where(_db.expenses.templateOnly.equals(false));
+      ..where(_db.expenses.templateOnly.equals(false) & _notFilledIn);
     return query.watch().map(
       (rows) => [
         for (final r in rows)
@@ -471,9 +500,7 @@ class ExpenseRepository {
   /// Expenses tagged with [tagId] (e.g. all spend on one trip), newest first.
   Stream<List<ExpenseRow>> watchByTag(int tagId) {
     return (_db.select(_db.expenses)
-          ..where(
-            (t) => t.tagId.equals(tagId) & t.templateOnly.equals(false),
-          )
+          ..where((t) => t.tagId.equals(tagId) & t.templateOnly.equals(false))
           ..orderBy([
             (t) => OrderingTerm(expression: t.date, mode: OrderingMode.desc),
           ]))
@@ -525,8 +552,7 @@ class ExpenseRepository {
     final query = _db.selectOnly(_db.expenses)
       ..addColumns([_db.expenses.note, count])
       ..where(
-        _db.expenses.note.isNotNull() &
-            _db.expenses.templateOnly.equals(false),
+        _db.expenses.note.isNotNull() & _db.expenses.templateOnly.equals(false),
       )
       ..groupBy([_db.expenses.note])
       ..orderBy([OrderingTerm(expression: count, mode: OrderingMode.desc)])
@@ -548,7 +574,11 @@ class ExpenseRepository {
 /// never counts a future date.
 (DateTime, DateTime) yearToDateBounds(DateTime day) {
   final start = DateTime(day.year, 1, 1);
-  final end = DateTime(day.year, day.month, day.day).add(const Duration(days: 1));
+  final end = DateTime(
+    day.year,
+    day.month,
+    day.day,
+  ).add(const Duration(days: 1));
   return (start, end);
 }
 
@@ -627,6 +657,11 @@ final currentMonthExpensesProvider = StreamProvider<List<ExpenseRow>>(
 
 final currentMonthTotalProvider = FutureProvider<Money>(
   (ref) => ref.watch(expenseRepositoryProvider).monthTotal(DateTime.now()),
+);
+
+/// First and last expense day of each event.
+final tagSpanProvider = StreamProvider<Map<int, (DateTime, DateTime)>>(
+  (ref) => ref.watch(expenseRepositoryProvider).watchSpanByTag(),
 );
 
 /// Live lifetime spend per tag — feeds the Tags report list.

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/money/currencies.dart';
-import '../../core/theme/tokens.dart';
+import '../../core/ui/ui.dart';
 
 /// How many of [travelCurrencies]' curated leading entries count as
 /// "Popular" when the search box is empty. The list itself is already
@@ -38,8 +38,8 @@ sectionCurrencies(List<CurrencyOption> currencies) {
   return (popular, rest);
 }
 
-/// Full-screen currency picker (push, not a bottom sheet) — search bar in
-/// the app bar, autofocused. Replaces the old `showModalBottomSheet` picker,
+/// Full-screen currency picker (push, not a bottom sheet) — search box at
+/// the top, autofocused. Replaces the old `showModalBottomSheet` picker,
 /// which had no height cap and no way to search: on a 30-entry list that
 /// meant an unbounded, overflowing sheet with no way to jump to one currency.
 ///
@@ -67,113 +67,141 @@ class _CurrencyPickerScreenState extends State<CurrencyPickerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
+    final ui = context.ui;
     final filtered = filterCurrencies(travelCurrencies, _query);
+    final List<Widget> rows;
+    if (filtered.isEmpty) {
+      rows = const [
+        UiEmpty(
+          icon: Icons.search_off_rounded,
+          message: 'No currencies found.',
+        ),
+      ];
+    } else if (_query.trim().isEmpty) {
+      // Unfiltered: a short curated "Popular" group, then the rest A–Z.
+      final (popular, alphabetical) = sectionCurrencies(filtered);
+      rows = [
+        const UiSection('Popular', size: 15),
+        _group(popular),
+        const UiSection('A to Z', size: 15),
+        _group(alphabetical),
+      ];
+    } else {
+      // Already a small, relevant set — sectioning it would just add noise.
+      rows = [const SizedBox(height: 14), _group(filtered)];
+    }
 
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Padding(
-          padding: const EdgeInsets.only(right: AppSpacing.md),
-          child: TextField(
-            controller: _controller,
-            autofocus: true,
-            onChanged: (v) => setState(() => _query = v),
-            decoration: InputDecoration(
-              hintText: 'Search currency',
-              prefixIcon: const Icon(Icons.search, size: 20),
-              suffixIcon: _query.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () => setState(() {
-                        _controller.clear();
-                        _query = '';
-                      }),
+      body: Chain(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: uiGutter),
+                child: Column(
+                  children: [
+                    const UiTopBar(title: 'Currency'),
+                    Container(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: ui.card,
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: ui.cardShadow,
+                        border: ui.cardBorder,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.search_rounded, size: 22, color: ui.dim),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _controller,
+                              autofocus: true,
+                              onChanged: (v) => setState(() => _query = v),
+                              style: inter(16, 22, color: ui.text),
+                              decoration: uiInput(
+                                context,
+                                hint: 'Search currency',
+                              ),
+                            ),
+                          ),
+                          if (_query.isNotEmpty)
+                            Squash(
+                              label: 'Clear search',
+                              onTap: () => setState(() {
+                                _controller.clear();
+                                _query = '';
+                              }),
+                              child: SizedBox.square(
+                                dimension: 44,
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 20,
+                                  color: ui.dim,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-              filled: true,
-              isDense: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.button),
-                borderSide: BorderSide.none,
+                  ],
+                ),
               ),
-            ),
+              Expanded(
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    uiGutter,
+                    0,
+                    uiGutter,
+                    24 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: inLine(rows, from: 1),
+                ),
+              ),
+            ],
           ),
         ),
       ),
-      body: filtered.isEmpty
-          ? Center(
-              child: Text(
-                'No currencies found',
-                style: TextStyle(color: palette.textDim),
-              ),
-            )
-          : _query.isEmpty
-          ? _sectionedList(filtered)
-          : _flatList(filtered),
     );
   }
 
-  /// Unfiltered view: a short curated "Popular" group, then the rest A–Z.
-  Widget _sectionedList(List<CurrencyOption> currencies) {
-    final (popular, alphabetical) = sectionCurrencies(currencies);
-    final items = [
-      _sectionLabel('Popular'),
-      for (final c in popular) _row(c),
-      _sectionLabel('A–Z'),
-      for (final c in alphabetical) _row(c),
-    ];
-    return ListView.builder(
-      itemCount: items.length,
-      itemBuilder: (_, i) => items[i],
-    );
-  }
-
-  /// Search results: a flat list — already a small, relevant set, so
-  /// sectioning it further would just add noise.
-  Widget _flatList(List<CurrencyOption> currencies) {
-    return ListView.builder(
-      itemCount: currencies.length,
-      itemBuilder: (_, i) => _row(currencies[i]),
-    );
-  }
-
-  Widget _sectionLabel(String text) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.xs,
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
-          color: palette.textDim,
-        ),
-      ),
-    );
-  }
+  Widget _group(List<CurrencyOption> currencies) => UiCard(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: UiDivided(children: [for (final c in currencies) _row(c)]),
+  );
 
   Widget _row(CurrencyOption c) {
     final isSelected = c.code == widget.selected;
-    return ListTile(
-      leading: Text(c.flag, style: const TextStyle(fontSize: 22)),
-      title: Text(c.name),
-      trailing: isSelected
-          ? const Icon(Icons.check_circle, color: AppColors.primary, size: 20)
-          : Text(
-              c.code,
-              style: const TextStyle(
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-      selected: isSelected,
+    return Squash(
       onTap: () => Navigator.of(context).pop(c.code),
+      selected: isSelected,
+      label: '${c.name}, ${c.code}',
+      sx: 0.98,
+      sy: 0.94,
+      child: UiRow(
+        minHeight: 58,
+        leading: Text(c.flag, style: const TextStyle(fontSize: 24)),
+        title: c.name,
+        trailing: isSelected
+            ? const Icon(
+                Icons.check_circle_rounded,
+                color: UiPalette.primary,
+                size: 22,
+              )
+            : Text(
+                c.code,
+                style: inter(
+                  13,
+                  18,
+                  weight: FontWeight.w600,
+                  color: context.ui.dim,
+                ),
+              ),
+      ),
     );
   }
 }

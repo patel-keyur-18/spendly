@@ -5,6 +5,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../features/accounts/accounts_screen.dart' show AccountsScreen;
 import '../../features/expenses/recurring_screen.dart';
 import '../../features/reports/monthly_report_screen.dart';
 
@@ -37,6 +38,8 @@ class NotificationService {
   static const _recurringChannelName = 'Recurring expenses';
   static const _incomeRecurringChannelId = 'income_recurring_due';
   static const _incomeRecurringChannelName = 'Recurring income';
+  static const _planChannelId = 'account_plans';
+  static const _planChannelName = 'Loans and investments';
   static const _incomeDuePayloadPrefix = 'income_due:';
   static const _addIncomeActionId = 'add_income';
 
@@ -46,6 +49,7 @@ class NotificationService {
   /// their own disjoint range above it, for the same reason.
   static const _recurringIdBase = 500000;
   static const _incomeRecurringIdBase = 600000;
+  static const _planIdBase = 700000;
 
   /// Set from `app.dart` once, before any notification could plausibly be
   /// tapped. Null (a no-op) is only reachable if a reminder somehow fired
@@ -108,7 +112,7 @@ class NotificationService {
         onIncomeConfirmAction?.call(templateId);
       } else {
         // A plain tap on the notification body: same as expenses, just open
-        // the list (the Income tab) rather than jump straight into a sheet.
+        // the list rather than jump straight into a sheet.
         appNavigatorKey.currentState?.push(
           MaterialPageRoute(builder: (_) => const RecurringScreen()),
         );
@@ -118,6 +122,12 @@ class NotificationService {
     if (response.payload == _recurringChannelId) {
       appNavigatorKey.currentState?.push(
         MaterialPageRoute(builder: (_) => const RecurringScreen()),
+      );
+      return;
+    }
+    if (response.payload == _planChannelId) {
+      appNavigatorKey.currentState?.push(
+        MaterialPageRoute(builder: (_) => const AccountsScreen()),
       );
       return;
     }
@@ -241,7 +251,7 @@ class NotificationService {
     List<({int id, String title, DateTime dueAt})> reminders,
   ) async {
     for (final pending in await _plugin.pendingNotificationRequests()) {
-      if (pending.id >= _incomeRecurringIdBase) {
+      if (pending.id >= _incomeRecurringIdBase && pending.id < _planIdBase) {
         await _plugin.cancel(id: pending.id);
       }
     }
@@ -282,6 +292,40 @@ class NotificationService {
             presentSound: true,
             categoryIdentifier: _incomeRecurringChannelId,
           ),
+        ),
+      );
+    }
+  }
+
+  /// Re-arms the reminders of loans and investments, at 9 on the day. Same
+  /// cancel-then-schedule approach as [scheduleRecurringReminders]. [id] is
+  /// the plan's.
+  Future<void> schedulePlanReminders(
+    List<({int id, String title, String body, DateTime at})> reminders,
+  ) async {
+    for (final pending in await _plugin.pendingNotificationRequests()) {
+      if (pending.id >= _planIdBase) await _plugin.cancel(id: pending.id);
+    }
+    final now = tz.TZDateTime.now(tz.local);
+    for (final r in reminders) {
+      final at = tz.TZDateTime(tz.local, r.at.year, r.at.month, r.at.day, 9);
+      if (!at.isAfter(now)) continue;
+      await _plugin.zonedSchedule(
+        id: _planIdBase + r.id,
+        title: r.title,
+        body: r.body,
+        payload: _planChannelId,
+        scheduledDate: at,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _planChannelId,
+            _planChannelName,
+            channelDescription: 'EMIs you pay yourself, and values to update',
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+          ),
+          iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),
         ),
       );
     }

@@ -30,9 +30,36 @@ final reportProvider = StreamProvider.family<ReportData, DateRange>((
       end: end,
       expenses: expenses,
       previousTotal: previousTotal,
+      now: DateTime.now(),
       categoriesById: categoriesById,
     );
   });
+});
+
+/// Six months of spending ending with [month] (its first day), leaving out
+/// categories set to "ignore in totals" — so each bar's figure matches that
+/// month's own report.
+final monthsTrendProvider = StreamProvider.family<List<TrendBar>, DateTime>((
+  ref,
+  month,
+) {
+  final ignored = ignoredCategoryIds(ref.watch(categoriesByIdProvider));
+  return ref
+      .watch(expenseRepositoryProvider)
+      .watchInRange(
+        DateTime(month.year, month.month - 5),
+        DateTime(month.year, month.month + 1),
+      )
+      .map(
+        (expenses) => trendBuckets(
+          [
+            for (final e in expenses)
+              if (!ignored.contains(e.categoryId)) e,
+          ],
+          6,
+          month,
+        ),
+      );
 });
 
 /// Lifetime report for one tag/trip (FR — trip expense tracking): all

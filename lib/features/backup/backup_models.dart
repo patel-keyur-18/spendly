@@ -122,7 +122,9 @@ class BackupAccount {
     this.customTypeName,
     this.customTypeIcon,
     this.customTypeColorValue,
+    this.colorValue,
     this.isFrequent = false,
+    this.isInvestment = false,
   });
 
   final int id;
@@ -156,6 +158,10 @@ class BackupAccount {
   final String? customTypeIcon;
   final int? customTypeColorValue;
 
+  /// The account's own colour (schema v25). Additive; absent = null, the
+  /// colour of its type.
+  final int? colorValue;
+
   /// Additive field (schema v23) — no backup version bump, same pattern as
   /// `includeInNetWorth`/`isLiability`. Restored verbatim by both Merge and
   /// Replace: like those two, there's no "at most one" invariant to protect
@@ -163,6 +169,10 @@ class BackupAccount {
   /// pre-v23 file simply lacks the key, which reads as `false` (matching
   /// what every pre-v23 account already was by not having the concept).
   final bool isFrequent;
+
+  /// Backup v11 (schema v24). An older file lacks the key; the same guess the
+  /// upgrade makes for existing accounts fills it in.
+  final bool isInvestment;
 
   /// Additive field (schema v14) — no backup version bump, same pattern as
   /// [isDefault]. Restored verbatim by both Merge and Replace: unlike
@@ -195,7 +205,9 @@ class BackupAccount {
     customTypeName: row.customTypeName,
     customTypeIcon: row.customTypeIcon,
     customTypeColorValue: row.customTypeColorValue,
+    colorValue: row.colorValue,
     isFrequent: row.isFrequent,
+    isInvestment: row.isInvestment,
   );
 
   factory BackupAccount.fromJson(Map<String, dynamic> j) => BackupAccount(
@@ -218,8 +230,16 @@ class BackupAccount {
     customTypeName: j['customTypeName'] as String?,
     customTypeIcon: j['customTypeIcon'] as String?,
     customTypeColorValue: j['customTypeColorValue'] as int?,
+    colorValue: j['colorValue'] as int?,
     // Pre-v23 files have no "isFrequent" key; absent = false.
     isFrequent: j['isFrequent'] as bool? ?? false,
+    isInvestment:
+        j['isInvestment'] as bool? ??
+        looksLikeInvestment(
+          j['name'] as String,
+          j['customTypeName'] as String?,
+          j['isLiability'] as bool? ?? false,
+        ),
   );
 
   Map<String, dynamic> toJson() => {
@@ -236,7 +256,9 @@ class BackupAccount {
     'customTypeName': customTypeName,
     'customTypeIcon': customTypeIcon,
     'customTypeColorValue': customTypeColorValue,
+    'colorValue': colorValue,
     'isFrequent': isFrequent,
+    'isInvestment': isInvestment,
   };
 
   /// Merge: new row, id auto-assigned. [asDefault] is computed by the caller
@@ -258,7 +280,9 @@ class BackupAccount {
         customTypeName: Value(customTypeName),
         customTypeIcon: Value(customTypeIcon),
         customTypeColorValue: Value(customTypeColorValue),
+        colorValue: Value(colorValue),
         isFrequent: Value(isFrequent),
+        isInvestment: Value(isInvestment),
         externalId: externalId == null
             ? const Value.absent()
             : Value(externalId),
@@ -281,7 +305,9 @@ class BackupAccount {
     customTypeName: Value(customTypeName),
     customTypeIcon: Value(customTypeIcon),
     customTypeColorValue: Value(customTypeColorValue),
+    colorValue: Value(colorValue),
     isFrequent: Value(isFrequent),
+    isInvestment: Value(isInvestment),
     externalId: externalId == null ? const Value.absent() : Value(externalId),
   );
 }
@@ -297,6 +323,9 @@ class BackupTag {
     required this.fxRateMicros,
     required this.tripStartDate,
     required this.tripEndDate,
+    this.icon,
+    this.limitMinor,
+    this.autoTag = true,
   });
 
   final int id;
@@ -316,6 +345,13 @@ class BackupTag {
   final DateTime? tripStartDate;
   final DateTime? tripEndDate;
 
+  /// Backup v11 (schema v24): the event's own icon, spending limit, and
+  /// whether its dates collect expenses. Absent in older files, where having
+  /// dates always did.
+  final String? icon;
+  final int? limitMinor;
+  final bool autoTag;
+
   factory BackupTag.fromRow(TagRow row) => BackupTag(
     id: row.id,
     name: row.name,
@@ -326,6 +362,9 @@ class BackupTag {
     fxRateMicros: row.fxRateMicros,
     tripStartDate: row.tripStartDate,
     tripEndDate: row.tripEndDate,
+    icon: row.icon,
+    limitMinor: row.limitMinor,
+    autoTag: row.autoTag,
   );
 
   factory BackupTag.fromJson(Map<String, dynamic> j) => BackupTag(
@@ -344,6 +383,9 @@ class BackupTag {
     tripEndDate: j['tripEndDate'] == null
         ? null
         : DateTime.parse(j['tripEndDate'] as String),
+    icon: j['icon'] as String?,
+    limitMinor: j['limitMinor'] as int?,
+    autoTag: j['autoTag'] as bool? ?? true,
   );
 
   Map<String, dynamic> toJson() => {
@@ -356,6 +398,9 @@ class BackupTag {
     'fxRateMicros': fxRateMicros,
     'tripStartDate': tripStartDate?.toIso8601String(),
     'tripEndDate': tripEndDate?.toIso8601String(),
+    'icon': icon,
+    'limitMinor': limitMinor,
+    'autoTag': autoTag,
   };
 
   /// Merge: new row, id auto-assigned.
@@ -370,6 +415,9 @@ class BackupTag {
     fxRateMicros: Value(fxRateMicros),
     tripStartDate: Value(tripStartDate),
     tripEndDate: Value(tripEndDate),
+    icon: Value(icon),
+    limitMinor: Value(limitMinor),
+    autoTag: Value(autoTag),
   );
 
   /// Replace: tables are wiped first, so the original id is reused verbatim.
@@ -385,6 +433,9 @@ class BackupTag {
     fxRateMicros: Value(fxRateMicros),
     tripStartDate: Value(tripStartDate),
     tripEndDate: Value(tripEndDate),
+    icon: Value(icon),
+    limitMinor: Value(limitMinor),
+    autoTag: Value(autoTag),
   );
 }
 
@@ -408,6 +459,7 @@ class BackupExpense {
     required this.nextDueDate,
     required this.recurrenceEndDate,
     this.templateOnly = false,
+    this.toAccountId,
   });
 
   final int id;
@@ -448,6 +500,10 @@ class BackupExpense {
   /// false, exactly what every row already was before this column existed.
   final bool templateOnly;
 
+  /// The account this expense also pays into (backup v11, schema v24): an
+  /// EMI. A backup-file account id, like [accountId].
+  final int? toAccountId;
+
   factory BackupExpense.fromRow(ExpenseRow row) => BackupExpense(
     id: row.id,
     amountMinor: row.amountMinor,
@@ -467,6 +523,7 @@ class BackupExpense {
     nextDueDate: row.nextDueDate,
     recurrenceEndDate: row.recurrenceEndDate,
     templateOnly: row.templateOnly,
+    toAccountId: row.toAccountId,
   );
 
   factory BackupExpense.fromJson(Map<String, dynamic> j) => BackupExpense(
@@ -499,6 +556,7 @@ class BackupExpense {
         : DateTime.parse(j['recurrenceEndDate'] as String),
     // Pre-v22 files have no "templateOnly" key; absent = false.
     templateOnly: j['templateOnly'] as bool? ?? false,
+    toAccountId: j['toAccountId'] as int?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -520,6 +578,7 @@ class BackupExpense {
     'nextDueDate': nextDueDate?.toIso8601String(),
     'recurrenceEndDate': recurrenceEndDate?.toIso8601String(),
     'templateOnly': templateOnly,
+    'toAccountId': toAccountId,
   };
 
   /// Merge: new row, id auto-assigned; [mappedCategoryId] is the local
@@ -530,6 +589,7 @@ class BackupExpense {
     required int mappedCategoryId,
     required int? mappedTagId,
     int? mappedAccountId,
+    int? mappedToAccountId,
   }) => ExpensesCompanion.insert(
     amountMinor: amountMinor,
     categoryId: mappedCategoryId,
@@ -540,6 +600,7 @@ class BackupExpense {
     recurrence: Value(recurrence),
     tagId: Value(mappedTagId),
     accountId: Value(mappedAccountId),
+    toAccountId: Value(mappedToAccountId),
     createdAt: Value(createdAt),
     updatedAt: Value(updatedAt),
     externalId: externalId == null
@@ -564,6 +625,7 @@ class BackupExpense {
     recurrence: Value(recurrence),
     tagId: Value(tagId),
     accountId: Value(accountId),
+    toAccountId: Value(toAccountId),
     createdAt: Value(createdAt),
     updatedAt: Value(updatedAt),
     externalId: externalId == null
@@ -704,6 +766,7 @@ class BackupLedgerEntry {
     this.nextDueDate,
     this.recurrenceEndDate,
     this.templateOnly = false,
+    this.tagId,
   });
 
   final int id;
@@ -737,6 +800,10 @@ class BackupLedgerEntry {
   /// no version bump; a pre-v22 file lacks the key, absent = false.
   final bool templateOnly;
 
+  /// The event this income came back for (backup v11, schema v24), as a
+  /// backup-file tag id.
+  final int? tagId;
+
   factory BackupLedgerEntry.fromRow(LedgerEntryRow row) => BackupLedgerEntry(
     id: row.id,
     amountMinor: row.amountMinor,
@@ -752,6 +819,7 @@ class BackupLedgerEntry {
     nextDueDate: row.nextDueDate,
     recurrenceEndDate: row.recurrenceEndDate,
     templateOnly: row.templateOnly,
+    tagId: row.tagId,
   );
 
   factory BackupLedgerEntry.fromJson(Map<String, dynamic> j) =>
@@ -781,6 +849,7 @@ class BackupLedgerEntry {
             : DateTime.parse(j['recurrenceEndDate'] as String),
         // Pre-v22 files have no "templateOnly" key; absent = false.
         templateOnly: j['templateOnly'] as bool? ?? false,
+        tagId: j['tagId'] as int?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -798,6 +867,7 @@ class BackupLedgerEntry {
     'nextDueDate': nextDueDate?.toIso8601String(),
     'recurrenceEndDate': recurrenceEndDate?.toIso8601String(),
     'templateOnly': templateOnly,
+    'tagId': tagId,
   };
 
   /// Merge: new row, id auto-assigned. [mappedAccountId]/[mappedCounterAccountId]
@@ -806,12 +876,14 @@ class BackupLedgerEntry {
   LedgerEntriesCompanion toInsertCompanion({
     required int? mappedAccountId,
     int? mappedCounterAccountId,
+    int? mappedTagId,
   }) => LedgerEntriesCompanion.insert(
     amountMinor: amountMinor,
     date: date,
     kind: Value(kind),
     accountId: Value(mappedAccountId),
     counterAccountId: Value(mappedCounterAccountId),
+    tagId: Value(mappedTagId),
     sourceLabel: Value(sourceLabel),
     note: Value(note),
     isRecurring: Value(isRecurring),
@@ -832,6 +904,7 @@ class BackupLedgerEntry {
     kind: Value(kind),
     accountId: Value(accountId),
     counterAccountId: Value(counterAccountId),
+    tagId: Value(tagId),
     sourceLabel: Value(sourceLabel),
     note: Value(note),
     isRecurring: Value(isRecurring),
@@ -872,6 +945,13 @@ class BackupGoal {
     required this.savedMinor,
     required this.isArchived,
     required this.externalId,
+    this.startDate,
+    this.endDate,
+    this.toAccountId,
+    this.repeats = false,
+    this.achievedAt,
+    this.outcome,
+    this.carriedFromId,
   });
 
   final int id;
@@ -881,6 +961,17 @@ class BackupGoal {
   final bool isArchived;
   final String? externalId;
 
+  /// Backup v11 (schema v24): the goal's time frame and what became of it.
+  /// All absent in older files, whose goals simply have none.
+  /// [toAccountId] and [carriedFromId] are ids within the same file.
+  final DateTime? startDate;
+  final DateTime? endDate;
+  final int? toAccountId;
+  final bool repeats;
+  final DateTime? achievedAt;
+  final GoalOutcome? outcome;
+  final int? carriedFromId;
+
   factory BackupGoal.fromRow(SavingsGoalRow row) => BackupGoal(
     id: row.id,
     name: row.name,
@@ -888,6 +979,13 @@ class BackupGoal {
     savedMinor: row.savedMinor,
     isArchived: row.isArchived,
     externalId: row.externalId,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    toAccountId: row.toAccountId,
+    repeats: row.repeats,
+    achievedAt: row.achievedAt,
+    outcome: row.outcome,
+    carriedFromId: row.carriedFromId,
   );
 
   factory BackupGoal.fromJson(Map<String, dynamic> j) => BackupGoal(
@@ -897,6 +995,15 @@ class BackupGoal {
     savedMinor: j['savedMinor'] as int,
     isArchived: j['isArchived'] as bool,
     externalId: j['externalId'] as String?,
+    startDate: _date(j['startDate']),
+    endDate: _date(j['endDate']),
+    toAccountId: j['toAccountId'] as int?,
+    repeats: j['repeats'] as bool? ?? false,
+    achievedAt: _date(j['achievedAt']),
+    outcome: j['outcome'] == null
+        ? null
+        : GoalOutcome.values.byName(j['outcome'] as String),
+    carriedFromId: j['carriedFromId'] as int?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -906,17 +1013,34 @@ class BackupGoal {
     'savedMinor': savedMinor,
     'isArchived': isArchived,
     'externalId': externalId,
+    'startDate': startDate?.toIso8601String(),
+    'endDate': endDate?.toIso8601String(),
+    'toAccountId': toAccountId,
+    'repeats': repeats,
+    'achievedAt': achievedAt?.toIso8601String(),
+    'outcome': outcome?.name,
+    'carriedFromId': carriedFromId,
   };
 
   /// Merge: new row, id auto-assigned. Carries the backup's own saved
   /// progress along — a goal only exists on this merge path when it didn't
   /// already match one locally, so there's no local progress it could
   /// clobber.
-  SavingsGoalsCompanion toInsertCompanion() => SavingsGoalsCompanion.insert(
+  SavingsGoalsCompanion toInsertCompanion({
+    int? mappedToAccountId,
+    int? mappedCarriedFromId,
+  }) => SavingsGoalsCompanion.insert(
     name: name,
     targetMinor: targetMinor,
     savedMinor: Value(savedMinor),
     isArchived: Value(isArchived),
+    startDate: Value(startDate),
+    endDate: Value(endDate),
+    toAccountId: Value(mappedToAccountId),
+    repeats: Value(repeats),
+    achievedAt: Value(achievedAt),
+    outcome: Value(outcome),
+    carriedFromId: Value(mappedCarriedFromId),
     externalId: externalId == null
         ? const Value.absent()
         : Value(externalId),
@@ -929,10 +1053,113 @@ class BackupGoal {
     targetMinor: Value(targetMinor),
     savedMinor: Value(savedMinor),
     isArchived: Value(isArchived),
+    startDate: Value(startDate),
+    endDate: Value(endDate),
+    toAccountId: Value(toAccountId),
+    repeats: Value(repeats),
+    achievedAt: Value(achievedAt),
+    outcome: Value(outcome),
+    carriedFromId: Value(carriedFromId),
     externalId: externalId == null
         ? const Value.absent()
         : Value(externalId),
   );
+}
+
+DateTime? _date(Object? json) =>
+    json == null ? null : DateTime.parse(json as String);
+
+/// How one account grows or is paid off by itself (backup v11, schema v24).
+/// [accountId], [payFromAccountId] and [spendingCategoryId] are ids within
+/// the same file.
+class BackupPlan {
+  const BackupPlan(this.row);
+
+  final AccountPlanRow row;
+
+  factory BackupPlan.fromJson(Map<String, dynamic> j) => BackupPlan(
+    AccountPlanRow(
+      id: j['id'] as int,
+      accountId: j['accountId'] as int,
+      kind: PlanKind.values.byName(j['kind'] as String),
+      interestMode: InterestMode.values.byName(j['interestMode'] as String),
+      rates: j['rates'] as String,
+      everyMonths: j['everyMonths'] as int,
+      interestDay: j['interestDay'] as int,
+      nextInterestDate: _date(j['nextInterestDate']),
+      interestFrom: _date(j['interestFrom']),
+      startDate: DateTime.parse(j['startDate'] as String),
+      startBalanceMinor: j['startBalanceMinor'] as int,
+      periodsPosted: j['periodsPosted'] as int,
+      yearBaseMinor: j['yearBaseMinor'] as int,
+      paymentMinor: j['paymentMinor'] as int?,
+      paymentDay: j['paymentDay'] as int,
+      nextPaymentDate: _date(j['nextPaymentDate']),
+      payFromAccountId: j['payFromAccountId'] as int?,
+      autoPay: j['autoPay'] as bool,
+      countAsSpending: j['countAsSpending'] as bool,
+      spendingCategoryId: j['spendingCategoryId'] as int?,
+      earnedBeforeMinor: j['earnedBeforeMinor'] as int,
+      remindToUpdate: j['remindToUpdate'] as bool,
+      estimateBps: j['estimateBps'] as int?,
+      // Backup v12 (schema v25).
+      paymentEveryMonths: j['paymentEveryMonths'] as int? ?? 1,
+      paymentUntil: _date(j['paymentUntil']),
+      maturesOn: _date(j['maturesOn']),
+      maturesMinor: j['maturesMinor'] as int?,
+      paidOutOn: _date(j['paidOutOn']),
+      externalId: j['externalId'] as String?,
+    ),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': row.id,
+    'accountId': row.accountId,
+    'kind': row.kind.name,
+    'interestMode': row.interestMode.name,
+    'rates': row.rates,
+    'everyMonths': row.everyMonths,
+    'interestDay': row.interestDay,
+    'nextInterestDate': row.nextInterestDate?.toIso8601String(),
+    'interestFrom': row.interestFrom?.toIso8601String(),
+    'startDate': row.startDate.toIso8601String(),
+    'startBalanceMinor': row.startBalanceMinor,
+    'periodsPosted': row.periodsPosted,
+    'yearBaseMinor': row.yearBaseMinor,
+    'paymentMinor': row.paymentMinor,
+    'paymentDay': row.paymentDay,
+    'nextPaymentDate': row.nextPaymentDate?.toIso8601String(),
+    'payFromAccountId': row.payFromAccountId,
+    'autoPay': row.autoPay,
+    'countAsSpending': row.countAsSpending,
+    'spendingCategoryId': row.spendingCategoryId,
+    'earnedBeforeMinor': row.earnedBeforeMinor,
+    'remindToUpdate': row.remindToUpdate,
+    'estimateBps': row.estimateBps,
+    'paymentEveryMonths': row.paymentEveryMonths,
+    'paymentUntil': row.paymentUntil?.toIso8601String(),
+    'maturesOn': row.maturesOn?.toIso8601String(),
+    'maturesMinor': row.maturesMinor,
+    'paidOutOn': row.paidOutOn?.toIso8601String(),
+    'externalId': row.externalId,
+  };
+
+  /// Merge: new row for an account that had no plan here.
+  AccountPlansCompanion toInsertCompanion({
+    required int mappedAccountId,
+    required int? mappedPayFromAccountId,
+    required int? mappedCategoryId,
+  }) => row
+      .copyWith(
+        accountId: mappedAccountId,
+        payFromAccountId: Value(mappedPayFromAccountId),
+        spendingCategoryId: Value(mappedCategoryId),
+      )
+      .toCompanion(false)
+      .copyWith(id: const Value.absent());
+
+  /// Replace: tables are wiped first, so the original id is reused verbatim.
+  AccountPlansCompanion toReplaceCompanion() => row.toCompanion(false);
 }
 
 class BackupSetting {
@@ -967,6 +1194,7 @@ class BackupPayload {
     this.accounts = const [],
     this.ledgerEntries = const [],
     this.savingsGoals = const [],
+    this.plans = const [],
   });
 
   final DateTime exportedAt;
@@ -979,6 +1207,7 @@ class BackupPayload {
   final List<BackupAccount> accounts;
   final List<BackupLedgerEntry> ledgerEntries;
   final List<BackupGoal> savingsGoals;
+  final List<BackupPlan> plans;
 
   (DateTime, DateTime)? get expenseDateRange {
     if (expenses.isEmpty) return null;
@@ -1055,6 +1284,11 @@ class BackupPayload {
           : (j['savingsGoals'] as List)
                 .map((e) => BackupGoal.fromJson(e as Map<String, dynamic>))
                 .toList(),
+      // Pre-v11 backups have no "plans" key at all.
+      plans: [
+        for (final e in j['plans'] as List? ?? const [])
+          BackupPlan.fromJson(e as Map<String, dynamic>),
+      ],
     );
   }
 
@@ -1075,5 +1309,6 @@ class BackupPayload {
     'accounts': accounts.map((a) => a.toJson()).toList(),
     'ledgerEntries': ledgerEntries.map((l) => l.toJson()).toList(),
     'savingsGoals': savingsGoals.map((g) => g.toJson()).toList(),
+    'plans': plans.map((p) => p.toJson()).toList(),
   };
 }

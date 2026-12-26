@@ -25,20 +25,22 @@ void main() {
     });
   });
 
-  group('gradientAt', () {
-    test('index 0 is the default gradient', () {
-      expect(gradientAt(null).colors, gradientAt(0).colors);
+  group('avatarColorAt', () {
+    test('index 0 is the default colour', () {
+      expect(avatarColorAt(null), avatarColorAt(0));
     });
 
-    test('every avatarGradients index resolves to a renderable gradient', () {
-      for (var i = 0; i < avatarGradients.length; i++) {
-        expect(gradientAt(i).colors, isNotEmpty);
-      }
-    });
+    test(
+      'there are still 5 presets, so every stored index keeps a meaning',
+      () {
+        expect(avatarColors, hasLength(5));
+        expect(avatarColors.toSet(), hasLength(5));
+      },
+    );
 
     test('out-of-range index clamps instead of throwing', () {
-      expect(() => gradientAt(999), returnsNormally);
-      expect(() => gradientAt(-5), returnsNormally);
+      expect(avatarColorAt(999), avatarColors.last);
+      expect(avatarColorAt(-5), avatarColors.first);
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:io' show File;
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
@@ -13,27 +14,27 @@ import '../../core/money/fx.dart';
 import '../../core/money/fx_rate_service.dart' show homeCurrencyCode;
 import '../../core/money/money.dart';
 import '../../core/notify/notifications.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/widgets/amount_keypad.dart';
-import '../../core/widgets/async_state_views.dart';
-import '../../core/widgets/category_glyph.dart';
-import '../../core/widgets/glass.dart';
+import '../../core/ui/ui.dart';
 import '../../core/widgets/repeat_picker.dart';
 import '../budgets/budget_repository.dart';
 import '../categories/category_repository.dart';
 import '../home/dashboard_providers.dart';
-import '../tags/tag_edit_sheet.dart';
+import '../tags/event_edit_screen.dart';
+import '../tags/tag_look.dart';
 import '../tags/tag_repository.dart';
+import '../accounts/account_picker_sheet.dart';
 import '../accounts/account_repository.dart';
-import '../accounts/accounts_screen.dart';
+import '../accounts/accounts_screen.dart' show showAccountEditSheet;
+import 'add_route.dart';
 import 'expense_repository.dart';
 import 'note_autocomplete.dart';
 import 'receipt_repository.dart';
 import 'recurring_schedule.dart';
 import 'widgets/expense_tile.dart' show relativeDayLabel;
 
-/// Fast expense entry (FR-2, FR-5): keypad + category grid, ≤3-tap save.
+/// Fast expense entry (FR-2, FR-5): keypad + category grid, ≤3-tap save. The
+/// amount sits on the brand gradient; everything you set about the expense is
+/// on the sheet below it.
 /// Reused for editing (FR-6, FR-15) when [editing] is supplied.
 class QuickAddScreen extends ConsumerStatefulWidget {
   const QuickAddScreen({
@@ -41,6 +42,10 @@ class QuickAddScreen extends ConsumerStatefulWidget {
     this.editing,
     this.duplicateOf,
     this.initialCategoryId,
+    this.initialAccountId,
+    this.initialRecurrence,
+    this.initialAmount,
+    this.initialNote,
   });
 
   final ExpenseRow? editing;
@@ -55,6 +60,18 @@ class QuickAddScreen extends ConsumerStatefulWidget {
   /// Preselected category for a fresh entry (widget deep-link, FR-3). Ignored
   /// when [editing] is set (the edited expense's own category wins).
   final int? initialCategoryId;
+
+  /// Account to start on instead of the default one, when adding from that
+  /// account's own screen. Ignored when editing or copying.
+  final int? initialAccountId;
+
+  /// Repeat already set, when adding from the Recurring screen.
+  final Recurrence? initialRecurrence;
+
+  /// Amount and note already filled in, when adding what a savings goal was
+  /// spent on. Ignored when editing or copying.
+  final Money? initialAmount;
+  final String? initialNote;
 
   @override
   ConsumerState<QuickAddScreen> createState() => _QuickAddScreenState();
@@ -82,20 +99,24 @@ class QuickAddScreen extends ConsumerStatefulWidget {
 /// Choice made in the receipt preview sheet.
 enum _ReceiptAction { replace, remove }
 
-/// Categories shown in the quick-add grid before it switches to a
-/// truncated view with a "More" tile.
-const _gridCap = 8;
+/// Categories shown in the quick-add grid once it folds the rest into a
+/// "More" tile.
 const _visibleWhenCapped = 7;
 
 /// How far back an expense can be backdated.
-const _backdateWindowDays = 90;
+const _backdateYears = 2;
 
 /// [firstDate, lastDate] bounds for the backdate picker: up to
-/// [_backdateWindowDays] days before [now], never a future date.
-(DateTime, DateTime) backdatePickerBounds(DateTime now) {
+/// [_backdateYears] years before [now], never a future date. An expense that
+/// is already older (or was given a later date) stretches them to its own
+/// [selected] day, since the picker can't open outside its bounds.
+(DateTime, DateTime) backdatePickerBounds(DateTime now, {DateTime? selected}) {
+  final day = selected == null ? null : DateUtils.dateOnly(selected);
+  final first = DateTime(now.year - _backdateYears, now.month, now.day);
+  final last = DateTime(now.year, now.month, now.day);
   return (
-    now.subtract(const Duration(days: _backdateWindowDays)),
-    DateTime(now.year, now.month, now.day),
+    day != null && day.isBefore(first) ? day : first,
+    day != null && day.isAfter(last) ? day : last,
   );
 }
 
@@ -103,24 +124,8 @@ const _backdateWindowDays = 90;
 /// null. Pure matching rule behind Quick Add's auto-tagging — pulled out as a
 /// free function, same as [backdatePickerBounds] and [visibleCategoryTiles],
 /// so it's unit-testable without a widget harness.
-TagRow? tripForDate(List<TagRow> tags, DateTime date) {
-  final d = DateTime(date.year, date.month, date.day);
-  for (final t in tags) {
-    if (t.tripStartDate == null || t.tripEndDate == null) continue;
-    final start = DateTime(
-      t.tripStartDate!.year,
-      t.tripStartDate!.month,
-      t.tripStartDate!.day,
-    );
-    final end = DateTime(
-      t.tripEndDate!.year,
-      t.tripEndDate!.month,
-      t.tripEndDate!.day,
-    );
-    if (!d.isBefore(start) && !d.isAfter(end)) return t;
-  }
-  return null;
-}
+TagRow? tripForDate(List<TagRow> tags, DateTime date) =>
+    tags.where((t) => TagRepository.covers(t, date)).firstOrNull;
 
 /// First [visibleCount] categories, with [selectedId] swapped into the last
 /// slot if it would otherwise be cut off.
@@ -160,7 +165,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
   /// True once the trip has been decided by the user rather than by
   /// auto-tagging — set on any explicit tag-picker action, including picking
-  /// "No trip". [_applyAutoTag] never overrides it, so a manual removal
+  /// "No event". [_applyAutoTag] never overrides it, so a manual removal
   /// stays removed even if the date still falls inside a trip's range.
   late bool _tagManuallySet = widget.editing?.tagId != null;
   final _noteController = TextEditingController();
@@ -179,7 +184,11 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   /// Repeat schedule, null = does not repeat. Only ever inherited from an
   /// edit: a copy ("add again") must not silently become a second template
   /// for the same series.
-  late Recurrence? _recurrence = widget.editing?.recurrence;
+  late Recurrence? _recurrence =
+      widget.editing?.recurrence ?? _startingRecurrence;
+
+  Recurrence? get _startingRecurrence =>
+      widget.editing == null ? widget.initialRecurrence : null;
   late DateTime? _recurrenceEndDate = widget.editing?.recurrenceEndDate;
 
   /// Receipt photo. Unlike every other prefilled field, this one isn't on
@@ -190,6 +199,16 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   Uint8List? _receiptBytes;
   bool _receiptLoading = false;
 
+  /// Set once saving starts, so a second tap can't log the expense twice.
+  bool _saving = false;
+
+  /// Saved: the button shows its tick for a beat before the screen closes.
+  bool _done = false;
+
+  /// The save button has left for Home.
+  bool _flown = false;
+  final _saveKey = GlobalKey();
+
   bool get _isEdit => widget.editing != null;
 
   bool get _isDirty => _touched || _noteController.text.trim() != _initialNote;
@@ -198,9 +217,8 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   void initState() {
     super.initState();
     _noteFocusNode.addListener(() => setState(() {}));
-    // Rebuilds the note-suggestions row (see the AnimatedSize below the
-    // keypad) as the user types, so it filters live rather than only once
-    // on focus.
+    // Rebuilds the note suggestions as the user types, so they filter live
+    // rather than only once on focus.
     _noteController.addListener(() => setState(() {}));
     final prefill = quickAddPrefill(
       editing: widget.editing,
@@ -210,7 +228,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final e = prefill.source;
     // Prefill from the expense being edited; strip trailing ".00".
     _amount = e == null
-        ? '0'
+        ? seedAmount(widget.initialAmount)
         : (e.amount.minor % 100 == 0
               ? (e.amount.minor ~/ 100).toString()
               : e.amount.major.toStringAsFixed(2));
@@ -219,9 +237,9 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     _initialAmount = _amount;
     _categoryId = e?.categoryId ?? widget.initialCategoryId;
     _tagId = e?.tagId;
-    _accountId = e?.accountId;
+    _accountId = e == null ? widget.initialAccountId : e.accountId;
     _selectedDate = prefill.date;
-    _noteController.text = e?.note ?? '';
+    _noteController.text = e?.note ?? widget.initialNote ?? '';
     _initialNote = _noteController.text;
     if (e != null) {
       _loadReceipt(e.id);
@@ -260,143 +278,181 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
     final categoriesAsync = ref.watch(activeCategoriesProvider);
 
-    return PopScope<void>(
-      canPop: !_isDirty,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeOrConfirm(context);
-      },
-      child: Scaffold(
-        body: SafeArea(
-          child: categoriesAsync.when(
-            loading: () => const LoadingView(),
-            error: (e, _) => ErrorView(
-              message: 'Couldn\'t load categories.',
-              onRetry: () => ref.invalidate(activeCategoriesProvider),
-            ),
-            data: (categories) {
-              _categories = categories;
-              _applyDefaultCategory(categories);
-              _applyAutoTag(
-                ref.watch(activeTagsProvider).value ?? const <TagRow>[],
-              );
-              final selected = categories
-                  .where((c) => c.id == _categoryId)
-                  .cast<CategoryRow?>()
-                  .firstOrNull;
-
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => FocusScope.of(context).unfocus(),
-                child: Column(
-                  children: [
-                    _titleBar(context),
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                        ),
-                        children: [
-                          const SizedBox(height: AppSpacing.sm),
-                          AmountDisplay(_amount, symbol: _amountSymbol),
-                          _conversionLine(palette),
-                          _subLine(context, selected, palette),
-                          const SizedBox(height: AppSpacing.sm),
-                          Center(
-                            child: Wrap(
-                              spacing: AppSpacing.sm,
-                              // Four chips wrap to two lines on most phones;
-                              // without runSpacing the two lines had zero gap
-                              // and touched.
-                              runSpacing: AppSpacing.sm,
-                              alignment: WrapAlignment.center,
-                              children: [
-                                _dateChip(context, palette),
-                                _accountChip(context, palette),
-                                _receiptChip(context, palette),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          _noteField(context, palette),
-                          const SizedBox(height: AppSpacing.lg),
-                          _categoryGrid(categories),
-                        ],
-                      ),
-                    ),
-                    // Keypad + save pinned to the bottom (not in the scroll view)
-                    // so both stay reachable with one thumb regardless of how
-                    // many categories are above.
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                      ),
-                      child: Column(
-                        children: [
-                          AnimatedSize(
-                            duration: const Duration(milliseconds: 200),
-                            alignment: Alignment.topCenter,
-                            child: _noteFocusNode.hasFocus
-                                ? _noteSuggestions(context, palette)
-                                : Column(
-                                    children: [
-                                      AmountKeypad(
-                                        onKey: (k) => setState(() {
-                                          _amount = applyAmountKey(_amount, k);
-                                          _touched = true;
-                                        }),
-                                      ),
-                                      const SizedBox(height: AppSpacing.md),
-                                    ],
-                                  ),
-                          ),
-                          _saveButton(context),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
+    return UiBackGuard(
+      canPop: !_isDirty || _done,
+      onBack: () => _closeOrConfirm(context),
+      child: categoriesAsync.when(
+        loading: () => const Scaffold(body: UiLoading()),
+        error: (e, _) => UiStatePage(
+          title: 'New expense',
+          child: UiError(
+            message: 'Couldn\'t load categories.',
+            onRetry: () => ref.invalidate(activeCategoriesProvider),
           ),
         ),
+        data: (categories) {
+          _categories = categories;
+          _applyDefaultCategory(categories);
+          _applyAutoTag(
+            ref.watch(activeTagsProvider).value ?? const <TagRow>[],
+          );
+          return UiLightStatusBar(
+            child: Scaffold(
+              backgroundColor: context.ui.bg,
+              body: Chain(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => FocusScope.of(context).unfocus(),
+                  child: Stack(
+                    children: [
+                      // Runs a little way under the sheet's rounded corners.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        height: 300 + MediaQuery.paddingOf(context).top,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(gradient: UiGradients.hero),
+                        ),
+                      ),
+                      SafeArea(
+                        bottom: false,
+                        child: Column(
+                          children: [
+                            _header(context),
+                            Expanded(child: _sheet(context, categories)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final short = MediaQuery.sizeOf(context).height < 740;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: uiGutter),
+      child: Column(
+        children: [
+          UiTopBar(
+            title: _isEdit ? 'Edit expense' : 'New expense',
+            close: true,
+            onColor: true,
+            onBack: () => _closeOrConfirm(context),
+          ),
+          Transform.translate(
+            offset: const Offset(0, -6),
+            child: UiAmount(
+              _amount,
+              symbol: _amountSymbol,
+              size: short ? 46 : 62,
+              lineHeight: short ? 54 : 76,
+              color: Colors.white,
+            ),
+          ),
+          _conversionLine(),
+          Transform.translate(
+            offset: const Offset(0, -5),
+            child: _noteField(context),
+          ),
+          SizedBox(height: short ? 8 : 25),
+        ],
+      ),
+    );
+  }
+
+  /// Everything below the amount. Sized to its own height: on a short phone
+  /// the keys get a little smaller first, then the categories fold to one row,
+  /// so the keypad and Save never leave the screen.
+  Widget _sheet(BuildContext context, List<CategoryRow> categories) {
+    final ui = context.ui;
+    final safe = MediaQuery.paddingOf(context).bottom;
+    final typingNote = _noteFocusNode.hasFocus;
+    return Container(
+      decoration: BoxDecoration(
+        color: ui.bg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(34)),
+      ),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, math.max(20, safe + 6)),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          const chips = 40.0, save = 56.0, minGap = 8.0;
+          double card(int rows) => 20 + rows * 78.0 + (rows - 1) * 4;
+          var rows = categories.length <= 4 ? 1 : 2;
+          final free = box.maxHeight - chips - save - minGap * 3;
+          if (rows == 2 && free - card(2) < 4 * 45 + 28) {
+            rows = 1;
+          }
+          final key = ((free - card(rows) - 28) / 4).clamp(38.0, 54.0);
+
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: inLine([
+              _detailRow(context, box.maxWidth),
+              // The keyboard leaves no room for the categories and Save both,
+              // so while a note is typed past notes take their place.
+              if (typingNote)
+                Expanded(child: _noteSuggestions(context))
+              else ...[
+                _categoryGrid(categories, rows),
+                Padding(
+                  // Room for the keys' lower edge.
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: UiKeypad(
+                    raised: true,
+                    keyHeight: key,
+                    onKey: (k) => setState(() {
+                      _amount = applyAmountKey(_amount, k);
+                      _touched = true;
+                    }),
+                  ),
+                ),
+              ],
+              Opacity(
+                key: _saveKey,
+                opacity: _flown ? 0 : 1,
+                child: UiCta(
+                  label: _isEdit ? 'Save changes' : 'Save expense',
+                  done: _done,
+                  onTap: _saving ? null : _save,
+                ),
+              ),
+            ]),
+          );
+        },
       ),
     );
   }
 
   Future<void> _closeOrConfirm(BuildContext context) async {
+    // Already saving: nothing to discard, and it closes itself in a moment.
+    if (_saving) return;
     if (!_isDirty) {
       Navigator.of(context).pop();
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => Theme(
-        data: AppTheme.boldDialogActions(dialogContext),
-        child: AlertDialog(
-          title: const Text('Discard this expense?'),
-          content: const Text(
-            'The amount, category, and other details you entered will be lost.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Keep editing'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Discard'),
-            ),
-          ],
-        ),
-      ),
+    final confirmed = await confirmUi(
+      context,
+      icon: Icons.edit_off_rounded,
+      color: const Color(0xFFB45309),
+      title: 'Discard this expense?',
+      message:
+          'The amount, category and anything else you entered will be '
+          'lost.',
+      keep: 'Keep editing',
+      action: 'Discard',
+      tick: false,
     );
-    if (confirmed == true && context.mounted) Navigator.of(context).pop();
+    if (confirmed && context.mounted) Navigator.of(context).pop();
   }
 
   void _applyDefaultCategory(List<CategoryRow> categories) {
@@ -416,129 +472,6 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     _tagId = tripForDate(tags, _selectedDate)?.id;
   }
 
-  Widget _titleBar(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          Semantics(
-            button: true,
-            label: 'Close',
-            child: GestureDetector(
-              onTap: () => _closeOrConfirm(context),
-              behavior: HitTestBehavior.opaque,
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: Center(
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: palette.card,
-                      border: Border.all(color: palette.line),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.close, size: 16),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              _isEdit ? 'Edit expense' : 'New expense',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
-          _tripButton(context, palette),
-          _repeatButton(context, palette),
-        ],
-      ),
-    );
-  }
-
-  /// Small bordered icon button matching the title bar's Close button —
-  /// shared by the trip and repeat title-bar actions.
-  Widget _titleBarIconButton({
-    required IconData icon,
-    required String semanticsLabel,
-    required VoidCallback onTap,
-    required AppPalette palette,
-    bool active = false,
-    Color? activeColor,
-  }) {
-    final tint = activeColor ?? AppColors.primary;
-    return Semantics(
-      button: true,
-      label: semanticsLabel,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Center(
-            child: Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: active ? tint.withValues(alpha: 0.15) : palette.card,
-                border: Border.all(color: active ? tint : palette.line),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, size: 16, color: active ? tint : null),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Trip picker, moved off the main chip row into the title bar — used
-  /// rarely enough that it doesn't need equal billing with date/account.
-  Widget _tripButton(BuildContext context, AppPalette palette) {
-    final tags = ref.watch(activeTagsProvider).value ?? const <TagRow>[];
-    final selected = tags
-        .where((t) => t.id == _tagId)
-        .cast<TagRow?>()
-        .firstOrNull;
-    return _titleBarIconButton(
-      icon: Icons.travel_explore_outlined,
-      semanticsLabel: selected == null ? 'Add trip' : 'Trip, ${selected.name}',
-      onTap: () => _openTagPicker(tags),
-      palette: palette,
-      active: selected != null,
-      activeColor: selected == null ? null : Color(selected.colorValue),
-    );
-  }
-
-  /// Repeat picker, moved off the main chip row into the title bar — same
-  /// reasoning as [_tripButton]: set-and-forget, not a per-entry decision.
-  Widget _repeatButton(BuildContext context, AppPalette palette) {
-    final label = _recurrence == null
-        ? 'Repeat, off'
-        : 'Repeats ${recurrenceLabel(_recurrence!)}${_recurrenceEndDate == null
-              ? ''
-              : ', until ${relativeDayLabel(_recurrenceEndDate!)}'}';
-    return _titleBarIconButton(
-      icon: Icons.event_repeat_rounded,
-      semanticsLabel: label,
-      onTap: _openRepeatSheet,
-      palette: palette,
-      active: _recurrence != null,
-    );
-  }
-
   /// Symbol on the big amount: the trip's currency when it's abroad, else ₹.
   String get _amountSymbol {
     final tag = _selectedTag;
@@ -546,53 +479,47 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     return NumberFormat.simpleCurrency(name: tag.fxCurrency!).currencySymbol;
   }
 
-  /// "≈ ₹1,179.00" under the foreign amount, plus a tappable rate pill.
-  /// Only rendered on a trip abroad — a domestic entry looks exactly as
-  /// it always has.
-  Widget _conversionLine(AppPalette palette) {
+  /// "≈ ₹1,179, at 1 THB = 2.62 INR" under the foreign amount; tap to correct
+  /// the rate. Only rendered on a trip abroad — a domestic entry looks exactly
+  /// as it always has.
+  Widget _conversionLine() {
     final tag = _selectedTag;
     if (tag == null || !tag.isTravel) return const SizedBox.shrink();
     final home = Money.fromMinor(
       convertToHomeMinor(Money.parse(_amount).minor, tag.fxRateMicros!),
     );
+    final rate = rateToString(tag.fxRateMicros!);
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs),
-      child: Column(
-        children: [
-          Text(
-            '≈ ${home.format(locale: 'en_IN')}',
-            style: TextStyle(color: palette.textDim, fontSize: 14),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Semantics(
-            button: true,
-            label:
-                'Exchange rate, 1 ${tag.fxCurrency} equals '
-                '${rateToString(tag.fxRateMicros!)} rupees. Tap to change.',
-            child: GestureDetector(
-              onTap: () => _editRate(tag),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.button),
-                ),
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Squash(
+        onTap: () => _editRate(tag),
+        label:
+            'About ${home.show()}. Exchange rate, 1 ${tag.fxCurrency} equals '
+            '$rate rupees. Tap to change.',
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
                 child: Text(
-                  '1 ${tag.fxCurrency} = '
-                  '${rateToString(tag.fxRateMicros!)} $homeCurrencyCode',
-                  style: const TextStyle(
-                    color: AppColors.accent,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+                  '≈ ${home.show()}, at 1 ${tag.fxCurrency} = '
+                  '$rate $homeCurrencyCode',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: inter(
+                    14,
+                    20,
+                    weight: FontWeight.w500,
+                    color: Colors.white,
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 6),
+              const Icon(Icons.edit_rounded, size: 15, color: Colors.white),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -604,32 +531,30 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final controller = TextEditingController(
       text: rateToString(tag.fxRateMicros!),
     );
-    final micros = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('1 ${tag.fxCurrency} equals'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            suffixText: homeCurrencyCode,
-            border: OutlineInputBorder(),
-            helperText: 'Applies to new entries, not ones already saved',
-          ),
-        ),
+    final micros = await showUiDialog<int>(
+      context,
+      builder: (dialog) => UiDialogCard(
+        icon: Icons.currency_exchange_rounded,
+        title: '1 ${tag.fxCurrency} equals',
+        message: 'Used for new entries, not ones already saved.',
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+          UiDialogButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(dialog).pop(),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(
-              dialogContext,
-            ).pop(parseRateMicros(controller.text)),
-            child: const Text('Update'),
+          UiDialogButton(
+            label: 'Update',
+            color: UiPalette.primaryDeep,
+            onTap: () =>
+                Navigator.of(dialog).pop(parseRateMicros(controller.text)),
           ),
         ],
+        child: UiField(
+          controller: controller,
+          autofocus: true,
+          suffix: homeCurrencyCode,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
       ),
     );
     controller.dispose();
@@ -639,236 +564,158 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     await ref.read(tagRepositoryProvider).setFxRate(tag.id, micros);
   }
 
-  Widget _subLine(
-    BuildContext context,
-    CategoryRow? selected,
-    AppPalette palette,
-  ) {
-    final label = selected?.name ?? 'Select category';
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs),
-      child: Center(
-        child: Text(
-          label,
-          style: TextStyle(color: palette.textDim, fontSize: 13),
-        ),
-      ),
-    );
-  }
-
-  /// Backdating chip: shows the selected date, tap opens a bounded picker
-  /// (today back to 90 days ago, no future dates).
-  /// Shared date/trip chip shell. [emphasized] gives it the bordered-pill
-  /// treatment; the quiet (unbordered) form is used for each chip's default
-  /// value (today, no trip) so the two highest-frequency decisions — amount
-  /// and category — aren't visually competing with defaults nobody needs to
-  /// look at. Tapping still opens the same picker either way.
-  Widget _metaChip({
-    required IconData icon,
-    required String label,
-    required String semanticsLabel,
-    required VoidCallback onTap,
-    required AppPalette palette,
-    bool emphasized = false,
-    Color? emphasisColor,
-  }) {
-    final color = emphasisColor ?? palette.textDim;
-    return Semantics(
-      button: true,
-      label: semanticsLabel,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: emphasized
-              ? BoxDecoration(
-                  color: palette.card,
-                  border: Border.all(color: emphasisColor ?? palette.line),
-                  borderRadius: BorderRadius.circular(AppRadius.button),
-                )
-              : null,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 6),
-              Text(label, style: TextStyle(color: color, fontSize: 13)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _dateChip(BuildContext context, AppPalette palette) {
-    final isToday = DateUtils.isSameDay(_selectedDate, DateTime.now());
-    return _metaChip(
-      icon: Icons.calendar_today_outlined,
-      label: relativeDayLabel(_selectedDate),
-      semanticsLabel: 'Expense date, ${relativeDayLabel(_selectedDate)}',
-      onTap: _pickDate,
-      palette: palette,
-      emphasized: !isToday,
-    );
-  }
-
-  /// Account chip: shows the selected account or "Add account", tap opens a
-  /// picker of active accounts. Orthogonal to category and trip — see
-  /// [Expenses.accountId].
-  Widget _accountChip(BuildContext context, AppPalette palette) {
+  /// Date, account, repeat, trip and receipt on one line. A long account or
+  /// trip name gives way before any of them leaves the screen.
+  Widget _detailRow(BuildContext context, double width) {
     final accounts = ref.watch(activeAccountsProvider).value ?? const [];
-    final selected = accounts
+    final account = accounts
         .where((a) => a.id == _accountId)
         .cast<AccountRow?>()
         .firstOrNull;
-    return _metaChip(
-      icon: Icons.account_balance_wallet_outlined,
-      label: selected?.name ?? 'Add account',
-      semanticsLabel: selected == null
-          ? 'Add account'
-          : 'Account, ${selected.name}',
-      onTap: () => _openAccountPicker(accounts),
-      palette: palette,
-      emphasized: selected != null,
-      emphasisColor: selected == null ? null : AppColors.primary,
-    );
-  }
+    final tags = ref.watch(activeTagsProvider).value ?? const <TagRow>[];
+    final trip = tags.where((t) => t.id == _tagId).cast<TagRow?>().firstOrNull;
+    final isToday = DateUtils.isSameDay(_selectedDate, DateTime.now());
+    // Two years back, the day alone could be any of three.
+    final date = _selectedDate.year == DateTime.now().year
+        ? relativeDayLabel(_selectedDate)
+        : DateFormat.yMMMd().format(_selectedDate);
+    final repeat = _recurrence == null
+        ? 'Repeat, off'
+        : 'Repeats ${recurrenceLabel(_recurrence!)}${_recurrenceEndDate == null ? '' : ', until ${relativeDayLabel(_recurrenceEndDate!)}'}';
 
-  /// Sentinel distinguishing an explicit "No account" pick from a dismissed
-  /// sheet — same pattern as [_noTripChoice].
-  static const _noAccountChoice = -1;
+    final chips = [
+      (
+        Icons.calendar_month_rounded,
+        date,
+        'Expense date, $date',
+        isToday ? null : UiPalette.primaryDeep,
+        _pickDate,
+      ),
+      (
+        Icons.account_balance_wallet_rounded,
+        account?.name ?? 'Account',
+        account == null ? 'Add account' : 'Account, ${account.name}',
+        null,
+        () => _openAccountPicker(accounts),
+      ),
+      (
+        Icons.repeat_rounded,
+        _recurrence == null ? 'Repeat' : recurrenceLabel(_recurrence!),
+        repeat,
+        _recurrence == null ? null : UiPalette.primaryDeep,
+        _openRepeatSheet,
+      ),
+      (
+        trip == null ? Icons.local_activity_rounded : tripIcon(trip),
+        trip?.name ?? 'Event',
+        trip == null ? 'Add to an event' : 'Event, ${trip.name}',
+        trip == null ? null : Color(trip.colorValue),
+        () => _openTagPicker(tags),
+      ),
+    ];
+    const gap = 6.0, square = 42.0, bleed = 6.0;
+    final room = width + bleed * 2 - square - gap * chips.length;
+    final wanted = [
+      for (final c in chips)
+        UiChip.measure(context, c.$2, icon: true, hPadding: 10, gap: 5),
+    ];
+    // A long account name needs the space more than the words "Repeat" and
+    // "Event" do while neither is set, so those shrink to their icons first.
+    for (final (i, unset) in [(2, _recurrence == null), (3, trip == null)]) {
+      if (wanted.fold(0.0, (a, b) => a + b) > room && unset) wanted[i] = square;
+    }
+    final widths = shareWidth(wanted, room);
 
-  /// Frequent-first (schema v23): opens showing only accounts marked
-  /// [AccountRow.isFrequent] (plus the currently-chosen account, if any and
-  /// not itself frequent, so an existing pick is never hidden) once at least
-  /// one exists, with a trailing "See all accounts" row that expands the
-  /// list in place. With none marked frequent, unchanged — every active
-  /// account shows straight away, same as before this existed.
-  Future<void> _openAccountPicker(List<AccountRow> accounts) async {
-    final frequent = accounts.where((a) => a.isFrequent).toList();
-    var showAll = frequent.isEmpty;
-    final chosen = await showGlassSheet<int?>(
-      context,
-      builder: (sheetContext) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.75,
-          ),
-          child: StatefulBuilder(
-            builder: (context, setSheetState) {
-              final selectedAccount = _accountId == null
-                  ? null
-                  : accounts
-                        .where((a) => a.id == _accountId)
-                        .cast<AccountRow?>()
-                        .firstOrNull;
-              final options = showAll
-                  ? accounts
-                  : [
-                      ...frequent,
-                      if (selectedAccount != null &&
-                          !selectedAccount.isFrequent)
-                        selectedAccount,
-                    ];
-              final showSeeAll = !showAll && options.length < accounts.length;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.all(AppSpacing.lg),
-                    child: Text('Account'),
-                  ),
-                  Flexible(
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount:
-                          options.length + 2 + (showSeeAll ? 1 : 0),
-                      itemBuilder: (context, i) {
-                        if (i == 0) {
-                          return ListTile(
-                            leading: const Icon(
-                              Icons.add,
-                              size: 20,
-                              color: AppColors.primary,
-                            ),
-                            title: const Text(
-                              '+ New account',
-                              style: TextStyle(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            onTap: () async {
-                              Navigator.of(sheetContext).pop();
-                              final result = await showAccountEditSheet(
-                                context,
-                              );
-                              if (result != null && mounted) {
-                                setState(() {
-                                  _accountId = result.id;
-                                  _touched = true;
-                                });
-                              }
-                            },
-                          );
-                        }
-                        if (i == 1) {
-                          return ListTile(
-                            leading: const Icon(Icons.close, size: 20),
-                            title: const Text('No account'),
-                            trailing: _accountId == null
-                                ? const Icon(
-                                    Icons.check_circle,
-                                    color: AppColors.primary,
-                                    size: 18,
-                                  )
-                                : null,
-                            onTap: () => Navigator.of(
-                              sheetContext,
-                            ).pop<int?>(_noAccountChoice),
-                          );
-                        }
-                        final optionIndex = i - 2;
-                        if (optionIndex >= options.length) {
-                          return ListTile(
-                            leading: const Icon(
-                              Icons.expand_more_rounded,
-                              size: 20,
-                            ),
-                            title: const Text('See all accounts'),
-                            onTap: () => setSheetState(() => showAll = true),
-                          );
-                        }
-                        final a = options[optionIndex];
-                        return ListTile(
-                          leading: const Icon(
-                            Icons.account_balance_wallet_outlined,
-                            size: 20,
-                          ),
-                          title: Text(a.name),
-                          trailing: a.id == _accountId
-                              ? const Icon(
-                                  Icons.check_circle,
-                                  color: AppColors.primary,
-                                  size: 18,
-                                )
-                              : null,
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop<int?>(a.id),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
+    return SizedBox(
+      height: 40,
+      child: OverflowBox(
+        maxWidth: width + bleed * 2,
+        child: Row(
+          children: [
+            for (var i = 0; i < chips.length; i++) ...[
+              SizedBox(
+                width: widths[i],
+                child: UiChip(
+                  icon: chips[i].$1,
+                  label: wanted[i] == square ? '' : chips[i].$2,
+                  semanticLabel: chips[i].$3,
+                  accent: chips[i].$4,
+                  hPadding: wanted[i] == square ? 0 : 9.5,
+                  gap: wanted[i] == square ? 0 : 5,
+                  onTap: chips[i].$5,
+                ),
+              ),
+              const SizedBox(width: gap),
+            ],
+            _receiptButton(context),
+          ],
         ),
       ),
     );
+  }
+
+  /// Receipt photo: a camera, tinted once something is attached — a spinner
+  /// briefly in between while an edit/copy's existing photo loads from its own
+  /// table (see [_receiptBytes]'s doc comment).
+  Widget _receiptButton(BuildContext context) {
+    final ui = context.ui;
+    final has = _receiptBytes != null;
+    return Squash(
+      onTap: _receiptLoading
+          ? null
+          : has
+          ? _showReceiptPreview
+          : _pickReceiptPhoto,
+      label: has
+          ? 'Receipt photo attached, tap to view or remove'
+          : 'Add a receipt photo',
+      sx: 0.93,
+      sy: 0.86,
+      child: Container(
+        width: 42,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: has
+              ? Color.alphaBlend(tint(UiPalette.primaryDeep), ui.card)
+              : ui.card,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: ui.cardShadow,
+          border: ui.cardBorder,
+        ),
+        child: _receiptLoading
+            ? const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(
+                has ? Icons.receipt_long_rounded : Icons.photo_camera_rounded,
+                size: 19,
+                color: has ? ui.primaryText : ui.text,
+              ),
+      ),
+    );
+  }
+
+  Future<void> _openAccountPicker(List<AccountRow> accounts) async {
+    final chosen = await showAccountPickerSheet(
+      context,
+      accounts: accounts,
+      selected: _accountId,
+      allowNew: true,
+    );
     if (chosen == null || !mounted) return;
+    if (chosen == newAccountChoice) {
+      final created = await showAccountEditSheet(context);
+      if (created == null || !mounted) return;
+      setState(() {
+        _accountId = created.id;
+        _touched = true;
+      });
+      return;
+    }
     setState(() {
-      _accountId = chosen == _noAccountChoice ? null : chosen;
+      _accountId = chosen == noAccountChoice ? null : chosen;
       _touched = true;
     });
   }
@@ -888,57 +735,8 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     }),
   );
 
-  /// Receipt chip: "Add receipt" when nothing is attached, "Receipt added"
-  /// once something is — a spinner briefly in between while an edit/copy's
-  /// existing photo loads from its own table (see [_receiptBytes]'s doc
-  /// comment for why that fetch isn't synchronous like every other field).
-  Widget _receiptChip(BuildContext context, AppPalette palette) {
-    if (_receiptLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: SizedBox(
-          width: 14,
-          height: 14,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-      );
-    }
-    return _metaChip(
-      icon: Icons.receipt_long_outlined,
-      label: _receiptBytes == null ? 'Add receipt' : 'Receipt added',
-      semanticsLabel: _receiptBytes == null
-          ? 'Add a receipt photo'
-          : 'Receipt photo attached, tap to view or remove',
-      onTap: _receiptBytes == null ? _pickReceiptPhoto : _showReceiptPreview,
-      palette: palette,
-      emphasized: _receiptBytes != null,
-      emphasisColor: _receiptBytes == null ? null : AppColors.primary,
-    );
-  }
-
   Future<void> _pickReceiptPhoto() async {
-    final source = await showGlassSheet<ImageSource>(
-      context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Camera'),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Photo library'),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
+    final source = await showPhotoSourceSheet(context, title: 'Receipt photo');
     if (source == null || !mounted) return;
 
     final picked = await ImagePicker().pickImage(
@@ -962,39 +760,37 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   }
 
   Future<void> _showReceiptPreview() async {
-    final action = await showGlassSheet<_ReceiptAction>(
+    final action = await showUiSheet<_ReceiptAction>(
       context,
-      builder: (sheetContext) => SafeArea(
+      title: 'Receipt',
+      builder: (sheetContext) => SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                child: Image.memory(
-                  _receiptBytes!,
-                  fit: BoxFit.contain,
-                  height: 280,
-                ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: Image.memory(
+                _receiptBytes!,
+                fit: BoxFit.contain,
+                height: 300,
+                semanticLabel: 'Receipt photo',
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Replace'),
+            const SizedBox(height: 14),
+            UiOption(
+              icon: Icons.photo_camera_rounded,
+              title: 'Replace',
               onTap: () =>
                   Navigator.of(sheetContext).pop(_ReceiptAction.replace),
             ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: AppColors.red),
-              title: const Text(
-                'Remove',
-                style: TextStyle(color: AppColors.red),
-              ),
+            UiOption(
+              icon: Icons.delete_rounded,
+              title: 'Remove',
+              danger: true,
               onTap: () =>
                   Navigator.of(sheetContext).pop(_ReceiptAction.remove),
             ),
-            const SizedBox(height: AppSpacing.sm),
           ],
         ),
       ),
@@ -1014,96 +810,50 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   }
 
   Future<void> _openTagPicker(List<TagRow> tags) async {
-    final chosen = await showGlassSheet<int?>(
+    final chosen = await showUiSheet<int?>(
       context,
-      builder: (sheetContext) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.75,
+      title: 'Event',
+      builder: (sheetContext) => ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        children: [
+          UiOption(
+            icon: Icons.add_rounded,
+            title: 'New event',
+            onTap: () => Navigator.of(sheetContext).pop<int?>(_newTripChoice),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.all(AppSpacing.lg),
-                child: Text('Trip'),
-              ),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: tags.length + 2,
-                  itemBuilder: (context, i) {
-                    if (i == 0) {
-                      return ListTile(
-                        leading: const Icon(
-                          Icons.add,
-                          size: 20,
-                          color: AppColors.primary,
-                        ),
-                        title: const Text(
-                          '+ New trip',
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onTap: () async {
-                          Navigator.of(sheetContext).pop();
-                          final newId = await showTagEditSheet(context);
-                          if (newId != null && mounted) {
-                            setState(() {
-                              _tagId = newId;
-                              _tagManuallySet = true;
-                              _touched = true;
-                            });
-                          }
-                        },
-                      );
-                    }
-                    if (i == 1) {
-                      return ListTile(
-                        leading: const Icon(Icons.close, size: 20),
-                        title: const Text('No trip'),
-                        trailing: _tagId == null
-                            ? const Icon(
-                                Icons.check_circle,
-                                color: AppColors.primary,
-                                size: 18,
-                              )
-                            : null,
-                        onTap: () =>
-                            Navigator.of(sheetContext).pop<int?>(_noTripChoice),
-                      );
-                    }
-                    final t = tags[i - 2];
-                    return ListTile(
-                      leading: Icon(
-                        Icons.travel_explore_outlined,
-                        size: 20,
-                        color: Color(t.colorValue),
-                      ),
-                      title: Text(t.name),
-                      trailing: t.id == _tagId
-                          ? const Icon(
-                              Icons.check_circle,
-                              color: AppColors.primary,
-                              size: 18,
-                            )
-                          : null,
-                      onTap: () => Navigator.of(sheetContext).pop<int?>(t.id),
-                    );
-                  },
-                ),
-              ),
-            ],
+          UiOption(
+            icon: Icons.block_rounded,
+            color: const Color(0xFF64748B),
+            title: 'No event',
+            selected: _tagId == null,
+            onTap: () => Navigator.of(sheetContext).pop<int?>(_noTripChoice),
           ),
-        ),
+          for (final t in tags)
+            UiOption(
+              icon: tripIcon(t),
+              color: Color(t.colorValue),
+              title: t.name,
+              selected: t.id == _tagId,
+              onTap: () => Navigator.of(sheetContext).pop<int?>(t.id),
+            ),
+        ],
       ),
     );
     // Dismissing without a choice (backdrop tap / back) also yields null,
-    // same as picking "No trip" — distinguish via a sentinel so dismissal
+    // same as picking "No event" — distinguish via a sentinel so dismissal
     // never wipes an existing selection.
     if (chosen == null || !mounted) return;
+    if (chosen == _newTripChoice) {
+      final newId = await showTagEditSheet(context);
+      if (newId == null || !mounted) return;
+      setState(() {
+        _tagId = newId;
+        _tagManuallySet = true;
+        _touched = true;
+      });
+      return;
+    }
     setState(() {
       _tagId = chosen == _noTripChoice ? null : chosen;
       _tagManuallySet = true;
@@ -1112,67 +862,94 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   }
 
   static const _noTripChoice = -1;
+  static const _newTripChoice = -2;
 
-  Widget _noteField(BuildContext context, AppPalette palette) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: palette.card,
-        border: Border.all(color: palette.line),
-        borderRadius: BorderRadius.circular(AppRadius.button),
-      ),
-      child: TextField(
-        controller: _noteController,
-        focusNode: _noteFocusNode,
-        textInputAction: TextInputAction.done,
-        onEditingComplete: () => _noteFocusNode.unfocus(),
-        textCapitalization: TextCapitalization.sentences,
-        maxLength: 140,
-        style: TextStyle(fontSize: 13, color: palette.textDim),
-        decoration: const InputDecoration(
-          isDense: true,
-          border: InputBorder.none,
-          hintText: 'Add a note',
-          counterText: '',
+  /// The note, written straight into the pill under the amount.
+  Widget _noteField(BuildContext context) {
+    final style = inter(14, 20, weight: FontWeight.w500, color: Colors.white);
+    final empty = _noteController.text.isEmpty;
+    return GestureDetector(
+      onTap: _noteFocusNode.requestFocus,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: _noteFocusNode.hasFocus
+              ? const Color(0x40FFFFFF)
+              : const Color(0x29FFFFFF),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.notes_rounded, size: 18, color: Colors.white),
+            const SizedBox(width: 7),
+            Flexible(
+              child: IntrinsicWidth(
+                child: TextField(
+                  controller: _noteController,
+                  focusNode: _noteFocusNode,
+                  textInputAction: TextInputAction.done,
+                  onEditingComplete: () => _noteFocusNode.unfocus(),
+                  textCapitalization: TextCapitalization.sentences,
+                  maxLength: 140,
+                  style: style,
+                  cursorColor: Colors.white,
+                  decoration:
+                      uiInput(
+                        context,
+                        hint: empty ? 'Add a note' : null,
+                        hintStyle: style,
+                      ).copyWith(
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
+                      ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
   /// Frequency-ranked note autocomplete (Phase 7) — fills the space the
-  /// keypad vacates while the note field is focused, rather than adding a
-  /// new element to the screen's existing layout. Empty (not just hidden)
-  /// when there's nothing to suggest, so `AnimatedSize` still collapses it.
-  Widget _noteSuggestions(BuildContext context, AppPalette palette) {
+  /// keypad vacates while the note is being typed.
+  Widget _noteSuggestions(BuildContext context) {
     final ranked = ref.watch(topNotesProvider).value ?? const <String>[];
     final matches = matchingNotes(ranked, _noteController.text);
-    if (matches.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        children: [
-          for (final note in matches)
-            ActionChip(
-              label: Text(note),
-              backgroundColor: palette.card,
-              side: BorderSide(color: palette.line),
-              onPressed: () {
-                _noteController.text = note;
-                _noteController.selection = TextSelection.collapsed(
-                  offset: note.length,
-                );
-                _touched = true;
-              },
-            ),
-        ],
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final note in matches)
+              UiChip(
+                label: note,
+                onTap: () {
+                  _noteController.text = note;
+                  _noteController.selection = TextSelection.collapsed(
+                    offset: note.length,
+                  );
+                  _touched = true;
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _pickDate() async {
-    final (firstDate, lastDate) = backdatePickerBounds(DateTime.now());
+    final (firstDate, lastDate) = backdatePickerBounds(
+      DateTime.now(),
+      selected: _selectedDate,
+    );
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
@@ -1187,145 +964,98 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     }
   }
 
-  Widget _categoryGrid(List<CategoryRow> categories) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final showMore = categories.length > _gridCap;
-    final visible = showMore
-        ? visibleCategoryTiles(categories, _categoryId)
+  /// Categories in [rows] rows of four. More than fit fold into a "More" tile
+  /// that opens them all.
+  Widget _categoryGrid(List<CategoryRow> categories, int rows) {
+    final ui = context.ui;
+    final cap = rows * 4;
+    final folds = categories.length > cap;
+    final visible = folds
+        ? visibleCategoryTiles(
+            categories,
+            _categoryId,
+            visibleCount: math.min(cap - 1, _visibleWhenCapped),
+          )
         : categories;
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: visible.length + (showMore ? 1 : 0),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        mainAxisSpacing: 9,
-        crossAxisSpacing: 9,
-      ),
-      itemBuilder: (context, i) {
-        if (showMore && i == visible.length) {
-          return Semantics(
-            button: true,
+    final tiles = <Widget>[
+      for (final c in visible)
+        CategoryPick(
+          name: c.name,
+          emoji: c.icon,
+          color: c.color,
+          selected: c.id == _categoryId,
+          onTap: () => _pickCategory(c.id),
+        ),
+      if (folds)
+        Builder(
+          builder: (anchor) => CategoryPick(
+            name: 'More',
+            icon: Icons.more_horiz_rounded,
+            color: const Color(0xFF6B6B7B),
+            selected: false,
             label: 'More categories',
-            child: GestureDetector(
-              onTap: () => _openCategoryPicker(categories),
-              child: _CategoryTile(
-                glyph: Icon(
-                  Icons.grid_view_rounded,
-                  size: 22,
-                  color: palette.textDim,
-                ),
-                name: 'More',
-                selected: false,
-              ),
-            ),
-          );
-        }
-        final c = visible[i];
-        final sel = c.id == _categoryId;
-        return Semantics(
-          button: true,
-          selected: sel,
-          label: c.name,
-          child: GestureDetector(
-            onTap: () => setState(() {
-              _categoryId = c.id;
-              _touched = true;
-            }),
-            child: _CategoryTile(
-              glyph: CategoryGlyph(c.icon, size: 22),
-              name: c.name,
-              selected: sel,
-            ),
+            onTap: () => _openCategoryPopup(anchor, categories),
           ),
-        );
-      },
+        ),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: ui.card,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: ui.cardShadow,
+        border: ui.cardBorder,
+      ),
+      child: _tileRows(tiles, 4),
     );
   }
 
-  Future<void> _openCategoryPicker(List<CategoryRow> categories) async {
-    final chosen = await showGlassSheet<CategoryRow>(
+  void _pickCategory(int id) => setState(() {
+    _categoryId = id;
+    _touched = true;
+  });
+
+  Future<void> _openCategoryPopup(
+    BuildContext anchor,
+    List<CategoryRow> categories,
+  ) async {
+    final chosen = await showUiPopup<int>(
       context,
-      builder: (sheetContext) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.75,
+      anchor: anchor,
+      title: 'All categories',
+      bottom: 200,
+      height: 430,
+      padding: const EdgeInsets.fromLTRB(9, 8, 9, 26),
+      builder: (popup) => _tileRows([
+        for (final c in categories)
+          CategoryPick(
+            name: c.name,
+            emoji: c.icon,
+            color: c.color,
+            selected: c.id == _categoryId,
+            onTap: () => Navigator.of(popup).pop(c.id),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.all(AppSpacing.lg),
-                child: Text('All categories'),
-              ),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: categories.length,
-                  itemBuilder: (context, i) {
-                    final c = categories[i];
-                    return ListTile(
-                      leading: CategoryGlyph(c.icon, size: 20),
-                      title: Text(c.name),
-                      trailing: c.id == _categoryId
-                          ? const Icon(
-                              Icons.check_circle,
-                              color: AppColors.primary,
-                              size: 18,
-                            )
-                          : null,
-                      onTap: () => Navigator.of(sheetContext).pop(c),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      ], 2),
     );
-    if (chosen != null) {
-      setState(() {
-        _categoryId = chosen.id;
-        _touched = true;
-      });
-    }
+    if (chosen != null && mounted) _pickCategory(chosen);
   }
 
-  Widget _saveButton(BuildContext context) {
-    final label = _isEdit ? 'Save changes' : 'Save expense';
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        onTap: _save,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          decoration: BoxDecoration(
-            gradient: AppColors.brandGradient,
-            borderRadius: BorderRadius.circular(AppRadius.button),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.4),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
+  static Widget _tileRows(List<Widget> tiles, double gap) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (var r = 0; r < tiles.length; r += 4) ...[
+        if (r > 0) const SizedBox(height: 4),
+        Row(
+          children: [
+            for (var i = r; i < r + 4; i++) ...[
+              if (i > r) SizedBox(width: gap),
+              Expanded(child: i < tiles.length ? tiles[i] : const SizedBox()),
             ],
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontFamily: 'Sora',
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          ],
         ),
-      ),
-    );
-  }
+      ],
+    ],
+  );
 
   /// The trip currently selected, or null. Watched, not read, so an edited
   /// rate re-renders the conversion line — and so this never serves a value
@@ -1377,6 +1107,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final typed = Money.parse(_amount);
     if (typed.minor <= 0 || _categoryId == null) {
       final missing = typed.minor <= 0 && _categoryId == null
@@ -1384,11 +1115,19 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           : typed.minor <= 0
           ? 'Enter an amount'
           : 'Pick a category';
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(missing)));
+      showUiToast(context, missing);
       return;
     }
+    setState(() => _saving = true);
+    try {
+      await _write(typed);
+    } finally {
+      // Only still here if something above threw: leave the form usable.
+      if (mounted && !_done) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _write(Money typed) async {
     // Fresh read, not the cached tag list: _editRate may have just written a
     // new rate, and converting at a stale one would store the wrong amount.
     final tag = _tagId == null
@@ -1415,11 +1154,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final nextDue = _recurrence == null
         ? null
         : scheduleChanged
-        ? firstDueDate(
-            _selectedDate,
-            _recurrence,
-            endDate: _recurrenceEndDate,
-          )
+        ? firstDueDate(_selectedDate, _recurrence, endDate: _recurrenceEndDate)
         : previous!.nextDueDate;
     final int expenseId;
     if (_isEdit) {
@@ -1480,14 +1215,14 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         recurrence: _recurrence,
         nextDueDate: nextDue,
         recurrenceEndDate: _recurrenceEndDate,
+        // Another go at an EMI pays the loan again too.
+        toAccountId: widget.duplicateOf?.toAccountId,
       );
     }
     // set(id, null) when nothing was ever attached is a harmless no-op
     // delete, so this runs unconditionally rather than tracking a second
     // dirty flag just for the photo.
-    await ref
-        .read(receiptRepositoryProvider)
-        .set(expenseId, _receiptBytes);
+    await ref.read(receiptRepositoryProvider).set(expenseId, _receiptBytes);
     // Fire budget-threshold alerts for the affected category + overall (FR-25).
     // Only the delta counts toward the "before → after" crossing so an edit
     // that keeps the same category alerts on its net change.
@@ -1495,21 +1230,27 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final delta = sameCategory ? amount - oldAmount : amount;
     await _checkBudgetAlerts(categoryId, delta);
     if (!mounted) return;
+    setState(() => _done = true);
     // Only a fresh add gets a confirmation — an edit is a correction, not a
     // habit-loop moment worth celebrating.
-    if (_isEdit) {
-      Navigator.of(context).pop();
-    } else {
-      final categoryName = _categories
-          .where((c) => c.id == categoryId)
-          .cast<CategoryRow?>()
-          .firstOrNull
-          ?.name;
-      Navigator.of(context).pop(
-        '${amount.format(locale: 'en_IN')} logged'
-        '${categoryName == null ? '' : ' to $categoryName'}',
-      );
+    if (_isEdit) return closeAfterTick<AddedExpense>(context);
+    final category = _categories.where((c) => c.id == categoryId).firstOrNull;
+    final message =
+        '${amount.show()} logged'
+        '${category == null ? '' : ' to ${category.name}'}';
+    final route = ModalRoute.of(context);
+    if (route is! AddRoute || !route.canLand(_selectedDate)) {
+      return closeAfterTick(context, AddedExpense(message, category: category));
     }
+    await Future<void>.delayed(UiCta.doneHold);
+    if (!mounted || !route.isCurrent) return;
+    final button = _saveKey.currentContext!.findRenderObject()! as RenderBox;
+    final from = button.localToGlobal(Offset.zero) & button.size;
+    setState(() => _flown = true);
+    route.land(
+      Navigator.of(context),
+      AddedExpense(message, category: category, button: from),
+    );
   }
 
   /// After a write, compare category + overall month totals against their
@@ -1579,64 +1320,137 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   }
 }
 
-class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({
-    required this.glyph,
+/// Splits [available] between chips that want [wanted] widths: everyone gets
+/// what they asked for plus an even share of any spare, and if it's tight the
+/// widest give way first.
+List<double> shareWidth(List<double> wanted, double available) {
+  final total = wanted.fold(0.0, (a, b) => a + b);
+  if (total <= available) {
+    final extra = (available - total) / wanted.length;
+    return [for (final w in wanted) w + extra];
+  }
+  // Find the ceiling at which the capped widths add up to what's available.
+  var low = 0.0, high = wanted.reduce(math.max);
+  for (var i = 0; i < 30; i++) {
+    final cap = (low + high) / 2;
+    final sum = wanted.fold(0.0, (a, w) => a + math.min(w, cap));
+    sum > available ? high = cap : low = cap;
+  }
+  return [for (final w in wanted) math.min(w, low)];
+}
+
+/// One category in the grid: its icon in a box that rounds into a filled
+/// circle when chosen, with the name in bold — so the choice never rests on
+/// colour alone.
+class CategoryPick extends StatelessWidget {
+  const CategoryPick({
+    super.key,
     required this.name,
+    required this.color,
     required this.selected,
+    required this.onTap,
+    this.emoji,
+    this.icon,
+    this.label,
   });
 
-  final Widget glyph;
   final String name;
+  final String? emoji;
+  final IconData? icon;
+  final Color color;
   final bool selected;
+  final VoidCallback onTap;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Container(
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.primary.withValues(alpha: 0.10)
-                : palette.card,
-            borderRadius: BorderRadius.circular(AppRadius.button),
-            border: Border.all(
-              color: selected ? AppColors.primary : palette.line,
-              width: 1.5,
+    final ui = context.ui;
+    final calm = context.calm;
+    final ink = selected ? onSolid(color) : ui.icon(color);
+    return Squash(
+      onTap: onTap,
+      selected: selected,
+      label: label ?? name,
+      sx: 0.9,
+      sy: 0.84,
+      child: SizedBox(
+        height: 78,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedScale(
+              scale: selected ? 1.08 : 1,
+              duration: calm
+                  ? Duration.zero
+                  : const Duration(milliseconds: 600),
+              curve: SpringCurve.bounce,
+              child: AnimatedContainer(
+                duration: calm
+                    ? Duration.zero
+                    : const Duration(milliseconds: 300),
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected ? color : tint(color),
+                  borderRadius: BorderRadius.circular(selected ? 22 : 15),
+                ),
+                child: icon != null
+                    ? Icon(icon, size: 23, color: ink)
+                    : CategoryIcon(emoji!, size: 23, color: ink),
+              ),
             ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              glyph,
-              const SizedBox(height: 4),
-              Text(
+            const SizedBox(height: 5),
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.2,
+              child: Text(
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: selected ? AppColors.primary : palette.textDim,
+                style: inter(
+                  12,
+                  16,
+                  weight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: ui.text,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        // Selection isn't color-only: a checkmark badge marks the selected
-        // tile too.
-        if (selected)
-          const Positioned(
-            top: 3,
-            right: 3,
-            child: Icon(Icons.check_circle, size: 14, color: AppColors.primary),
-          ),
-      ],
+      ),
     );
   }
 }
+
+/// Camera or photo library. Shared by receipts and the profile photo.
+Future<ImageSource?> showPhotoSourceSheet(
+  BuildContext context, {
+  required String title,
+}) => showUiSheet<ImageSource>(
+  context,
+  title: title,
+  builder: (sheetContext) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      UiOption(
+        icon: Icons.photo_camera_rounded,
+        title: 'Camera',
+        onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+      ),
+      UiOption(
+        icon: Icons.photo_library_rounded,
+        title: 'Photo library',
+        color: UiPalette.pink,
+        onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+      ),
+    ],
+  ),
+);
+
+void showAdded(BuildContext context, AddedExpense added) =>
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(added.message)));
 
 /// Push Quick Add and show its post-save confirmation (if any) once back on
 /// this screen — the confirmation SnackBar has to live here, not inside
@@ -1647,19 +1461,23 @@ Future<void> openQuickAddScreen(
   ExpenseRow? editing,
   ExpenseRow? duplicateOf,
   int? initialCategoryId,
+  int? initialAccountId,
+  Recurrence? initialRecurrence,
+  Money? initialAmount,
+  String? initialNote,
 }) async {
-  final confirmation = await Navigator.of(context).push<String>(
+  final added = await Navigator.of(context).push<AddedExpense>(
     MaterialPageRoute(
       builder: (_) => QuickAddScreen(
         editing: editing,
         duplicateOf: duplicateOf,
         initialCategoryId: initialCategoryId,
+        initialAccountId: initialAccountId,
+        initialRecurrence: initialRecurrence,
+        initialAmount: initialAmount,
+        initialNote: initialNote,
       ),
     ),
   );
-  if (confirmation != null && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(confirmation)));
-  }
+  if (added != null && context.mounted) showAdded(context, added);
 }

@@ -9,7 +9,7 @@ import 'package:spendly/features/accounts/account_repository.dart';
 /// `showAccountPickerSheet` had zero coverage — the frequent-first filtering
 /// (schema v23), the "See all accounts" expansion, the exclude set, and the
 /// allowNone/noAccountChoice sentinel are all real branching logic with
-/// nothing asserting any of it. `showGlassSheet` is a plain
+/// nothing asserting any of it. `showUiSheet` is a plain
 /// `showModalBottomSheet` with no live Drift stream involved, so
 /// `pumpAndSettle` is safe here (ADR-009's concern is specifically about
 /// live `.watch()` streams, not present in this widget at all).

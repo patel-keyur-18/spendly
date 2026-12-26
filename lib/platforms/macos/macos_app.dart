@@ -4,10 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/db/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/security/app_lock_provider.dart';
-import '../../features/security/lock_screen.dart';
 import '../../features/settings/theme_mode_provider.dart';
 import 'macos_database.dart';
 import 'macos_shell.dart';
+import 'screens/macos_lock_screen.dart';
 
 /// Root widget for the read-only macOS build.
 ///
@@ -61,7 +61,7 @@ class MacosSpendlyApp extends StatelessWidget {
   }
 }
 
-/// Gates [MacosShell] behind [AppLockScreen] on the same terms as mobile's
+/// Gates [MacosShell] behind [MacosLockScreen] on the same terms as mobile's
 /// `app.dart` — App Lock is a per-device settings key, so this Mac's own
 /// database (see `macos_database.dart`) tracks its own on/off state
 /// independently of the iPhone's.
@@ -72,6 +72,6 @@ class _MacosLockGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lockEnabled = ref.watch(appLockEnabledProvider).value ?? false;
     final unlocked = ref.watch(appUnlockedProvider);
-    return (lockEnabled && !unlocked) ? const AppLockScreen() : const MacosShell();
+    return (lockEnabled && !unlocked) ? const MacosLockScreen() : const MacosShell();
   }
 }

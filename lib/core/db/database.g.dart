@@ -729,6 +729,17 @@ class $AccountsTable extends Accounts
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _colorValueMeta = const VerificationMeta(
+    'colorValue',
+  );
+  @override
+  late final GeneratedColumn<int> colorValue = GeneratedColumn<int>(
+    'color_value',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isFrequentMeta = const VerificationMeta(
     'isFrequent',
   );
@@ -741,6 +752,21 @@ class $AccountsTable extends Accounts
     requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("is_frequent" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _isInvestmentMeta = const VerificationMeta(
+    'isInvestment',
+  );
+  @override
+  late final GeneratedColumn<bool> isInvestment = GeneratedColumn<bool>(
+    'is_investment',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_investment" IN (0, 1))',
     ),
     defaultValue: const Constant(false),
   );
@@ -770,7 +796,9 @@ class $AccountsTable extends Accounts
     customTypeName,
     customTypeIcon,
     customTypeColorValue,
+    colorValue,
     isFrequent,
+    isInvestment,
     externalId,
   ];
   @override
@@ -871,10 +899,25 @@ class $AccountsTable extends Accounts
         ),
       );
     }
+    if (data.containsKey('color_value')) {
+      context.handle(
+        _colorValueMeta,
+        colorValue.isAcceptableOrUnknown(data['color_value']!, _colorValueMeta),
+      );
+    }
     if (data.containsKey('is_frequent')) {
       context.handle(
         _isFrequentMeta,
         isFrequent.isAcceptableOrUnknown(data['is_frequent']!, _isFrequentMeta),
+      );
+    }
+    if (data.containsKey('is_investment')) {
+      context.handle(
+        _isInvestmentMeta,
+        isInvestment.isAcceptableOrUnknown(
+          data['is_investment']!,
+          _isInvestmentMeta,
+        ),
       );
     }
     if (data.containsKey('external_id')) {
@@ -942,9 +985,17 @@ class $AccountsTable extends Accounts
         DriftSqlType.int,
         data['${effectivePrefix}custom_type_color_value'],
       ),
+      colorValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color_value'],
+      ),
       isFrequent: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_frequent'],
+      )!,
+      isInvestment: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_investment'],
       )!,
       externalId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -1018,6 +1069,10 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
   /// alongside [customTypeName].
   final int? customTypeColorValue;
 
+  /// ARGB int the user picked for this account, whatever its type (schema
+  /// v25). Null = the colour of its type, or [customTypeColorValue].
+  final int? colorValue;
+
   /// Whether this account should be offered first in every account picker
   /// (Quick Add, Transfer, Income) once at least one account has it set
   /// (schema v23) — independent of [isDefault]: no "at most one" invariant,
@@ -1025,6 +1080,11 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
   /// effect on the other. Cleared automatically when the account is archived
   /// (see [AccountRepository.setArchived]), same as [isDefault] already is.
   final bool isFrequent;
+
+  /// Whether this is money put away to grow rather than to spend from
+  /// (schema v24). Together with [isLiability] it decides which group the
+  /// account sits in on the Accounts screen; no money math reads it.
+  final bool isInvestment;
 
   /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
   final String? externalId;
@@ -1041,7 +1101,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     this.customTypeName,
     this.customTypeIcon,
     this.customTypeColorValue,
+    this.colorValue,
     required this.isFrequent,
+    required this.isInvestment,
     this.externalId,
   });
   @override
@@ -1069,7 +1131,11 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     if (!nullToAbsent || customTypeColorValue != null) {
       map['custom_type_color_value'] = Variable<int>(customTypeColorValue);
     }
+    if (!nullToAbsent || colorValue != null) {
+      map['color_value'] = Variable<int>(colorValue);
+    }
     map['is_frequent'] = Variable<bool>(isFrequent);
+    map['is_investment'] = Variable<bool>(isInvestment);
     if (!nullToAbsent || externalId != null) {
       map['external_id'] = Variable<String>(externalId);
     }
@@ -1098,7 +1164,11 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       customTypeColorValue: customTypeColorValue == null && nullToAbsent
           ? const Value.absent()
           : Value(customTypeColorValue),
+      colorValue: colorValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorValue),
       isFrequent: Value(isFrequent),
+      isInvestment: Value(isInvestment),
       externalId: externalId == null && nullToAbsent
           ? const Value.absent()
           : Value(externalId),
@@ -1131,7 +1201,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       customTypeColorValue: serializer.fromJson<int?>(
         json['customTypeColorValue'],
       ),
+      colorValue: serializer.fromJson<int?>(json['colorValue']),
       isFrequent: serializer.fromJson<bool>(json['isFrequent']),
+      isInvestment: serializer.fromJson<bool>(json['isInvestment']),
       externalId: serializer.fromJson<String?>(json['externalId']),
     );
   }
@@ -1153,7 +1225,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       'customTypeName': serializer.toJson<String?>(customTypeName),
       'customTypeIcon': serializer.toJson<String?>(customTypeIcon),
       'customTypeColorValue': serializer.toJson<int?>(customTypeColorValue),
+      'colorValue': serializer.toJson<int?>(colorValue),
       'isFrequent': serializer.toJson<bool>(isFrequent),
+      'isInvestment': serializer.toJson<bool>(isInvestment),
       'externalId': serializer.toJson<String?>(externalId),
     };
   }
@@ -1171,7 +1245,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     Value<String?> customTypeName = const Value.absent(),
     Value<String?> customTypeIcon = const Value.absent(),
     Value<int?> customTypeColorValue = const Value.absent(),
+    Value<int?> colorValue = const Value.absent(),
     bool? isFrequent,
+    bool? isInvestment,
     Value<String?> externalId = const Value.absent(),
   }) => AccountRow(
     id: id ?? this.id,
@@ -1194,7 +1270,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     customTypeColorValue: customTypeColorValue.present
         ? customTypeColorValue.value
         : this.customTypeColorValue,
+    colorValue: colorValue.present ? colorValue.value : this.colorValue,
     isFrequent: isFrequent ?? this.isFrequent,
+    isInvestment: isInvestment ?? this.isInvestment,
     externalId: externalId.present ? externalId.value : this.externalId,
   );
   AccountRow copyWithCompanion(AccountsCompanion data) {
@@ -1227,9 +1305,15 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       customTypeColorValue: data.customTypeColorValue.present
           ? data.customTypeColorValue.value
           : this.customTypeColorValue,
+      colorValue: data.colorValue.present
+          ? data.colorValue.value
+          : this.colorValue,
       isFrequent: data.isFrequent.present
           ? data.isFrequent.value
           : this.isFrequent,
+      isInvestment: data.isInvestment.present
+          ? data.isInvestment.value
+          : this.isInvestment,
       externalId: data.externalId.present
           ? data.externalId.value
           : this.externalId,
@@ -1251,7 +1335,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           ..write('customTypeName: $customTypeName, ')
           ..write('customTypeIcon: $customTypeIcon, ')
           ..write('customTypeColorValue: $customTypeColorValue, ')
+          ..write('colorValue: $colorValue, ')
           ..write('isFrequent: $isFrequent, ')
+          ..write('isInvestment: $isInvestment, ')
           ..write('externalId: $externalId')
           ..write(')'))
         .toString();
@@ -1271,7 +1357,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     customTypeName,
     customTypeIcon,
     customTypeColorValue,
+    colorValue,
     isFrequent,
+    isInvestment,
     externalId,
   );
   @override
@@ -1290,7 +1378,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           other.customTypeName == this.customTypeName &&
           other.customTypeIcon == this.customTypeIcon &&
           other.customTypeColorValue == this.customTypeColorValue &&
+          other.colorValue == this.colorValue &&
           other.isFrequent == this.isFrequent &&
+          other.isInvestment == this.isInvestment &&
           other.externalId == this.externalId);
 }
 
@@ -1307,7 +1397,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
   final Value<String?> customTypeName;
   final Value<String?> customTypeIcon;
   final Value<int?> customTypeColorValue;
+  final Value<int?> colorValue;
   final Value<bool> isFrequent;
+  final Value<bool> isInvestment;
   final Value<String?> externalId;
   const AccountsCompanion({
     this.id = const Value.absent(),
@@ -1322,7 +1414,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     this.customTypeName = const Value.absent(),
     this.customTypeIcon = const Value.absent(),
     this.customTypeColorValue = const Value.absent(),
+    this.colorValue = const Value.absent(),
     this.isFrequent = const Value.absent(),
+    this.isInvestment = const Value.absent(),
     this.externalId = const Value.absent(),
   });
   AccountsCompanion.insert({
@@ -1338,7 +1432,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     this.customTypeName = const Value.absent(),
     this.customTypeIcon = const Value.absent(),
     this.customTypeColorValue = const Value.absent(),
+    this.colorValue = const Value.absent(),
     this.isFrequent = const Value.absent(),
+    this.isInvestment = const Value.absent(),
     this.externalId = const Value.absent(),
   }) : name = Value(name),
        type = Value(type);
@@ -1355,7 +1451,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Expression<String>? customTypeName,
     Expression<String>? customTypeIcon,
     Expression<int>? customTypeColorValue,
+    Expression<int>? colorValue,
     Expression<bool>? isFrequent,
+    Expression<bool>? isInvestment,
     Expression<String>? externalId,
   }) {
     return RawValuesInsertable({
@@ -1374,7 +1472,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       if (customTypeIcon != null) 'custom_type_icon': customTypeIcon,
       if (customTypeColorValue != null)
         'custom_type_color_value': customTypeColorValue,
+      if (colorValue != null) 'color_value': colorValue,
       if (isFrequent != null) 'is_frequent': isFrequent,
+      if (isInvestment != null) 'is_investment': isInvestment,
       if (externalId != null) 'external_id': externalId,
     });
   }
@@ -1392,7 +1492,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Value<String?>? customTypeName,
     Value<String?>? customTypeIcon,
     Value<int?>? customTypeColorValue,
+    Value<int?>? colorValue,
     Value<bool>? isFrequent,
+    Value<bool>? isInvestment,
     Value<String?>? externalId,
   }) {
     return AccountsCompanion(
@@ -1408,7 +1510,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       customTypeName: customTypeName ?? this.customTypeName,
       customTypeIcon: customTypeIcon ?? this.customTypeIcon,
       customTypeColorValue: customTypeColorValue ?? this.customTypeColorValue,
+      colorValue: colorValue ?? this.colorValue,
       isFrequent: isFrequent ?? this.isFrequent,
+      isInvestment: isInvestment ?? this.isInvestment,
       externalId: externalId ?? this.externalId,
     );
   }
@@ -1458,8 +1562,14 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
         customTypeColorValue.value,
       );
     }
+    if (colorValue.present) {
+      map['color_value'] = Variable<int>(colorValue.value);
+    }
     if (isFrequent.present) {
       map['is_frequent'] = Variable<bool>(isFrequent.value);
+    }
+    if (isInvestment.present) {
+      map['is_investment'] = Variable<bool>(isInvestment.value);
     }
     if (externalId.present) {
       map['external_id'] = Variable<String>(externalId.value);
@@ -1482,7 +1592,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
           ..write('customTypeName: $customTypeName, ')
           ..write('customTypeIcon: $customTypeIcon, ')
           ..write('customTypeColorValue: $customTypeColorValue, ')
+          ..write('colorValue: $colorValue, ')
           ..write('isFrequent: $isFrequent, ')
+          ..write('isInvestment: $isInvestment, ')
           ..write('externalId: $externalId')
           ..write(')'))
         .toString();
@@ -1603,6 +1715,41 @@ class $TagsTable extends Tags with TableInfo<$TagsTable, TagRow> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _iconMeta = const VerificationMeta('icon');
+  @override
+  late final GeneratedColumn<String> icon = GeneratedColumn<String>(
+    'icon',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _limitMinorMeta = const VerificationMeta(
+    'limitMinor',
+  );
+  @override
+  late final GeneratedColumn<int> limitMinor = GeneratedColumn<int>(
+    'limit_minor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _autoTagMeta = const VerificationMeta(
+    'autoTag',
+  );
+  @override
+  late final GeneratedColumn<bool> autoTag = GeneratedColumn<bool>(
+    'auto_tag',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("auto_tag" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _externalIdMeta = const VerificationMeta(
     'externalId',
   );
@@ -1626,6 +1773,9 @@ class $TagsTable extends Tags with TableInfo<$TagsTable, TagRow> {
     fxRateMicros,
     tripStartDate,
     tripEndDate,
+    icon,
+    limitMinor,
+    autoTag,
     externalId,
   ];
   @override
@@ -1704,6 +1854,24 @@ class $TagsTable extends Tags with TableInfo<$TagsTable, TagRow> {
         ),
       );
     }
+    if (data.containsKey('icon')) {
+      context.handle(
+        _iconMeta,
+        icon.isAcceptableOrUnknown(data['icon']!, _iconMeta),
+      );
+    }
+    if (data.containsKey('limit_minor')) {
+      context.handle(
+        _limitMinorMeta,
+        limitMinor.isAcceptableOrUnknown(data['limit_minor']!, _limitMinorMeta),
+      );
+    }
+    if (data.containsKey('auto_tag')) {
+      context.handle(
+        _autoTagMeta,
+        autoTag.isAcceptableOrUnknown(data['auto_tag']!, _autoTagMeta),
+      );
+    }
     if (data.containsKey('external_id')) {
       context.handle(
         _externalIdMeta,
@@ -1755,6 +1923,18 @@ class $TagsTable extends Tags with TableInfo<$TagsTable, TagRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}trip_end_date'],
       ),
+      icon: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}icon'],
+      ),
+      limitMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}limit_minor'],
+      ),
+      autoTag: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_tag'],
+      )!,
       externalId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}external_id'],
@@ -1788,8 +1968,23 @@ class TagRow extends DataClass implements Insertable<TagRow> {
   /// ignored). Both null = no auto-tagging. Independent of [fxCurrency] — a
   /// domestic trip can use this without ever touching the currency switch.
   /// Always set together; never one without the other.
+  ///
+  /// Since schema v24 a start with no end is an event still going on: it
+  /// covers every day from its start until it is finished.
   final DateTime? tripStartDate;
   final DateTime? tripEndDate;
+
+  /// Emoji glyph chosen for the event, same convention as [Categories.icon]
+  /// (schema v24). Null = one is guessed from the name.
+  final String? icon;
+
+  /// Optional spending limit in home currency (schema v24).
+  final int? limitMinor;
+
+  /// Whether expenses dated inside the event's days join it by themselves
+  /// (schema v24). True by default: before this column, having dates was what
+  /// switched that on.
+  final bool autoTag;
 
   /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
   final String? externalId;
@@ -1803,6 +1998,9 @@ class TagRow extends DataClass implements Insertable<TagRow> {
     this.fxRateMicros,
     this.tripStartDate,
     this.tripEndDate,
+    this.icon,
+    this.limitMinor,
+    required this.autoTag,
     this.externalId,
   });
   @override
@@ -1825,6 +2023,13 @@ class TagRow extends DataClass implements Insertable<TagRow> {
     if (!nullToAbsent || tripEndDate != null) {
       map['trip_end_date'] = Variable<DateTime>(tripEndDate);
     }
+    if (!nullToAbsent || icon != null) {
+      map['icon'] = Variable<String>(icon);
+    }
+    if (!nullToAbsent || limitMinor != null) {
+      map['limit_minor'] = Variable<int>(limitMinor);
+    }
+    map['auto_tag'] = Variable<bool>(autoTag);
     if (!nullToAbsent || externalId != null) {
       map['external_id'] = Variable<String>(externalId);
     }
@@ -1850,6 +2055,11 @@ class TagRow extends DataClass implements Insertable<TagRow> {
       tripEndDate: tripEndDate == null && nullToAbsent
           ? const Value.absent()
           : Value(tripEndDate),
+      icon: icon == null && nullToAbsent ? const Value.absent() : Value(icon),
+      limitMinor: limitMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(limitMinor),
+      autoTag: Value(autoTag),
       externalId: externalId == null && nullToAbsent
           ? const Value.absent()
           : Value(externalId),
@@ -1871,6 +2081,9 @@ class TagRow extends DataClass implements Insertable<TagRow> {
       fxRateMicros: serializer.fromJson<int?>(json['fxRateMicros']),
       tripStartDate: serializer.fromJson<DateTime?>(json['tripStartDate']),
       tripEndDate: serializer.fromJson<DateTime?>(json['tripEndDate']),
+      icon: serializer.fromJson<String?>(json['icon']),
+      limitMinor: serializer.fromJson<int?>(json['limitMinor']),
+      autoTag: serializer.fromJson<bool>(json['autoTag']),
       externalId: serializer.fromJson<String?>(json['externalId']),
     );
   }
@@ -1887,6 +2100,9 @@ class TagRow extends DataClass implements Insertable<TagRow> {
       'fxRateMicros': serializer.toJson<int?>(fxRateMicros),
       'tripStartDate': serializer.toJson<DateTime?>(tripStartDate),
       'tripEndDate': serializer.toJson<DateTime?>(tripEndDate),
+      'icon': serializer.toJson<String?>(icon),
+      'limitMinor': serializer.toJson<int?>(limitMinor),
+      'autoTag': serializer.toJson<bool>(autoTag),
       'externalId': serializer.toJson<String?>(externalId),
     };
   }
@@ -1901,6 +2117,9 @@ class TagRow extends DataClass implements Insertable<TagRow> {
     Value<int?> fxRateMicros = const Value.absent(),
     Value<DateTime?> tripStartDate = const Value.absent(),
     Value<DateTime?> tripEndDate = const Value.absent(),
+    Value<String?> icon = const Value.absent(),
+    Value<int?> limitMinor = const Value.absent(),
+    bool? autoTag,
     Value<String?> externalId = const Value.absent(),
   }) => TagRow(
     id: id ?? this.id,
@@ -1914,6 +2133,9 @@ class TagRow extends DataClass implements Insertable<TagRow> {
         ? tripStartDate.value
         : this.tripStartDate,
     tripEndDate: tripEndDate.present ? tripEndDate.value : this.tripEndDate,
+    icon: icon.present ? icon.value : this.icon,
+    limitMinor: limitMinor.present ? limitMinor.value : this.limitMinor,
+    autoTag: autoTag ?? this.autoTag,
     externalId: externalId.present ? externalId.value : this.externalId,
   );
   TagRow copyWithCompanion(TagsCompanion data) {
@@ -1939,6 +2161,11 @@ class TagRow extends DataClass implements Insertable<TagRow> {
       tripEndDate: data.tripEndDate.present
           ? data.tripEndDate.value
           : this.tripEndDate,
+      icon: data.icon.present ? data.icon.value : this.icon,
+      limitMinor: data.limitMinor.present
+          ? data.limitMinor.value
+          : this.limitMinor,
+      autoTag: data.autoTag.present ? data.autoTag.value : this.autoTag,
       externalId: data.externalId.present
           ? data.externalId.value
           : this.externalId,
@@ -1957,6 +2184,9 @@ class TagRow extends DataClass implements Insertable<TagRow> {
           ..write('fxRateMicros: $fxRateMicros, ')
           ..write('tripStartDate: $tripStartDate, ')
           ..write('tripEndDate: $tripEndDate, ')
+          ..write('icon: $icon, ')
+          ..write('limitMinor: $limitMinor, ')
+          ..write('autoTag: $autoTag, ')
           ..write('externalId: $externalId')
           ..write(')'))
         .toString();
@@ -1973,6 +2203,9 @@ class TagRow extends DataClass implements Insertable<TagRow> {
     fxRateMicros,
     tripStartDate,
     tripEndDate,
+    icon,
+    limitMinor,
+    autoTag,
     externalId,
   );
   @override
@@ -1988,6 +2221,9 @@ class TagRow extends DataClass implements Insertable<TagRow> {
           other.fxRateMicros == this.fxRateMicros &&
           other.tripStartDate == this.tripStartDate &&
           other.tripEndDate == this.tripEndDate &&
+          other.icon == this.icon &&
+          other.limitMinor == this.limitMinor &&
+          other.autoTag == this.autoTag &&
           other.externalId == this.externalId);
 }
 
@@ -2001,6 +2237,9 @@ class TagsCompanion extends UpdateCompanion<TagRow> {
   final Value<int?> fxRateMicros;
   final Value<DateTime?> tripStartDate;
   final Value<DateTime?> tripEndDate;
+  final Value<String?> icon;
+  final Value<int?> limitMinor;
+  final Value<bool> autoTag;
   final Value<String?> externalId;
   const TagsCompanion({
     this.id = const Value.absent(),
@@ -2012,6 +2251,9 @@ class TagsCompanion extends UpdateCompanion<TagRow> {
     this.fxRateMicros = const Value.absent(),
     this.tripStartDate = const Value.absent(),
     this.tripEndDate = const Value.absent(),
+    this.icon = const Value.absent(),
+    this.limitMinor = const Value.absent(),
+    this.autoTag = const Value.absent(),
     this.externalId = const Value.absent(),
   });
   TagsCompanion.insert({
@@ -2024,6 +2266,9 @@ class TagsCompanion extends UpdateCompanion<TagRow> {
     this.fxRateMicros = const Value.absent(),
     this.tripStartDate = const Value.absent(),
     this.tripEndDate = const Value.absent(),
+    this.icon = const Value.absent(),
+    this.limitMinor = const Value.absent(),
+    this.autoTag = const Value.absent(),
     this.externalId = const Value.absent(),
   }) : name = Value(name),
        colorValue = Value(colorValue);
@@ -2037,6 +2282,9 @@ class TagsCompanion extends UpdateCompanion<TagRow> {
     Expression<int>? fxRateMicros,
     Expression<DateTime>? tripStartDate,
     Expression<DateTime>? tripEndDate,
+    Expression<String>? icon,
+    Expression<int>? limitMinor,
+    Expression<bool>? autoTag,
     Expression<String>? externalId,
   }) {
     return RawValuesInsertable({
@@ -2049,6 +2297,9 @@ class TagsCompanion extends UpdateCompanion<TagRow> {
       if (fxRateMicros != null) 'fx_rate_micros': fxRateMicros,
       if (tripStartDate != null) 'trip_start_date': tripStartDate,
       if (tripEndDate != null) 'trip_end_date': tripEndDate,
+      if (icon != null) 'icon': icon,
+      if (limitMinor != null) 'limit_minor': limitMinor,
+      if (autoTag != null) 'auto_tag': autoTag,
       if (externalId != null) 'external_id': externalId,
     });
   }
@@ -2063,6 +2314,9 @@ class TagsCompanion extends UpdateCompanion<TagRow> {
     Value<int?>? fxRateMicros,
     Value<DateTime?>? tripStartDate,
     Value<DateTime?>? tripEndDate,
+    Value<String?>? icon,
+    Value<int?>? limitMinor,
+    Value<bool>? autoTag,
     Value<String?>? externalId,
   }) {
     return TagsCompanion(
@@ -2075,6 +2329,9 @@ class TagsCompanion extends UpdateCompanion<TagRow> {
       fxRateMicros: fxRateMicros ?? this.fxRateMicros,
       tripStartDate: tripStartDate ?? this.tripStartDate,
       tripEndDate: tripEndDate ?? this.tripEndDate,
+      icon: icon ?? this.icon,
+      limitMinor: limitMinor ?? this.limitMinor,
+      autoTag: autoTag ?? this.autoTag,
       externalId: externalId ?? this.externalId,
     );
   }
@@ -2109,6 +2366,15 @@ class TagsCompanion extends UpdateCompanion<TagRow> {
     if (tripEndDate.present) {
       map['trip_end_date'] = Variable<DateTime>(tripEndDate.value);
     }
+    if (icon.present) {
+      map['icon'] = Variable<String>(icon.value);
+    }
+    if (limitMinor.present) {
+      map['limit_minor'] = Variable<int>(limitMinor.value);
+    }
+    if (autoTag.present) {
+      map['auto_tag'] = Variable<bool>(autoTag.value);
+    }
     if (externalId.present) {
       map['external_id'] = Variable<String>(externalId.value);
     }
@@ -2127,6 +2393,9 @@ class TagsCompanion extends UpdateCompanion<TagRow> {
           ..write('fxRateMicros: $fxRateMicros, ')
           ..write('tripStartDate: $tripStartDate, ')
           ..write('tripEndDate: $tripEndDate, ')
+          ..write('icon: $icon, ')
+          ..write('limitMinor: $limitMinor, ')
+          ..write('autoTag: $autoTag, ')
           ..write('externalId: $externalId')
           ..write(')'))
         .toString();
@@ -2267,6 +2536,20 @@ class $ExpensesTable extends Expenses
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _toAccountIdMeta = const VerificationMeta(
+    'toAccountId',
+  );
+  @override
+  late final GeneratedColumn<int> toAccountId = GeneratedColumn<int>(
+    'to_account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id)',
+    ),
+  );
   static const VerificationMeta _tagIdMeta = const VerificationMeta('tagId');
   @override
   late final GeneratedColumn<int> tagId = GeneratedColumn<int>(
@@ -2365,6 +2648,7 @@ class $ExpensesTable extends Expenses
     recurrence,
     nextDueDate,
     recurrenceEndDate,
+    toAccountId,
     tagId,
     fxCurrency,
     fxAmountMinor,
@@ -2460,6 +2744,15 @@ class $ExpensesTable extends Expenses
         recurrenceEndDate.isAcceptableOrUnknown(
           data['recurrence_end_date']!,
           _recurrenceEndDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('to_account_id')) {
+      context.handle(
+        _toAccountIdMeta,
+        toAccountId.isAcceptableOrUnknown(
+          data['to_account_id']!,
+          _toAccountIdMeta,
         ),
       );
     }
@@ -2566,6 +2859,10 @@ class $ExpensesTable extends Expenses
         DriftSqlType.dateTime,
         data['${effectivePrefix}recurrence_end_date'],
       ),
+      toAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}to_account_id'],
+      ),
       tagId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}tag_id'],
@@ -2639,6 +2936,12 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
   /// or a fixed-term EMI. Null = repeats until switched off.
   final DateTime? recurrenceEndDate;
 
+  /// The account this expense also pays into, for an EMI that counts as
+  /// spending (schema v24). One row then does both halves — it leaves
+  /// [accountId] and lowers what [toAccountId] owes — so editing, deleting
+  /// or undoing it can never leave the loan and the spending disagreeing.
+  final int? toAccountId;
+
   /// Optional grouping across categories (e.g. a vacation trip) — orthogonal
   /// to [categoryId], which an expense keeps regardless of its tag.
   final int? tagId;
@@ -2686,6 +2989,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
     this.recurrence,
     this.nextDueDate,
     this.recurrenceEndDate,
+    this.toAccountId,
     this.tagId,
     this.fxCurrency,
     this.fxAmountMinor,
@@ -2721,6 +3025,9 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
     }
     if (!nullToAbsent || recurrenceEndDate != null) {
       map['recurrence_end_date'] = Variable<DateTime>(recurrenceEndDate);
+    }
+    if (!nullToAbsent || toAccountId != null) {
+      map['to_account_id'] = Variable<int>(toAccountId);
     }
     if (!nullToAbsent || tagId != null) {
       map['tag_id'] = Variable<int>(tagId);
@@ -2763,6 +3070,9 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
       recurrenceEndDate: recurrenceEndDate == null && nullToAbsent
           ? const Value.absent()
           : Value(recurrenceEndDate),
+      toAccountId: toAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toAccountId),
       tagId: tagId == null && nullToAbsent
           ? const Value.absent()
           : Value(tagId),
@@ -2802,6 +3112,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
       recurrenceEndDate: serializer.fromJson<DateTime?>(
         json['recurrenceEndDate'],
       ),
+      toAccountId: serializer.fromJson<int?>(json['toAccountId']),
       tagId: serializer.fromJson<int?>(json['tagId']),
       fxCurrency: serializer.fromJson<String?>(json['fxCurrency']),
       fxAmountMinor: serializer.fromJson<int?>(json['fxAmountMinor']),
@@ -2828,6 +3139,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
       ),
       'nextDueDate': serializer.toJson<DateTime?>(nextDueDate),
       'recurrenceEndDate': serializer.toJson<DateTime?>(recurrenceEndDate),
+      'toAccountId': serializer.toJson<int?>(toAccountId),
       'tagId': serializer.toJson<int?>(tagId),
       'fxCurrency': serializer.toJson<String?>(fxCurrency),
       'fxAmountMinor': serializer.toJson<int?>(fxAmountMinor),
@@ -2850,6 +3162,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
     Value<Recurrence?> recurrence = const Value.absent(),
     Value<DateTime?> nextDueDate = const Value.absent(),
     Value<DateTime?> recurrenceEndDate = const Value.absent(),
+    Value<int?> toAccountId = const Value.absent(),
     Value<int?> tagId = const Value.absent(),
     Value<String?> fxCurrency = const Value.absent(),
     Value<int?> fxAmountMinor = const Value.absent(),
@@ -2873,6 +3186,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
     recurrenceEndDate: recurrenceEndDate.present
         ? recurrenceEndDate.value
         : this.recurrenceEndDate,
+    toAccountId: toAccountId.present ? toAccountId.value : this.toAccountId,
     tagId: tagId.present ? tagId.value : this.tagId,
     fxCurrency: fxCurrency.present ? fxCurrency.value : this.fxCurrency,
     fxAmountMinor: fxAmountMinor.present
@@ -2910,6 +3224,9 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
       recurrenceEndDate: data.recurrenceEndDate.present
           ? data.recurrenceEndDate.value
           : this.recurrenceEndDate,
+      toAccountId: data.toAccountId.present
+          ? data.toAccountId.value
+          : this.toAccountId,
       tagId: data.tagId.present ? data.tagId.value : this.tagId,
       fxCurrency: data.fxCurrency.present
           ? data.fxCurrency.value
@@ -2942,6 +3259,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
           ..write('recurrence: $recurrence, ')
           ..write('nextDueDate: $nextDueDate, ')
           ..write('recurrenceEndDate: $recurrenceEndDate, ')
+          ..write('toAccountId: $toAccountId, ')
           ..write('tagId: $tagId, ')
           ..write('fxCurrency: $fxCurrency, ')
           ..write('fxAmountMinor: $fxAmountMinor, ')
@@ -2966,6 +3284,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
     recurrence,
     nextDueDate,
     recurrenceEndDate,
+    toAccountId,
     tagId,
     fxCurrency,
     fxAmountMinor,
@@ -2989,6 +3308,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
           other.recurrence == this.recurrence &&
           other.nextDueDate == this.nextDueDate &&
           other.recurrenceEndDate == this.recurrenceEndDate &&
+          other.toAccountId == this.toAccountId &&
           other.tagId == this.tagId &&
           other.fxCurrency == this.fxCurrency &&
           other.fxAmountMinor == this.fxAmountMinor &&
@@ -3010,6 +3330,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
   final Value<Recurrence?> recurrence;
   final Value<DateTime?> nextDueDate;
   final Value<DateTime?> recurrenceEndDate;
+  final Value<int?> toAccountId;
   final Value<int?> tagId;
   final Value<String?> fxCurrency;
   final Value<int?> fxAmountMinor;
@@ -3029,6 +3350,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
     this.recurrence = const Value.absent(),
     this.nextDueDate = const Value.absent(),
     this.recurrenceEndDate = const Value.absent(),
+    this.toAccountId = const Value.absent(),
     this.tagId = const Value.absent(),
     this.fxCurrency = const Value.absent(),
     this.fxAmountMinor = const Value.absent(),
@@ -3049,6 +3371,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
     this.recurrence = const Value.absent(),
     this.nextDueDate = const Value.absent(),
     this.recurrenceEndDate = const Value.absent(),
+    this.toAccountId = const Value.absent(),
     this.tagId = const Value.absent(),
     this.fxCurrency = const Value.absent(),
     this.fxAmountMinor = const Value.absent(),
@@ -3071,6 +3394,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
     Expression<String>? recurrence,
     Expression<DateTime>? nextDueDate,
     Expression<DateTime>? recurrenceEndDate,
+    Expression<int>? toAccountId,
     Expression<int>? tagId,
     Expression<String>? fxCurrency,
     Expression<int>? fxAmountMinor,
@@ -3091,6 +3415,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
       if (recurrence != null) 'recurrence': recurrence,
       if (nextDueDate != null) 'next_due_date': nextDueDate,
       if (recurrenceEndDate != null) 'recurrence_end_date': recurrenceEndDate,
+      if (toAccountId != null) 'to_account_id': toAccountId,
       if (tagId != null) 'tag_id': tagId,
       if (fxCurrency != null) 'fx_currency': fxCurrency,
       if (fxAmountMinor != null) 'fx_amount_minor': fxAmountMinor,
@@ -3113,6 +3438,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
     Value<Recurrence?>? recurrence,
     Value<DateTime?>? nextDueDate,
     Value<DateTime?>? recurrenceEndDate,
+    Value<int?>? toAccountId,
     Value<int?>? tagId,
     Value<String?>? fxCurrency,
     Value<int?>? fxAmountMinor,
@@ -3133,6 +3459,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
       recurrence: recurrence ?? this.recurrence,
       nextDueDate: nextDueDate ?? this.nextDueDate,
       recurrenceEndDate: recurrenceEndDate ?? this.recurrenceEndDate,
+      toAccountId: toAccountId ?? this.toAccountId,
       tagId: tagId ?? this.tagId,
       fxCurrency: fxCurrency ?? this.fxCurrency,
       fxAmountMinor: fxAmountMinor ?? this.fxAmountMinor,
@@ -3181,6 +3508,9 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
     if (recurrenceEndDate.present) {
       map['recurrence_end_date'] = Variable<DateTime>(recurrenceEndDate.value);
     }
+    if (toAccountId.present) {
+      map['to_account_id'] = Variable<int>(toAccountId.value);
+    }
     if (tagId.present) {
       map['tag_id'] = Variable<int>(tagId.value);
     }
@@ -3219,6 +3549,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
           ..write('recurrence: $recurrence, ')
           ..write('nextDueDate: $nextDueDate, ')
           ..write('recurrenceEndDate: $recurrenceEndDate, ')
+          ..write('toAccountId: $toAccountId, ')
           ..write('tagId: $tagId, ')
           ..write('fxCurrency: $fxCurrency, ')
           ..write('fxAmountMinor: $fxAmountMinor, ')
@@ -4187,6 +4518,1681 @@ class ExpenseReceiptsCompanion extends UpdateCompanion<ExpenseReceiptRow> {
   }
 }
 
+class $AccountPlansTable extends AccountPlans
+    with TableInfo<$AccountPlansTable, AccountPlanRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AccountPlansTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<int> accountId = GeneratedColumn<int>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'UNIQUE REFERENCES accounts (id)',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<PlanKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<PlanKind>($AccountPlansTable.$converterkind);
+  @override
+  late final GeneratedColumnWithTypeConverter<InterestMode, String>
+  interestMode = GeneratedColumn<String>(
+    'interest_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('floating'),
+  ).withConverter<InterestMode>($AccountPlansTable.$converterinterestMode);
+  static const VerificationMeta _ratesMeta = const VerificationMeta('rates');
+  @override
+  late final GeneratedColumn<String> rates = GeneratedColumn<String>(
+    'rates',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _everyMonthsMeta = const VerificationMeta(
+    'everyMonths',
+  );
+  @override
+  late final GeneratedColumn<int> everyMonths = GeneratedColumn<int>(
+    'every_months',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _interestDayMeta = const VerificationMeta(
+    'interestDay',
+  );
+  @override
+  late final GeneratedColumn<int> interestDay = GeneratedColumn<int>(
+    'interest_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(31),
+  );
+  static const VerificationMeta _nextInterestDateMeta = const VerificationMeta(
+    'nextInterestDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> nextInterestDate =
+      GeneratedColumn<DateTime>(
+        'next_interest_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _interestFromMeta = const VerificationMeta(
+    'interestFrom',
+  );
+  @override
+  late final GeneratedColumn<DateTime> interestFrom = GeneratedColumn<DateTime>(
+    'interest_from',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _startDateMeta = const VerificationMeta(
+    'startDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startDate = GeneratedColumn<DateTime>(
+    'start_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startBalanceMinorMeta = const VerificationMeta(
+    'startBalanceMinor',
+  );
+  @override
+  late final GeneratedColumn<int> startBalanceMinor = GeneratedColumn<int>(
+    'start_balance_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _periodsPostedMeta = const VerificationMeta(
+    'periodsPosted',
+  );
+  @override
+  late final GeneratedColumn<int> periodsPosted = GeneratedColumn<int>(
+    'periods_posted',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _yearBaseMinorMeta = const VerificationMeta(
+    'yearBaseMinor',
+  );
+  @override
+  late final GeneratedColumn<int> yearBaseMinor = GeneratedColumn<int>(
+    'year_base_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _paymentMinorMeta = const VerificationMeta(
+    'paymentMinor',
+  );
+  @override
+  late final GeneratedColumn<int> paymentMinor = GeneratedColumn<int>(
+    'payment_minor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paymentDayMeta = const VerificationMeta(
+    'paymentDay',
+  );
+  @override
+  late final GeneratedColumn<int> paymentDay = GeneratedColumn<int>(
+    'payment_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(5),
+  );
+  static const VerificationMeta _nextPaymentDateMeta = const VerificationMeta(
+    'nextPaymentDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> nextPaymentDate =
+      GeneratedColumn<DateTime>(
+        'next_payment_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _payFromAccountIdMeta = const VerificationMeta(
+    'payFromAccountId',
+  );
+  @override
+  late final GeneratedColumn<int> payFromAccountId = GeneratedColumn<int>(
+    'pay_from_account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id)',
+    ),
+  );
+  static const VerificationMeta _autoPayMeta = const VerificationMeta(
+    'autoPay',
+  );
+  @override
+  late final GeneratedColumn<bool> autoPay = GeneratedColumn<bool>(
+    'auto_pay',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("auto_pay" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _countAsSpendingMeta = const VerificationMeta(
+    'countAsSpending',
+  );
+  @override
+  late final GeneratedColumn<bool> countAsSpending = GeneratedColumn<bool>(
+    'count_as_spending',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("count_as_spending" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _spendingCategoryIdMeta =
+      const VerificationMeta('spendingCategoryId');
+  @override
+  late final GeneratedColumn<int> spendingCategoryId = GeneratedColumn<int>(
+    'spending_category_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES categories (id)',
+    ),
+  );
+  static const VerificationMeta _earnedBeforeMinorMeta = const VerificationMeta(
+    'earnedBeforeMinor',
+  );
+  @override
+  late final GeneratedColumn<int> earnedBeforeMinor = GeneratedColumn<int>(
+    'earned_before_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _remindToUpdateMeta = const VerificationMeta(
+    'remindToUpdate',
+  );
+  @override
+  late final GeneratedColumn<bool> remindToUpdate = GeneratedColumn<bool>(
+    'remind_to_update',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("remind_to_update" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _estimateBpsMeta = const VerificationMeta(
+    'estimateBps',
+  );
+  @override
+  late final GeneratedColumn<int> estimateBps = GeneratedColumn<int>(
+    'estimate_bps',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paymentEveryMonthsMeta =
+      const VerificationMeta('paymentEveryMonths');
+  @override
+  late final GeneratedColumn<int> paymentEveryMonths = GeneratedColumn<int>(
+    'payment_every_months',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _paymentUntilMeta = const VerificationMeta(
+    'paymentUntil',
+  );
+  @override
+  late final GeneratedColumn<DateTime> paymentUntil = GeneratedColumn<DateTime>(
+    'payment_until',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maturesOnMeta = const VerificationMeta(
+    'maturesOn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> maturesOn = GeneratedColumn<DateTime>(
+    'matures_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maturesMinorMeta = const VerificationMeta(
+    'maturesMinor',
+  );
+  @override
+  late final GeneratedColumn<int> maturesMinor = GeneratedColumn<int>(
+    'matures_minor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paidOutOnMeta = const VerificationMeta(
+    'paidOutOn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> paidOutOn = GeneratedColumn<DateTime>(
+    'paid_out_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _externalIdMeta = const VerificationMeta(
+    'externalId',
+  );
+  @override
+  late final GeneratedColumn<String> externalId = GeneratedColumn<String>(
+    'external_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: generateExternalId,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    accountId,
+    kind,
+    interestMode,
+    rates,
+    everyMonths,
+    interestDay,
+    nextInterestDate,
+    interestFrom,
+    startDate,
+    startBalanceMinor,
+    periodsPosted,
+    yearBaseMinor,
+    paymentMinor,
+    paymentDay,
+    nextPaymentDate,
+    payFromAccountId,
+    autoPay,
+    countAsSpending,
+    spendingCategoryId,
+    earnedBeforeMinor,
+    remindToUpdate,
+    estimateBps,
+    paymentEveryMonths,
+    paymentUntil,
+    maturesOn,
+    maturesMinor,
+    paidOutOn,
+    externalId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'account_plans';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AccountPlanRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('rates')) {
+      context.handle(
+        _ratesMeta,
+        rates.isAcceptableOrUnknown(data['rates']!, _ratesMeta),
+      );
+    }
+    if (data.containsKey('every_months')) {
+      context.handle(
+        _everyMonthsMeta,
+        everyMonths.isAcceptableOrUnknown(
+          data['every_months']!,
+          _everyMonthsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('interest_day')) {
+      context.handle(
+        _interestDayMeta,
+        interestDay.isAcceptableOrUnknown(
+          data['interest_day']!,
+          _interestDayMeta,
+        ),
+      );
+    }
+    if (data.containsKey('next_interest_date')) {
+      context.handle(
+        _nextInterestDateMeta,
+        nextInterestDate.isAcceptableOrUnknown(
+          data['next_interest_date']!,
+          _nextInterestDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('interest_from')) {
+      context.handle(
+        _interestFromMeta,
+        interestFrom.isAcceptableOrUnknown(
+          data['interest_from']!,
+          _interestFromMeta,
+        ),
+      );
+    }
+    if (data.containsKey('start_date')) {
+      context.handle(
+        _startDateMeta,
+        startDate.isAcceptableOrUnknown(data['start_date']!, _startDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startDateMeta);
+    }
+    if (data.containsKey('start_balance_minor')) {
+      context.handle(
+        _startBalanceMinorMeta,
+        startBalanceMinor.isAcceptableOrUnknown(
+          data['start_balance_minor']!,
+          _startBalanceMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('periods_posted')) {
+      context.handle(
+        _periodsPostedMeta,
+        periodsPosted.isAcceptableOrUnknown(
+          data['periods_posted']!,
+          _periodsPostedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('year_base_minor')) {
+      context.handle(
+        _yearBaseMinorMeta,
+        yearBaseMinor.isAcceptableOrUnknown(
+          data['year_base_minor']!,
+          _yearBaseMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payment_minor')) {
+      context.handle(
+        _paymentMinorMeta,
+        paymentMinor.isAcceptableOrUnknown(
+          data['payment_minor']!,
+          _paymentMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payment_day')) {
+      context.handle(
+        _paymentDayMeta,
+        paymentDay.isAcceptableOrUnknown(data['payment_day']!, _paymentDayMeta),
+      );
+    }
+    if (data.containsKey('next_payment_date')) {
+      context.handle(
+        _nextPaymentDateMeta,
+        nextPaymentDate.isAcceptableOrUnknown(
+          data['next_payment_date']!,
+          _nextPaymentDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pay_from_account_id')) {
+      context.handle(
+        _payFromAccountIdMeta,
+        payFromAccountId.isAcceptableOrUnknown(
+          data['pay_from_account_id']!,
+          _payFromAccountIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('auto_pay')) {
+      context.handle(
+        _autoPayMeta,
+        autoPay.isAcceptableOrUnknown(data['auto_pay']!, _autoPayMeta),
+      );
+    }
+    if (data.containsKey('count_as_spending')) {
+      context.handle(
+        _countAsSpendingMeta,
+        countAsSpending.isAcceptableOrUnknown(
+          data['count_as_spending']!,
+          _countAsSpendingMeta,
+        ),
+      );
+    }
+    if (data.containsKey('spending_category_id')) {
+      context.handle(
+        _spendingCategoryIdMeta,
+        spendingCategoryId.isAcceptableOrUnknown(
+          data['spending_category_id']!,
+          _spendingCategoryIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('earned_before_minor')) {
+      context.handle(
+        _earnedBeforeMinorMeta,
+        earnedBeforeMinor.isAcceptableOrUnknown(
+          data['earned_before_minor']!,
+          _earnedBeforeMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('remind_to_update')) {
+      context.handle(
+        _remindToUpdateMeta,
+        remindToUpdate.isAcceptableOrUnknown(
+          data['remind_to_update']!,
+          _remindToUpdateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('estimate_bps')) {
+      context.handle(
+        _estimateBpsMeta,
+        estimateBps.isAcceptableOrUnknown(
+          data['estimate_bps']!,
+          _estimateBpsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payment_every_months')) {
+      context.handle(
+        _paymentEveryMonthsMeta,
+        paymentEveryMonths.isAcceptableOrUnknown(
+          data['payment_every_months']!,
+          _paymentEveryMonthsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payment_until')) {
+      context.handle(
+        _paymentUntilMeta,
+        paymentUntil.isAcceptableOrUnknown(
+          data['payment_until']!,
+          _paymentUntilMeta,
+        ),
+      );
+    }
+    if (data.containsKey('matures_on')) {
+      context.handle(
+        _maturesOnMeta,
+        maturesOn.isAcceptableOrUnknown(data['matures_on']!, _maturesOnMeta),
+      );
+    }
+    if (data.containsKey('matures_minor')) {
+      context.handle(
+        _maturesMinorMeta,
+        maturesMinor.isAcceptableOrUnknown(
+          data['matures_minor']!,
+          _maturesMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('paid_out_on')) {
+      context.handle(
+        _paidOutOnMeta,
+        paidOutOn.isAcceptableOrUnknown(data['paid_out_on']!, _paidOutOnMeta),
+      );
+    }
+    if (data.containsKey('external_id')) {
+      context.handle(
+        _externalIdMeta,
+        externalId.isAcceptableOrUnknown(data['external_id']!, _externalIdMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AccountPlanRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AccountPlanRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}account_id'],
+      )!,
+      kind: $AccountPlansTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      interestMode: $AccountPlansTable.$converterinterestMode.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}interest_mode'],
+        )!,
+      ),
+      rates: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rates'],
+      )!,
+      everyMonths: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}every_months'],
+      )!,
+      interestDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}interest_day'],
+      )!,
+      nextInterestDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}next_interest_date'],
+      ),
+      interestFrom: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}interest_from'],
+      ),
+      startDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}start_date'],
+      )!,
+      startBalanceMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_balance_minor'],
+      )!,
+      periodsPosted: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}periods_posted'],
+      )!,
+      yearBaseMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}year_base_minor'],
+      )!,
+      paymentMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}payment_minor'],
+      ),
+      paymentDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}payment_day'],
+      )!,
+      nextPaymentDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}next_payment_date'],
+      ),
+      payFromAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pay_from_account_id'],
+      ),
+      autoPay: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_pay'],
+      )!,
+      countAsSpending: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}count_as_spending'],
+      )!,
+      spendingCategoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}spending_category_id'],
+      ),
+      earnedBeforeMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}earned_before_minor'],
+      )!,
+      remindToUpdate: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}remind_to_update'],
+      )!,
+      estimateBps: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}estimate_bps'],
+      ),
+      paymentEveryMonths: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}payment_every_months'],
+      )!,
+      paymentUntil: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}payment_until'],
+      ),
+      maturesOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}matures_on'],
+      ),
+      maturesMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}matures_minor'],
+      ),
+      paidOutOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}paid_out_on'],
+      ),
+      externalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}external_id'],
+      ),
+    );
+  }
+
+  @override
+  $AccountPlansTable createAlias(String alias) {
+    return $AccountPlansTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<PlanKind, String, String> $converterkind =
+      const EnumNameConverter<PlanKind>(PlanKind.values);
+  static JsonTypeConverter2<InterestMode, String, String>
+  $converterinterestMode = const EnumNameConverter<InterestMode>(
+    InterestMode.values,
+  );
+}
+
+class AccountPlanRow extends DataClass implements Insertable<AccountPlanRow> {
+  final int id;
+  final int accountId;
+  final PlanKind kind;
+  final InterestMode interestMode;
+
+  /// Yearly rate in basis points (7.9% = 790) with the day each one took
+  /// effect, oldest first: `2026-04-01:710;2027-01-01:700`. Kept as history
+  /// because interest credited once a year has to use the rate each month
+  /// really had.
+  final String rates;
+
+  /// Months between interest entries: 1, 3 or 12.
+  final int everyMonths;
+
+  /// Day of the month interest is added; 31 means the last day.
+  final int interestDay;
+  final DateTime? nextInterestDate;
+
+  /// [PlanKind.steady]: the first month whose interest hasn't been added yet,
+  /// as its first day. Moves on with every interest entry.
+  final DateTime? interestFrom;
+
+  /// When the plan began, and what was owed or held then: the left end of a
+  /// loan's graph. Interest is never worked out for days before this.
+  final DateTime startDate;
+  final int startBalanceMinor;
+
+  /// Interest entries made so far, and what this loan year's fixed interest
+  /// is worked out on. Only [InterestMode.fixedYear] reads them.
+  final int periodsPosted;
+  final int yearBaseMinor;
+
+  /// The EMI, or a monthly deposit into an investment. Null = none.
+  final int? paymentMinor;
+  final int paymentDay;
+  final DateTime? nextPaymentDate;
+  final int? payFromAccountId;
+
+  /// Whether the payment is recorded by itself on its day.
+  final bool autoPay;
+
+  /// Whether an EMI counts as spending ([Expenses.toAccountId]) or is only
+  /// money moved between accounts (a transfer).
+  final bool countAsSpending;
+  final int? spendingCategoryId;
+
+  /// How much of the opening balance was already growth when the plan was
+  /// set up, so "put in" and "earned" are right from the first day.
+  final int earnedBeforeMinor;
+
+  /// [PlanKind.market]: a monthly nudge to update the value, and a yearly
+  /// rate (basis points) for an on-screen estimate in between. The estimate
+  /// is never added to the balance.
+  final bool remindToUpdate;
+  final int? estimateBps;
+
+  /// [PlanKind.payout] (schema v25). Months between payments, 0 for a single
+  /// one; every other kind pays monthly. [paymentUntil] is the day of the last
+  /// payment.
+  final int paymentEveryMonths;
+  final DateTime? paymentUntil;
+
+  /// [PlanKind.payout]: when the money comes back and how much, then the day
+  /// it really did.
+  final DateTime? maturesOn;
+  final int? maturesMinor;
+  final DateTime? paidOutOn;
+
+  /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
+  final String? externalId;
+  const AccountPlanRow({
+    required this.id,
+    required this.accountId,
+    required this.kind,
+    required this.interestMode,
+    required this.rates,
+    required this.everyMonths,
+    required this.interestDay,
+    this.nextInterestDate,
+    this.interestFrom,
+    required this.startDate,
+    required this.startBalanceMinor,
+    required this.periodsPosted,
+    required this.yearBaseMinor,
+    this.paymentMinor,
+    required this.paymentDay,
+    this.nextPaymentDate,
+    this.payFromAccountId,
+    required this.autoPay,
+    required this.countAsSpending,
+    this.spendingCategoryId,
+    required this.earnedBeforeMinor,
+    required this.remindToUpdate,
+    this.estimateBps,
+    required this.paymentEveryMonths,
+    this.paymentUntil,
+    this.maturesOn,
+    this.maturesMinor,
+    this.paidOutOn,
+    this.externalId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['account_id'] = Variable<int>(accountId);
+    {
+      map['kind'] = Variable<String>(
+        $AccountPlansTable.$converterkind.toSql(kind),
+      );
+    }
+    {
+      map['interest_mode'] = Variable<String>(
+        $AccountPlansTable.$converterinterestMode.toSql(interestMode),
+      );
+    }
+    map['rates'] = Variable<String>(rates);
+    map['every_months'] = Variable<int>(everyMonths);
+    map['interest_day'] = Variable<int>(interestDay);
+    if (!nullToAbsent || nextInterestDate != null) {
+      map['next_interest_date'] = Variable<DateTime>(nextInterestDate);
+    }
+    if (!nullToAbsent || interestFrom != null) {
+      map['interest_from'] = Variable<DateTime>(interestFrom);
+    }
+    map['start_date'] = Variable<DateTime>(startDate);
+    map['start_balance_minor'] = Variable<int>(startBalanceMinor);
+    map['periods_posted'] = Variable<int>(periodsPosted);
+    map['year_base_minor'] = Variable<int>(yearBaseMinor);
+    if (!nullToAbsent || paymentMinor != null) {
+      map['payment_minor'] = Variable<int>(paymentMinor);
+    }
+    map['payment_day'] = Variable<int>(paymentDay);
+    if (!nullToAbsent || nextPaymentDate != null) {
+      map['next_payment_date'] = Variable<DateTime>(nextPaymentDate);
+    }
+    if (!nullToAbsent || payFromAccountId != null) {
+      map['pay_from_account_id'] = Variable<int>(payFromAccountId);
+    }
+    map['auto_pay'] = Variable<bool>(autoPay);
+    map['count_as_spending'] = Variable<bool>(countAsSpending);
+    if (!nullToAbsent || spendingCategoryId != null) {
+      map['spending_category_id'] = Variable<int>(spendingCategoryId);
+    }
+    map['earned_before_minor'] = Variable<int>(earnedBeforeMinor);
+    map['remind_to_update'] = Variable<bool>(remindToUpdate);
+    if (!nullToAbsent || estimateBps != null) {
+      map['estimate_bps'] = Variable<int>(estimateBps);
+    }
+    map['payment_every_months'] = Variable<int>(paymentEveryMonths);
+    if (!nullToAbsent || paymentUntil != null) {
+      map['payment_until'] = Variable<DateTime>(paymentUntil);
+    }
+    if (!nullToAbsent || maturesOn != null) {
+      map['matures_on'] = Variable<DateTime>(maturesOn);
+    }
+    if (!nullToAbsent || maturesMinor != null) {
+      map['matures_minor'] = Variable<int>(maturesMinor);
+    }
+    if (!nullToAbsent || paidOutOn != null) {
+      map['paid_out_on'] = Variable<DateTime>(paidOutOn);
+    }
+    if (!nullToAbsent || externalId != null) {
+      map['external_id'] = Variable<String>(externalId);
+    }
+    return map;
+  }
+
+  AccountPlansCompanion toCompanion(bool nullToAbsent) {
+    return AccountPlansCompanion(
+      id: Value(id),
+      accountId: Value(accountId),
+      kind: Value(kind),
+      interestMode: Value(interestMode),
+      rates: Value(rates),
+      everyMonths: Value(everyMonths),
+      interestDay: Value(interestDay),
+      nextInterestDate: nextInterestDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextInterestDate),
+      interestFrom: interestFrom == null && nullToAbsent
+          ? const Value.absent()
+          : Value(interestFrom),
+      startDate: Value(startDate),
+      startBalanceMinor: Value(startBalanceMinor),
+      periodsPosted: Value(periodsPosted),
+      yearBaseMinor: Value(yearBaseMinor),
+      paymentMinor: paymentMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paymentMinor),
+      paymentDay: Value(paymentDay),
+      nextPaymentDate: nextPaymentDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextPaymentDate),
+      payFromAccountId: payFromAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(payFromAccountId),
+      autoPay: Value(autoPay),
+      countAsSpending: Value(countAsSpending),
+      spendingCategoryId: spendingCategoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(spendingCategoryId),
+      earnedBeforeMinor: Value(earnedBeforeMinor),
+      remindToUpdate: Value(remindToUpdate),
+      estimateBps: estimateBps == null && nullToAbsent
+          ? const Value.absent()
+          : Value(estimateBps),
+      paymentEveryMonths: Value(paymentEveryMonths),
+      paymentUntil: paymentUntil == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paymentUntil),
+      maturesOn: maturesOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maturesOn),
+      maturesMinor: maturesMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maturesMinor),
+      paidOutOn: paidOutOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paidOutOn),
+      externalId: externalId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(externalId),
+    );
+  }
+
+  factory AccountPlanRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AccountPlanRow(
+      id: serializer.fromJson<int>(json['id']),
+      accountId: serializer.fromJson<int>(json['accountId']),
+      kind: $AccountPlansTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
+      interestMode: $AccountPlansTable.$converterinterestMode.fromJson(
+        serializer.fromJson<String>(json['interestMode']),
+      ),
+      rates: serializer.fromJson<String>(json['rates']),
+      everyMonths: serializer.fromJson<int>(json['everyMonths']),
+      interestDay: serializer.fromJson<int>(json['interestDay']),
+      nextInterestDate: serializer.fromJson<DateTime?>(
+        json['nextInterestDate'],
+      ),
+      interestFrom: serializer.fromJson<DateTime?>(json['interestFrom']),
+      startDate: serializer.fromJson<DateTime>(json['startDate']),
+      startBalanceMinor: serializer.fromJson<int>(json['startBalanceMinor']),
+      periodsPosted: serializer.fromJson<int>(json['periodsPosted']),
+      yearBaseMinor: serializer.fromJson<int>(json['yearBaseMinor']),
+      paymentMinor: serializer.fromJson<int?>(json['paymentMinor']),
+      paymentDay: serializer.fromJson<int>(json['paymentDay']),
+      nextPaymentDate: serializer.fromJson<DateTime?>(json['nextPaymentDate']),
+      payFromAccountId: serializer.fromJson<int?>(json['payFromAccountId']),
+      autoPay: serializer.fromJson<bool>(json['autoPay']),
+      countAsSpending: serializer.fromJson<bool>(json['countAsSpending']),
+      spendingCategoryId: serializer.fromJson<int?>(json['spendingCategoryId']),
+      earnedBeforeMinor: serializer.fromJson<int>(json['earnedBeforeMinor']),
+      remindToUpdate: serializer.fromJson<bool>(json['remindToUpdate']),
+      estimateBps: serializer.fromJson<int?>(json['estimateBps']),
+      paymentEveryMonths: serializer.fromJson<int>(json['paymentEveryMonths']),
+      paymentUntil: serializer.fromJson<DateTime?>(json['paymentUntil']),
+      maturesOn: serializer.fromJson<DateTime?>(json['maturesOn']),
+      maturesMinor: serializer.fromJson<int?>(json['maturesMinor']),
+      paidOutOn: serializer.fromJson<DateTime?>(json['paidOutOn']),
+      externalId: serializer.fromJson<String?>(json['externalId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'accountId': serializer.toJson<int>(accountId),
+      'kind': serializer.toJson<String>(
+        $AccountPlansTable.$converterkind.toJson(kind),
+      ),
+      'interestMode': serializer.toJson<String>(
+        $AccountPlansTable.$converterinterestMode.toJson(interestMode),
+      ),
+      'rates': serializer.toJson<String>(rates),
+      'everyMonths': serializer.toJson<int>(everyMonths),
+      'interestDay': serializer.toJson<int>(interestDay),
+      'nextInterestDate': serializer.toJson<DateTime?>(nextInterestDate),
+      'interestFrom': serializer.toJson<DateTime?>(interestFrom),
+      'startDate': serializer.toJson<DateTime>(startDate),
+      'startBalanceMinor': serializer.toJson<int>(startBalanceMinor),
+      'periodsPosted': serializer.toJson<int>(periodsPosted),
+      'yearBaseMinor': serializer.toJson<int>(yearBaseMinor),
+      'paymentMinor': serializer.toJson<int?>(paymentMinor),
+      'paymentDay': serializer.toJson<int>(paymentDay),
+      'nextPaymentDate': serializer.toJson<DateTime?>(nextPaymentDate),
+      'payFromAccountId': serializer.toJson<int?>(payFromAccountId),
+      'autoPay': serializer.toJson<bool>(autoPay),
+      'countAsSpending': serializer.toJson<bool>(countAsSpending),
+      'spendingCategoryId': serializer.toJson<int?>(spendingCategoryId),
+      'earnedBeforeMinor': serializer.toJson<int>(earnedBeforeMinor),
+      'remindToUpdate': serializer.toJson<bool>(remindToUpdate),
+      'estimateBps': serializer.toJson<int?>(estimateBps),
+      'paymentEveryMonths': serializer.toJson<int>(paymentEveryMonths),
+      'paymentUntil': serializer.toJson<DateTime?>(paymentUntil),
+      'maturesOn': serializer.toJson<DateTime?>(maturesOn),
+      'maturesMinor': serializer.toJson<int?>(maturesMinor),
+      'paidOutOn': serializer.toJson<DateTime?>(paidOutOn),
+      'externalId': serializer.toJson<String?>(externalId),
+    };
+  }
+
+  AccountPlanRow copyWith({
+    int? id,
+    int? accountId,
+    PlanKind? kind,
+    InterestMode? interestMode,
+    String? rates,
+    int? everyMonths,
+    int? interestDay,
+    Value<DateTime?> nextInterestDate = const Value.absent(),
+    Value<DateTime?> interestFrom = const Value.absent(),
+    DateTime? startDate,
+    int? startBalanceMinor,
+    int? periodsPosted,
+    int? yearBaseMinor,
+    Value<int?> paymentMinor = const Value.absent(),
+    int? paymentDay,
+    Value<DateTime?> nextPaymentDate = const Value.absent(),
+    Value<int?> payFromAccountId = const Value.absent(),
+    bool? autoPay,
+    bool? countAsSpending,
+    Value<int?> spendingCategoryId = const Value.absent(),
+    int? earnedBeforeMinor,
+    bool? remindToUpdate,
+    Value<int?> estimateBps = const Value.absent(),
+    int? paymentEveryMonths,
+    Value<DateTime?> paymentUntil = const Value.absent(),
+    Value<DateTime?> maturesOn = const Value.absent(),
+    Value<int?> maturesMinor = const Value.absent(),
+    Value<DateTime?> paidOutOn = const Value.absent(),
+    Value<String?> externalId = const Value.absent(),
+  }) => AccountPlanRow(
+    id: id ?? this.id,
+    accountId: accountId ?? this.accountId,
+    kind: kind ?? this.kind,
+    interestMode: interestMode ?? this.interestMode,
+    rates: rates ?? this.rates,
+    everyMonths: everyMonths ?? this.everyMonths,
+    interestDay: interestDay ?? this.interestDay,
+    nextInterestDate: nextInterestDate.present
+        ? nextInterestDate.value
+        : this.nextInterestDate,
+    interestFrom: interestFrom.present ? interestFrom.value : this.interestFrom,
+    startDate: startDate ?? this.startDate,
+    startBalanceMinor: startBalanceMinor ?? this.startBalanceMinor,
+    periodsPosted: periodsPosted ?? this.periodsPosted,
+    yearBaseMinor: yearBaseMinor ?? this.yearBaseMinor,
+    paymentMinor: paymentMinor.present ? paymentMinor.value : this.paymentMinor,
+    paymentDay: paymentDay ?? this.paymentDay,
+    nextPaymentDate: nextPaymentDate.present
+        ? nextPaymentDate.value
+        : this.nextPaymentDate,
+    payFromAccountId: payFromAccountId.present
+        ? payFromAccountId.value
+        : this.payFromAccountId,
+    autoPay: autoPay ?? this.autoPay,
+    countAsSpending: countAsSpending ?? this.countAsSpending,
+    spendingCategoryId: spendingCategoryId.present
+        ? spendingCategoryId.value
+        : this.spendingCategoryId,
+    earnedBeforeMinor: earnedBeforeMinor ?? this.earnedBeforeMinor,
+    remindToUpdate: remindToUpdate ?? this.remindToUpdate,
+    estimateBps: estimateBps.present ? estimateBps.value : this.estimateBps,
+    paymentEveryMonths: paymentEveryMonths ?? this.paymentEveryMonths,
+    paymentUntil: paymentUntil.present ? paymentUntil.value : this.paymentUntil,
+    maturesOn: maturesOn.present ? maturesOn.value : this.maturesOn,
+    maturesMinor: maturesMinor.present ? maturesMinor.value : this.maturesMinor,
+    paidOutOn: paidOutOn.present ? paidOutOn.value : this.paidOutOn,
+    externalId: externalId.present ? externalId.value : this.externalId,
+  );
+  AccountPlanRow copyWithCompanion(AccountPlansCompanion data) {
+    return AccountPlanRow(
+      id: data.id.present ? data.id.value : this.id,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      interestMode: data.interestMode.present
+          ? data.interestMode.value
+          : this.interestMode,
+      rates: data.rates.present ? data.rates.value : this.rates,
+      everyMonths: data.everyMonths.present
+          ? data.everyMonths.value
+          : this.everyMonths,
+      interestDay: data.interestDay.present
+          ? data.interestDay.value
+          : this.interestDay,
+      nextInterestDate: data.nextInterestDate.present
+          ? data.nextInterestDate.value
+          : this.nextInterestDate,
+      interestFrom: data.interestFrom.present
+          ? data.interestFrom.value
+          : this.interestFrom,
+      startDate: data.startDate.present ? data.startDate.value : this.startDate,
+      startBalanceMinor: data.startBalanceMinor.present
+          ? data.startBalanceMinor.value
+          : this.startBalanceMinor,
+      periodsPosted: data.periodsPosted.present
+          ? data.periodsPosted.value
+          : this.periodsPosted,
+      yearBaseMinor: data.yearBaseMinor.present
+          ? data.yearBaseMinor.value
+          : this.yearBaseMinor,
+      paymentMinor: data.paymentMinor.present
+          ? data.paymentMinor.value
+          : this.paymentMinor,
+      paymentDay: data.paymentDay.present
+          ? data.paymentDay.value
+          : this.paymentDay,
+      nextPaymentDate: data.nextPaymentDate.present
+          ? data.nextPaymentDate.value
+          : this.nextPaymentDate,
+      payFromAccountId: data.payFromAccountId.present
+          ? data.payFromAccountId.value
+          : this.payFromAccountId,
+      autoPay: data.autoPay.present ? data.autoPay.value : this.autoPay,
+      countAsSpending: data.countAsSpending.present
+          ? data.countAsSpending.value
+          : this.countAsSpending,
+      spendingCategoryId: data.spendingCategoryId.present
+          ? data.spendingCategoryId.value
+          : this.spendingCategoryId,
+      earnedBeforeMinor: data.earnedBeforeMinor.present
+          ? data.earnedBeforeMinor.value
+          : this.earnedBeforeMinor,
+      remindToUpdate: data.remindToUpdate.present
+          ? data.remindToUpdate.value
+          : this.remindToUpdate,
+      estimateBps: data.estimateBps.present
+          ? data.estimateBps.value
+          : this.estimateBps,
+      paymentEveryMonths: data.paymentEveryMonths.present
+          ? data.paymentEveryMonths.value
+          : this.paymentEveryMonths,
+      paymentUntil: data.paymentUntil.present
+          ? data.paymentUntil.value
+          : this.paymentUntil,
+      maturesOn: data.maturesOn.present ? data.maturesOn.value : this.maturesOn,
+      maturesMinor: data.maturesMinor.present
+          ? data.maturesMinor.value
+          : this.maturesMinor,
+      paidOutOn: data.paidOutOn.present ? data.paidOutOn.value : this.paidOutOn,
+      externalId: data.externalId.present
+          ? data.externalId.value
+          : this.externalId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountPlanRow(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('kind: $kind, ')
+          ..write('interestMode: $interestMode, ')
+          ..write('rates: $rates, ')
+          ..write('everyMonths: $everyMonths, ')
+          ..write('interestDay: $interestDay, ')
+          ..write('nextInterestDate: $nextInterestDate, ')
+          ..write('interestFrom: $interestFrom, ')
+          ..write('startDate: $startDate, ')
+          ..write('startBalanceMinor: $startBalanceMinor, ')
+          ..write('periodsPosted: $periodsPosted, ')
+          ..write('yearBaseMinor: $yearBaseMinor, ')
+          ..write('paymentMinor: $paymentMinor, ')
+          ..write('paymentDay: $paymentDay, ')
+          ..write('nextPaymentDate: $nextPaymentDate, ')
+          ..write('payFromAccountId: $payFromAccountId, ')
+          ..write('autoPay: $autoPay, ')
+          ..write('countAsSpending: $countAsSpending, ')
+          ..write('spendingCategoryId: $spendingCategoryId, ')
+          ..write('earnedBeforeMinor: $earnedBeforeMinor, ')
+          ..write('remindToUpdate: $remindToUpdate, ')
+          ..write('estimateBps: $estimateBps, ')
+          ..write('paymentEveryMonths: $paymentEveryMonths, ')
+          ..write('paymentUntil: $paymentUntil, ')
+          ..write('maturesOn: $maturesOn, ')
+          ..write('maturesMinor: $maturesMinor, ')
+          ..write('paidOutOn: $paidOutOn, ')
+          ..write('externalId: $externalId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    accountId,
+    kind,
+    interestMode,
+    rates,
+    everyMonths,
+    interestDay,
+    nextInterestDate,
+    interestFrom,
+    startDate,
+    startBalanceMinor,
+    periodsPosted,
+    yearBaseMinor,
+    paymentMinor,
+    paymentDay,
+    nextPaymentDate,
+    payFromAccountId,
+    autoPay,
+    countAsSpending,
+    spendingCategoryId,
+    earnedBeforeMinor,
+    remindToUpdate,
+    estimateBps,
+    paymentEveryMonths,
+    paymentUntil,
+    maturesOn,
+    maturesMinor,
+    paidOutOn,
+    externalId,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AccountPlanRow &&
+          other.id == this.id &&
+          other.accountId == this.accountId &&
+          other.kind == this.kind &&
+          other.interestMode == this.interestMode &&
+          other.rates == this.rates &&
+          other.everyMonths == this.everyMonths &&
+          other.interestDay == this.interestDay &&
+          other.nextInterestDate == this.nextInterestDate &&
+          other.interestFrom == this.interestFrom &&
+          other.startDate == this.startDate &&
+          other.startBalanceMinor == this.startBalanceMinor &&
+          other.periodsPosted == this.periodsPosted &&
+          other.yearBaseMinor == this.yearBaseMinor &&
+          other.paymentMinor == this.paymentMinor &&
+          other.paymentDay == this.paymentDay &&
+          other.nextPaymentDate == this.nextPaymentDate &&
+          other.payFromAccountId == this.payFromAccountId &&
+          other.autoPay == this.autoPay &&
+          other.countAsSpending == this.countAsSpending &&
+          other.spendingCategoryId == this.spendingCategoryId &&
+          other.earnedBeforeMinor == this.earnedBeforeMinor &&
+          other.remindToUpdate == this.remindToUpdate &&
+          other.estimateBps == this.estimateBps &&
+          other.paymentEveryMonths == this.paymentEveryMonths &&
+          other.paymentUntil == this.paymentUntil &&
+          other.maturesOn == this.maturesOn &&
+          other.maturesMinor == this.maturesMinor &&
+          other.paidOutOn == this.paidOutOn &&
+          other.externalId == this.externalId);
+}
+
+class AccountPlansCompanion extends UpdateCompanion<AccountPlanRow> {
+  final Value<int> id;
+  final Value<int> accountId;
+  final Value<PlanKind> kind;
+  final Value<InterestMode> interestMode;
+  final Value<String> rates;
+  final Value<int> everyMonths;
+  final Value<int> interestDay;
+  final Value<DateTime?> nextInterestDate;
+  final Value<DateTime?> interestFrom;
+  final Value<DateTime> startDate;
+  final Value<int> startBalanceMinor;
+  final Value<int> periodsPosted;
+  final Value<int> yearBaseMinor;
+  final Value<int?> paymentMinor;
+  final Value<int> paymentDay;
+  final Value<DateTime?> nextPaymentDate;
+  final Value<int?> payFromAccountId;
+  final Value<bool> autoPay;
+  final Value<bool> countAsSpending;
+  final Value<int?> spendingCategoryId;
+  final Value<int> earnedBeforeMinor;
+  final Value<bool> remindToUpdate;
+  final Value<int?> estimateBps;
+  final Value<int> paymentEveryMonths;
+  final Value<DateTime?> paymentUntil;
+  final Value<DateTime?> maturesOn;
+  final Value<int?> maturesMinor;
+  final Value<DateTime?> paidOutOn;
+  final Value<String?> externalId;
+  const AccountPlansCompanion({
+    this.id = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.interestMode = const Value.absent(),
+    this.rates = const Value.absent(),
+    this.everyMonths = const Value.absent(),
+    this.interestDay = const Value.absent(),
+    this.nextInterestDate = const Value.absent(),
+    this.interestFrom = const Value.absent(),
+    this.startDate = const Value.absent(),
+    this.startBalanceMinor = const Value.absent(),
+    this.periodsPosted = const Value.absent(),
+    this.yearBaseMinor = const Value.absent(),
+    this.paymentMinor = const Value.absent(),
+    this.paymentDay = const Value.absent(),
+    this.nextPaymentDate = const Value.absent(),
+    this.payFromAccountId = const Value.absent(),
+    this.autoPay = const Value.absent(),
+    this.countAsSpending = const Value.absent(),
+    this.spendingCategoryId = const Value.absent(),
+    this.earnedBeforeMinor = const Value.absent(),
+    this.remindToUpdate = const Value.absent(),
+    this.estimateBps = const Value.absent(),
+    this.paymentEveryMonths = const Value.absent(),
+    this.paymentUntil = const Value.absent(),
+    this.maturesOn = const Value.absent(),
+    this.maturesMinor = const Value.absent(),
+    this.paidOutOn = const Value.absent(),
+    this.externalId = const Value.absent(),
+  });
+  AccountPlansCompanion.insert({
+    this.id = const Value.absent(),
+    required int accountId,
+    required PlanKind kind,
+    this.interestMode = const Value.absent(),
+    this.rates = const Value.absent(),
+    this.everyMonths = const Value.absent(),
+    this.interestDay = const Value.absent(),
+    this.nextInterestDate = const Value.absent(),
+    this.interestFrom = const Value.absent(),
+    required DateTime startDate,
+    this.startBalanceMinor = const Value.absent(),
+    this.periodsPosted = const Value.absent(),
+    this.yearBaseMinor = const Value.absent(),
+    this.paymentMinor = const Value.absent(),
+    this.paymentDay = const Value.absent(),
+    this.nextPaymentDate = const Value.absent(),
+    this.payFromAccountId = const Value.absent(),
+    this.autoPay = const Value.absent(),
+    this.countAsSpending = const Value.absent(),
+    this.spendingCategoryId = const Value.absent(),
+    this.earnedBeforeMinor = const Value.absent(),
+    this.remindToUpdate = const Value.absent(),
+    this.estimateBps = const Value.absent(),
+    this.paymentEveryMonths = const Value.absent(),
+    this.paymentUntil = const Value.absent(),
+    this.maturesOn = const Value.absent(),
+    this.maturesMinor = const Value.absent(),
+    this.paidOutOn = const Value.absent(),
+    this.externalId = const Value.absent(),
+  }) : accountId = Value(accountId),
+       kind = Value(kind),
+       startDate = Value(startDate);
+  static Insertable<AccountPlanRow> custom({
+    Expression<int>? id,
+    Expression<int>? accountId,
+    Expression<String>? kind,
+    Expression<String>? interestMode,
+    Expression<String>? rates,
+    Expression<int>? everyMonths,
+    Expression<int>? interestDay,
+    Expression<DateTime>? nextInterestDate,
+    Expression<DateTime>? interestFrom,
+    Expression<DateTime>? startDate,
+    Expression<int>? startBalanceMinor,
+    Expression<int>? periodsPosted,
+    Expression<int>? yearBaseMinor,
+    Expression<int>? paymentMinor,
+    Expression<int>? paymentDay,
+    Expression<DateTime>? nextPaymentDate,
+    Expression<int>? payFromAccountId,
+    Expression<bool>? autoPay,
+    Expression<bool>? countAsSpending,
+    Expression<int>? spendingCategoryId,
+    Expression<int>? earnedBeforeMinor,
+    Expression<bool>? remindToUpdate,
+    Expression<int>? estimateBps,
+    Expression<int>? paymentEveryMonths,
+    Expression<DateTime>? paymentUntil,
+    Expression<DateTime>? maturesOn,
+    Expression<int>? maturesMinor,
+    Expression<DateTime>? paidOutOn,
+    Expression<String>? externalId,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (accountId != null) 'account_id': accountId,
+      if (kind != null) 'kind': kind,
+      if (interestMode != null) 'interest_mode': interestMode,
+      if (rates != null) 'rates': rates,
+      if (everyMonths != null) 'every_months': everyMonths,
+      if (interestDay != null) 'interest_day': interestDay,
+      if (nextInterestDate != null) 'next_interest_date': nextInterestDate,
+      if (interestFrom != null) 'interest_from': interestFrom,
+      if (startDate != null) 'start_date': startDate,
+      if (startBalanceMinor != null) 'start_balance_minor': startBalanceMinor,
+      if (periodsPosted != null) 'periods_posted': periodsPosted,
+      if (yearBaseMinor != null) 'year_base_minor': yearBaseMinor,
+      if (paymentMinor != null) 'payment_minor': paymentMinor,
+      if (paymentDay != null) 'payment_day': paymentDay,
+      if (nextPaymentDate != null) 'next_payment_date': nextPaymentDate,
+      if (payFromAccountId != null) 'pay_from_account_id': payFromAccountId,
+      if (autoPay != null) 'auto_pay': autoPay,
+      if (countAsSpending != null) 'count_as_spending': countAsSpending,
+      if (spendingCategoryId != null)
+        'spending_category_id': spendingCategoryId,
+      if (earnedBeforeMinor != null) 'earned_before_minor': earnedBeforeMinor,
+      if (remindToUpdate != null) 'remind_to_update': remindToUpdate,
+      if (estimateBps != null) 'estimate_bps': estimateBps,
+      if (paymentEveryMonths != null)
+        'payment_every_months': paymentEveryMonths,
+      if (paymentUntil != null) 'payment_until': paymentUntil,
+      if (maturesOn != null) 'matures_on': maturesOn,
+      if (maturesMinor != null) 'matures_minor': maturesMinor,
+      if (paidOutOn != null) 'paid_out_on': paidOutOn,
+      if (externalId != null) 'external_id': externalId,
+    });
+  }
+
+  AccountPlansCompanion copyWith({
+    Value<int>? id,
+    Value<int>? accountId,
+    Value<PlanKind>? kind,
+    Value<InterestMode>? interestMode,
+    Value<String>? rates,
+    Value<int>? everyMonths,
+    Value<int>? interestDay,
+    Value<DateTime?>? nextInterestDate,
+    Value<DateTime?>? interestFrom,
+    Value<DateTime>? startDate,
+    Value<int>? startBalanceMinor,
+    Value<int>? periodsPosted,
+    Value<int>? yearBaseMinor,
+    Value<int?>? paymentMinor,
+    Value<int>? paymentDay,
+    Value<DateTime?>? nextPaymentDate,
+    Value<int?>? payFromAccountId,
+    Value<bool>? autoPay,
+    Value<bool>? countAsSpending,
+    Value<int?>? spendingCategoryId,
+    Value<int>? earnedBeforeMinor,
+    Value<bool>? remindToUpdate,
+    Value<int?>? estimateBps,
+    Value<int>? paymentEveryMonths,
+    Value<DateTime?>? paymentUntil,
+    Value<DateTime?>? maturesOn,
+    Value<int?>? maturesMinor,
+    Value<DateTime?>? paidOutOn,
+    Value<String?>? externalId,
+  }) {
+    return AccountPlansCompanion(
+      id: id ?? this.id,
+      accountId: accountId ?? this.accountId,
+      kind: kind ?? this.kind,
+      interestMode: interestMode ?? this.interestMode,
+      rates: rates ?? this.rates,
+      everyMonths: everyMonths ?? this.everyMonths,
+      interestDay: interestDay ?? this.interestDay,
+      nextInterestDate: nextInterestDate ?? this.nextInterestDate,
+      interestFrom: interestFrom ?? this.interestFrom,
+      startDate: startDate ?? this.startDate,
+      startBalanceMinor: startBalanceMinor ?? this.startBalanceMinor,
+      periodsPosted: periodsPosted ?? this.periodsPosted,
+      yearBaseMinor: yearBaseMinor ?? this.yearBaseMinor,
+      paymentMinor: paymentMinor ?? this.paymentMinor,
+      paymentDay: paymentDay ?? this.paymentDay,
+      nextPaymentDate: nextPaymentDate ?? this.nextPaymentDate,
+      payFromAccountId: payFromAccountId ?? this.payFromAccountId,
+      autoPay: autoPay ?? this.autoPay,
+      countAsSpending: countAsSpending ?? this.countAsSpending,
+      spendingCategoryId: spendingCategoryId ?? this.spendingCategoryId,
+      earnedBeforeMinor: earnedBeforeMinor ?? this.earnedBeforeMinor,
+      remindToUpdate: remindToUpdate ?? this.remindToUpdate,
+      estimateBps: estimateBps ?? this.estimateBps,
+      paymentEveryMonths: paymentEveryMonths ?? this.paymentEveryMonths,
+      paymentUntil: paymentUntil ?? this.paymentUntil,
+      maturesOn: maturesOn ?? this.maturesOn,
+      maturesMinor: maturesMinor ?? this.maturesMinor,
+      paidOutOn: paidOutOn ?? this.paidOutOn,
+      externalId: externalId ?? this.externalId,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<int>(accountId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $AccountPlansTable.$converterkind.toSql(kind.value),
+      );
+    }
+    if (interestMode.present) {
+      map['interest_mode'] = Variable<String>(
+        $AccountPlansTable.$converterinterestMode.toSql(interestMode.value),
+      );
+    }
+    if (rates.present) {
+      map['rates'] = Variable<String>(rates.value);
+    }
+    if (everyMonths.present) {
+      map['every_months'] = Variable<int>(everyMonths.value);
+    }
+    if (interestDay.present) {
+      map['interest_day'] = Variable<int>(interestDay.value);
+    }
+    if (nextInterestDate.present) {
+      map['next_interest_date'] = Variable<DateTime>(nextInterestDate.value);
+    }
+    if (interestFrom.present) {
+      map['interest_from'] = Variable<DateTime>(interestFrom.value);
+    }
+    if (startDate.present) {
+      map['start_date'] = Variable<DateTime>(startDate.value);
+    }
+    if (startBalanceMinor.present) {
+      map['start_balance_minor'] = Variable<int>(startBalanceMinor.value);
+    }
+    if (periodsPosted.present) {
+      map['periods_posted'] = Variable<int>(periodsPosted.value);
+    }
+    if (yearBaseMinor.present) {
+      map['year_base_minor'] = Variable<int>(yearBaseMinor.value);
+    }
+    if (paymentMinor.present) {
+      map['payment_minor'] = Variable<int>(paymentMinor.value);
+    }
+    if (paymentDay.present) {
+      map['payment_day'] = Variable<int>(paymentDay.value);
+    }
+    if (nextPaymentDate.present) {
+      map['next_payment_date'] = Variable<DateTime>(nextPaymentDate.value);
+    }
+    if (payFromAccountId.present) {
+      map['pay_from_account_id'] = Variable<int>(payFromAccountId.value);
+    }
+    if (autoPay.present) {
+      map['auto_pay'] = Variable<bool>(autoPay.value);
+    }
+    if (countAsSpending.present) {
+      map['count_as_spending'] = Variable<bool>(countAsSpending.value);
+    }
+    if (spendingCategoryId.present) {
+      map['spending_category_id'] = Variable<int>(spendingCategoryId.value);
+    }
+    if (earnedBeforeMinor.present) {
+      map['earned_before_minor'] = Variable<int>(earnedBeforeMinor.value);
+    }
+    if (remindToUpdate.present) {
+      map['remind_to_update'] = Variable<bool>(remindToUpdate.value);
+    }
+    if (estimateBps.present) {
+      map['estimate_bps'] = Variable<int>(estimateBps.value);
+    }
+    if (paymentEveryMonths.present) {
+      map['payment_every_months'] = Variable<int>(paymentEveryMonths.value);
+    }
+    if (paymentUntil.present) {
+      map['payment_until'] = Variable<DateTime>(paymentUntil.value);
+    }
+    if (maturesOn.present) {
+      map['matures_on'] = Variable<DateTime>(maturesOn.value);
+    }
+    if (maturesMinor.present) {
+      map['matures_minor'] = Variable<int>(maturesMinor.value);
+    }
+    if (paidOutOn.present) {
+      map['paid_out_on'] = Variable<DateTime>(paidOutOn.value);
+    }
+    if (externalId.present) {
+      map['external_id'] = Variable<String>(externalId.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountPlansCompanion(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('kind: $kind, ')
+          ..write('interestMode: $interestMode, ')
+          ..write('rates: $rates, ')
+          ..write('everyMonths: $everyMonths, ')
+          ..write('interestDay: $interestDay, ')
+          ..write('nextInterestDate: $nextInterestDate, ')
+          ..write('interestFrom: $interestFrom, ')
+          ..write('startDate: $startDate, ')
+          ..write('startBalanceMinor: $startBalanceMinor, ')
+          ..write('periodsPosted: $periodsPosted, ')
+          ..write('yearBaseMinor: $yearBaseMinor, ')
+          ..write('paymentMinor: $paymentMinor, ')
+          ..write('paymentDay: $paymentDay, ')
+          ..write('nextPaymentDate: $nextPaymentDate, ')
+          ..write('payFromAccountId: $payFromAccountId, ')
+          ..write('autoPay: $autoPay, ')
+          ..write('countAsSpending: $countAsSpending, ')
+          ..write('spendingCategoryId: $spendingCategoryId, ')
+          ..write('earnedBeforeMinor: $earnedBeforeMinor, ')
+          ..write('remindToUpdate: $remindToUpdate, ')
+          ..write('estimateBps: $estimateBps, ')
+          ..write('paymentEveryMonths: $paymentEveryMonths, ')
+          ..write('paymentUntil: $paymentUntil, ')
+          ..write('maturesOn: $maturesOn, ')
+          ..write('maturesMinor: $maturesMinor, ')
+          ..write('paidOutOn: $paidOutOn, ')
+          ..write('externalId: $externalId')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $LedgerEntriesTable extends LedgerEntries
     with TableInfo<$LedgerEntriesTable, LedgerEntryRow> {
   @override
@@ -4370,6 +6376,18 @@ class $LedgerEntriesTable extends LedgerEntries
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _tagIdMeta = const VerificationMeta('tagId');
+  @override
+  late final GeneratedColumn<int> tagId = GeneratedColumn<int>(
+    'tag_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES tags (id)',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4387,6 +6405,7 @@ class $LedgerEntriesTable extends LedgerEntries
     recurrenceEndDate,
     externalId,
     templateOnly,
+    tagId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4500,6 +6519,12 @@ class $LedgerEntriesTable extends LedgerEntries
         ),
       );
     }
+    if (data.containsKey('tag_id')) {
+      context.handle(
+        _tagIdMeta,
+        tagId.isAcceptableOrUnknown(data['tag_id']!, _tagIdMeta),
+      );
+    }
     return context;
   }
 
@@ -4573,6 +6598,10 @@ class $LedgerEntriesTable extends LedgerEntries
         DriftSqlType.bool,
         data['${effectivePrefix}template_only'],
       )!,
+      tagId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tag_id'],
+      ),
     );
   }
 
@@ -4628,6 +6657,10 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
   /// Income's twin of [Expenses.templateOnly] (schema v22) — see that
   /// column's doc comment. Never meaningful on a transfer row.
   final bool templateOnly;
+
+  /// Money that came back for an event, e.g. an insurance claim (schema
+  /// v24). Income only.
+  final int? tagId;
   const LedgerEntryRow({
     required this.id,
     required this.amountMinor,
@@ -4644,6 +6677,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
     this.recurrenceEndDate,
     this.externalId,
     required this.templateOnly,
+    this.tagId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4685,6 +6719,9 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
       map['external_id'] = Variable<String>(externalId);
     }
     map['template_only'] = Variable<bool>(templateOnly);
+    if (!nullToAbsent || tagId != null) {
+      map['tag_id'] = Variable<int>(tagId);
+    }
     return map;
   }
 
@@ -4719,6 +6756,9 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
           ? const Value.absent()
           : Value(externalId),
       templateOnly: Value(templateOnly),
+      tagId: tagId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tagId),
     );
   }
 
@@ -4749,6 +6789,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
       ),
       externalId: serializer.fromJson<String?>(json['externalId']),
       templateOnly: serializer.fromJson<bool>(json['templateOnly']),
+      tagId: serializer.fromJson<int?>(json['tagId']),
     );
   }
   @override
@@ -4774,6 +6815,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
       'recurrenceEndDate': serializer.toJson<DateTime?>(recurrenceEndDate),
       'externalId': serializer.toJson<String?>(externalId),
       'templateOnly': serializer.toJson<bool>(templateOnly),
+      'tagId': serializer.toJson<int?>(tagId),
     };
   }
 
@@ -4793,6 +6835,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
     Value<DateTime?> recurrenceEndDate = const Value.absent(),
     Value<String?> externalId = const Value.absent(),
     bool? templateOnly,
+    Value<int?> tagId = const Value.absent(),
   }) => LedgerEntryRow(
     id: id ?? this.id,
     amountMinor: amountMinor ?? this.amountMinor,
@@ -4813,6 +6856,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
         : this.recurrenceEndDate,
     externalId: externalId.present ? externalId.value : this.externalId,
     templateOnly: templateOnly ?? this.templateOnly,
+    tagId: tagId.present ? tagId.value : this.tagId,
   );
   LedgerEntryRow copyWithCompanion(LedgerEntriesCompanion data) {
     return LedgerEntryRow(
@@ -4849,6 +6893,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
       templateOnly: data.templateOnly.present
           ? data.templateOnly.value
           : this.templateOnly,
+      tagId: data.tagId.present ? data.tagId.value : this.tagId,
     );
   }
 
@@ -4869,7 +6914,8 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
           ..write('nextDueDate: $nextDueDate, ')
           ..write('recurrenceEndDate: $recurrenceEndDate, ')
           ..write('externalId: $externalId, ')
-          ..write('templateOnly: $templateOnly')
+          ..write('templateOnly: $templateOnly, ')
+          ..write('tagId: $tagId')
           ..write(')'))
         .toString();
   }
@@ -4891,6 +6937,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
     recurrenceEndDate,
     externalId,
     templateOnly,
+    tagId,
   );
   @override
   bool operator ==(Object other) =>
@@ -4910,7 +6957,8 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
           other.nextDueDate == this.nextDueDate &&
           other.recurrenceEndDate == this.recurrenceEndDate &&
           other.externalId == this.externalId &&
-          other.templateOnly == this.templateOnly);
+          other.templateOnly == this.templateOnly &&
+          other.tagId == this.tagId);
 }
 
 class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
@@ -4929,6 +6977,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
   final Value<DateTime?> recurrenceEndDate;
   final Value<String?> externalId;
   final Value<bool> templateOnly;
+  final Value<int?> tagId;
   const LedgerEntriesCompanion({
     this.id = const Value.absent(),
     this.amountMinor = const Value.absent(),
@@ -4945,6 +6994,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
     this.recurrenceEndDate = const Value.absent(),
     this.externalId = const Value.absent(),
     this.templateOnly = const Value.absent(),
+    this.tagId = const Value.absent(),
   });
   LedgerEntriesCompanion.insert({
     this.id = const Value.absent(),
@@ -4962,6 +7012,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
     this.recurrenceEndDate = const Value.absent(),
     this.externalId = const Value.absent(),
     this.templateOnly = const Value.absent(),
+    this.tagId = const Value.absent(),
   }) : amountMinor = Value(amountMinor),
        date = Value(date);
   static Insertable<LedgerEntryRow> custom({
@@ -4980,6 +7031,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
     Expression<DateTime>? recurrenceEndDate,
     Expression<String>? externalId,
     Expression<bool>? templateOnly,
+    Expression<int>? tagId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -4997,6 +7049,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
       if (recurrenceEndDate != null) 'recurrence_end_date': recurrenceEndDate,
       if (externalId != null) 'external_id': externalId,
       if (templateOnly != null) 'template_only': templateOnly,
+      if (tagId != null) 'tag_id': tagId,
     });
   }
 
@@ -5016,6 +7069,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
     Value<DateTime?>? recurrenceEndDate,
     Value<String?>? externalId,
     Value<bool>? templateOnly,
+    Value<int?>? tagId,
   }) {
     return LedgerEntriesCompanion(
       id: id ?? this.id,
@@ -5033,6 +7087,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
       recurrenceEndDate: recurrenceEndDate ?? this.recurrenceEndDate,
       externalId: externalId ?? this.externalId,
       templateOnly: templateOnly ?? this.templateOnly,
+      tagId: tagId ?? this.tagId,
     );
   }
 
@@ -5088,6 +7143,9 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
     if (templateOnly.present) {
       map['template_only'] = Variable<bool>(templateOnly.value);
     }
+    if (tagId.present) {
+      map['tag_id'] = Variable<int>(tagId.value);
+    }
     return map;
   }
 
@@ -5108,7 +7166,8 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
           ..write('nextDueDate: $nextDueDate, ')
           ..write('recurrenceEndDate: $recurrenceEndDate, ')
           ..write('externalId: $externalId, ')
-          ..write('templateOnly: $templateOnly')
+          ..write('templateOnly: $templateOnly, ')
+          ..write('tagId: $tagId')
           ..write(')'))
         .toString();
   }
@@ -5196,6 +7255,88 @@ class $SavingsGoalsTable extends SavingsGoals
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _startDateMeta = const VerificationMeta(
+    'startDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startDate = GeneratedColumn<DateTime>(
+    'start_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _endDateMeta = const VerificationMeta(
+    'endDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> endDate = GeneratedColumn<DateTime>(
+    'end_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _toAccountIdMeta = const VerificationMeta(
+    'toAccountId',
+  );
+  @override
+  late final GeneratedColumn<int> toAccountId = GeneratedColumn<int>(
+    'to_account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id)',
+    ),
+  );
+  static const VerificationMeta _repeatsMeta = const VerificationMeta(
+    'repeats',
+  );
+  @override
+  late final GeneratedColumn<bool> repeats = GeneratedColumn<bool>(
+    'repeats',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("repeats" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _achievedAtMeta = const VerificationMeta(
+    'achievedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> achievedAt = GeneratedColumn<DateTime>(
+    'achieved_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<GoalOutcome?, String> outcome =
+      GeneratedColumn<String>(
+        'outcome',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<GoalOutcome?>($SavingsGoalsTable.$converteroutcomen);
+  static const VerificationMeta _carriedFromIdMeta = const VerificationMeta(
+    'carriedFromId',
+  );
+  @override
+  late final GeneratedColumn<int> carriedFromId = GeneratedColumn<int>(
+    'carried_from_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _externalIdMeta = const VerificationMeta(
     'externalId',
   );
@@ -5216,6 +7357,13 @@ class $SavingsGoalsTable extends SavingsGoals
     savedMinor,
     isArchived,
     createdAt,
+    startDate,
+    endDate,
+    toAccountId,
+    repeats,
+    achievedAt,
+    outcome,
+    carriedFromId,
     externalId,
   ];
   @override
@@ -5270,6 +7418,48 @@ class $SavingsGoalsTable extends SavingsGoals
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('start_date')) {
+      context.handle(
+        _startDateMeta,
+        startDate.isAcceptableOrUnknown(data['start_date']!, _startDateMeta),
+      );
+    }
+    if (data.containsKey('end_date')) {
+      context.handle(
+        _endDateMeta,
+        endDate.isAcceptableOrUnknown(data['end_date']!, _endDateMeta),
+      );
+    }
+    if (data.containsKey('to_account_id')) {
+      context.handle(
+        _toAccountIdMeta,
+        toAccountId.isAcceptableOrUnknown(
+          data['to_account_id']!,
+          _toAccountIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('repeats')) {
+      context.handle(
+        _repeatsMeta,
+        repeats.isAcceptableOrUnknown(data['repeats']!, _repeatsMeta),
+      );
+    }
+    if (data.containsKey('achieved_at')) {
+      context.handle(
+        _achievedAtMeta,
+        achievedAt.isAcceptableOrUnknown(data['achieved_at']!, _achievedAtMeta),
+      );
+    }
+    if (data.containsKey('carried_from_id')) {
+      context.handle(
+        _carriedFromIdMeta,
+        carriedFromId.isAcceptableOrUnknown(
+          data['carried_from_id']!,
+          _carriedFromIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('external_id')) {
       context.handle(
         _externalIdMeta,
@@ -5309,6 +7499,36 @@ class $SavingsGoalsTable extends SavingsGoals
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      startDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}start_date'],
+      ),
+      endDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}end_date'],
+      ),
+      toAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}to_account_id'],
+      ),
+      repeats: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}repeats'],
+      )!,
+      achievedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}achieved_at'],
+      ),
+      outcome: $SavingsGoalsTable.$converteroutcomen.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}outcome'],
+        ),
+      ),
+      carriedFromId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}carried_from_id'],
+      ),
       externalId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}external_id'],
@@ -5320,6 +7540,11 @@ class $SavingsGoalsTable extends SavingsGoals
   $SavingsGoalsTable createAlias(String alias) {
     return $SavingsGoalsTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<GoalOutcome, String, String> $converteroutcome =
+      const EnumNameConverter<GoalOutcome>(GoalOutcome.values);
+  static JsonTypeConverter2<GoalOutcome?, String?, String?> $converteroutcomen =
+      JsonTypeConverter2.asNullable($converteroutcome);
 }
 
 class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
@@ -5330,6 +7555,25 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
   final bool isArchived;
   final DateTime createdAt;
 
+  /// The days the goal is for, both inclusive (schema v24). Null on goals
+  /// made before time frames existed.
+  final DateTime? startDate;
+  final DateTime? endDate;
+
+  /// Where the money goes once it is reached, and whether the same goal
+  /// should start again for the next stretch of the same length.
+  final int? toAccountId;
+  final bool repeats;
+
+  /// Set when the money was used, which is what makes a goal achieved — a
+  /// goal that only has enough saved is still waiting to be used.
+  final DateTime? achievedAt;
+  final GoalOutcome? outcome;
+
+  /// The achieved goal this one carries on from. Not a reference: that goal
+  /// may be deleted later, which changes nothing here.
+  final int? carriedFromId;
+
   /// Stable cross-device/cross-backup identity — see `docs/backup-schema.md`.
   final String? externalId;
   const SavingsGoalRow({
@@ -5339,6 +7583,13 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
     required this.savedMinor,
     required this.isArchived,
     required this.createdAt,
+    this.startDate,
+    this.endDate,
+    this.toAccountId,
+    required this.repeats,
+    this.achievedAt,
+    this.outcome,
+    this.carriedFromId,
     this.externalId,
   });
   @override
@@ -5350,6 +7601,27 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
     map['saved_minor'] = Variable<int>(savedMinor);
     map['is_archived'] = Variable<bool>(isArchived);
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || startDate != null) {
+      map['start_date'] = Variable<DateTime>(startDate);
+    }
+    if (!nullToAbsent || endDate != null) {
+      map['end_date'] = Variable<DateTime>(endDate);
+    }
+    if (!nullToAbsent || toAccountId != null) {
+      map['to_account_id'] = Variable<int>(toAccountId);
+    }
+    map['repeats'] = Variable<bool>(repeats);
+    if (!nullToAbsent || achievedAt != null) {
+      map['achieved_at'] = Variable<DateTime>(achievedAt);
+    }
+    if (!nullToAbsent || outcome != null) {
+      map['outcome'] = Variable<String>(
+        $SavingsGoalsTable.$converteroutcomen.toSql(outcome),
+      );
+    }
+    if (!nullToAbsent || carriedFromId != null) {
+      map['carried_from_id'] = Variable<int>(carriedFromId);
+    }
     if (!nullToAbsent || externalId != null) {
       map['external_id'] = Variable<String>(externalId);
     }
@@ -5364,6 +7636,25 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
       savedMinor: Value(savedMinor),
       isArchived: Value(isArchived),
       createdAt: Value(createdAt),
+      startDate: startDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startDate),
+      endDate: endDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endDate),
+      toAccountId: toAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toAccountId),
+      repeats: Value(repeats),
+      achievedAt: achievedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(achievedAt),
+      outcome: outcome == null && nullToAbsent
+          ? const Value.absent()
+          : Value(outcome),
+      carriedFromId: carriedFromId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(carriedFromId),
       externalId: externalId == null && nullToAbsent
           ? const Value.absent()
           : Value(externalId),
@@ -5382,6 +7673,15 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
       savedMinor: serializer.fromJson<int>(json['savedMinor']),
       isArchived: serializer.fromJson<bool>(json['isArchived']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      startDate: serializer.fromJson<DateTime?>(json['startDate']),
+      endDate: serializer.fromJson<DateTime?>(json['endDate']),
+      toAccountId: serializer.fromJson<int?>(json['toAccountId']),
+      repeats: serializer.fromJson<bool>(json['repeats']),
+      achievedAt: serializer.fromJson<DateTime?>(json['achievedAt']),
+      outcome: $SavingsGoalsTable.$converteroutcomen.fromJson(
+        serializer.fromJson<String?>(json['outcome']),
+      ),
+      carriedFromId: serializer.fromJson<int?>(json['carriedFromId']),
       externalId: serializer.fromJson<String?>(json['externalId']),
     );
   }
@@ -5395,6 +7695,15 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
       'savedMinor': serializer.toJson<int>(savedMinor),
       'isArchived': serializer.toJson<bool>(isArchived),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'startDate': serializer.toJson<DateTime?>(startDate),
+      'endDate': serializer.toJson<DateTime?>(endDate),
+      'toAccountId': serializer.toJson<int?>(toAccountId),
+      'repeats': serializer.toJson<bool>(repeats),
+      'achievedAt': serializer.toJson<DateTime?>(achievedAt),
+      'outcome': serializer.toJson<String?>(
+        $SavingsGoalsTable.$converteroutcomen.toJson(outcome),
+      ),
+      'carriedFromId': serializer.toJson<int?>(carriedFromId),
       'externalId': serializer.toJson<String?>(externalId),
     };
   }
@@ -5406,6 +7715,13 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
     int? savedMinor,
     bool? isArchived,
     DateTime? createdAt,
+    Value<DateTime?> startDate = const Value.absent(),
+    Value<DateTime?> endDate = const Value.absent(),
+    Value<int?> toAccountId = const Value.absent(),
+    bool? repeats,
+    Value<DateTime?> achievedAt = const Value.absent(),
+    Value<GoalOutcome?> outcome = const Value.absent(),
+    Value<int?> carriedFromId = const Value.absent(),
     Value<String?> externalId = const Value.absent(),
   }) => SavingsGoalRow(
     id: id ?? this.id,
@@ -5414,6 +7730,15 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
     savedMinor: savedMinor ?? this.savedMinor,
     isArchived: isArchived ?? this.isArchived,
     createdAt: createdAt ?? this.createdAt,
+    startDate: startDate.present ? startDate.value : this.startDate,
+    endDate: endDate.present ? endDate.value : this.endDate,
+    toAccountId: toAccountId.present ? toAccountId.value : this.toAccountId,
+    repeats: repeats ?? this.repeats,
+    achievedAt: achievedAt.present ? achievedAt.value : this.achievedAt,
+    outcome: outcome.present ? outcome.value : this.outcome,
+    carriedFromId: carriedFromId.present
+        ? carriedFromId.value
+        : this.carriedFromId,
     externalId: externalId.present ? externalId.value : this.externalId,
   );
   SavingsGoalRow copyWithCompanion(SavingsGoalsCompanion data) {
@@ -5430,6 +7755,19 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
           ? data.isArchived.value
           : this.isArchived,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      startDate: data.startDate.present ? data.startDate.value : this.startDate,
+      endDate: data.endDate.present ? data.endDate.value : this.endDate,
+      toAccountId: data.toAccountId.present
+          ? data.toAccountId.value
+          : this.toAccountId,
+      repeats: data.repeats.present ? data.repeats.value : this.repeats,
+      achievedAt: data.achievedAt.present
+          ? data.achievedAt.value
+          : this.achievedAt,
+      outcome: data.outcome.present ? data.outcome.value : this.outcome,
+      carriedFromId: data.carriedFromId.present
+          ? data.carriedFromId.value
+          : this.carriedFromId,
       externalId: data.externalId.present
           ? data.externalId.value
           : this.externalId,
@@ -5445,6 +7783,13 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
           ..write('savedMinor: $savedMinor, ')
           ..write('isArchived: $isArchived, ')
           ..write('createdAt: $createdAt, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('toAccountId: $toAccountId, ')
+          ..write('repeats: $repeats, ')
+          ..write('achievedAt: $achievedAt, ')
+          ..write('outcome: $outcome, ')
+          ..write('carriedFromId: $carriedFromId, ')
           ..write('externalId: $externalId')
           ..write(')'))
         .toString();
@@ -5458,6 +7803,13 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
     savedMinor,
     isArchived,
     createdAt,
+    startDate,
+    endDate,
+    toAccountId,
+    repeats,
+    achievedAt,
+    outcome,
+    carriedFromId,
     externalId,
   );
   @override
@@ -5470,6 +7822,13 @@ class SavingsGoalRow extends DataClass implements Insertable<SavingsGoalRow> {
           other.savedMinor == this.savedMinor &&
           other.isArchived == this.isArchived &&
           other.createdAt == this.createdAt &&
+          other.startDate == this.startDate &&
+          other.endDate == this.endDate &&
+          other.toAccountId == this.toAccountId &&
+          other.repeats == this.repeats &&
+          other.achievedAt == this.achievedAt &&
+          other.outcome == this.outcome &&
+          other.carriedFromId == this.carriedFromId &&
           other.externalId == this.externalId);
 }
 
@@ -5480,6 +7839,13 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoalRow> {
   final Value<int> savedMinor;
   final Value<bool> isArchived;
   final Value<DateTime> createdAt;
+  final Value<DateTime?> startDate;
+  final Value<DateTime?> endDate;
+  final Value<int?> toAccountId;
+  final Value<bool> repeats;
+  final Value<DateTime?> achievedAt;
+  final Value<GoalOutcome?> outcome;
+  final Value<int?> carriedFromId;
   final Value<String?> externalId;
   const SavingsGoalsCompanion({
     this.id = const Value.absent(),
@@ -5488,6 +7854,13 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoalRow> {
     this.savedMinor = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.startDate = const Value.absent(),
+    this.endDate = const Value.absent(),
+    this.toAccountId = const Value.absent(),
+    this.repeats = const Value.absent(),
+    this.achievedAt = const Value.absent(),
+    this.outcome = const Value.absent(),
+    this.carriedFromId = const Value.absent(),
     this.externalId = const Value.absent(),
   });
   SavingsGoalsCompanion.insert({
@@ -5497,6 +7870,13 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoalRow> {
     this.savedMinor = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.startDate = const Value.absent(),
+    this.endDate = const Value.absent(),
+    this.toAccountId = const Value.absent(),
+    this.repeats = const Value.absent(),
+    this.achievedAt = const Value.absent(),
+    this.outcome = const Value.absent(),
+    this.carriedFromId = const Value.absent(),
     this.externalId = const Value.absent(),
   }) : name = Value(name),
        targetMinor = Value(targetMinor);
@@ -5507,6 +7887,13 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoalRow> {
     Expression<int>? savedMinor,
     Expression<bool>? isArchived,
     Expression<DateTime>? createdAt,
+    Expression<DateTime>? startDate,
+    Expression<DateTime>? endDate,
+    Expression<int>? toAccountId,
+    Expression<bool>? repeats,
+    Expression<DateTime>? achievedAt,
+    Expression<String>? outcome,
+    Expression<int>? carriedFromId,
     Expression<String>? externalId,
   }) {
     return RawValuesInsertable({
@@ -5516,6 +7903,13 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoalRow> {
       if (savedMinor != null) 'saved_minor': savedMinor,
       if (isArchived != null) 'is_archived': isArchived,
       if (createdAt != null) 'created_at': createdAt,
+      if (startDate != null) 'start_date': startDate,
+      if (endDate != null) 'end_date': endDate,
+      if (toAccountId != null) 'to_account_id': toAccountId,
+      if (repeats != null) 'repeats': repeats,
+      if (achievedAt != null) 'achieved_at': achievedAt,
+      if (outcome != null) 'outcome': outcome,
+      if (carriedFromId != null) 'carried_from_id': carriedFromId,
       if (externalId != null) 'external_id': externalId,
     });
   }
@@ -5527,6 +7921,13 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoalRow> {
     Value<int>? savedMinor,
     Value<bool>? isArchived,
     Value<DateTime>? createdAt,
+    Value<DateTime?>? startDate,
+    Value<DateTime?>? endDate,
+    Value<int?>? toAccountId,
+    Value<bool>? repeats,
+    Value<DateTime?>? achievedAt,
+    Value<GoalOutcome?>? outcome,
+    Value<int?>? carriedFromId,
     Value<String?>? externalId,
   }) {
     return SavingsGoalsCompanion(
@@ -5536,6 +7937,13 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoalRow> {
       savedMinor: savedMinor ?? this.savedMinor,
       isArchived: isArchived ?? this.isArchived,
       createdAt: createdAt ?? this.createdAt,
+      startDate: startDate ?? this.startDate,
+      endDate: endDate ?? this.endDate,
+      toAccountId: toAccountId ?? this.toAccountId,
+      repeats: repeats ?? this.repeats,
+      achievedAt: achievedAt ?? this.achievedAt,
+      outcome: outcome ?? this.outcome,
+      carriedFromId: carriedFromId ?? this.carriedFromId,
       externalId: externalId ?? this.externalId,
     );
   }
@@ -5561,6 +7969,29 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoalRow> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (startDate.present) {
+      map['start_date'] = Variable<DateTime>(startDate.value);
+    }
+    if (endDate.present) {
+      map['end_date'] = Variable<DateTime>(endDate.value);
+    }
+    if (toAccountId.present) {
+      map['to_account_id'] = Variable<int>(toAccountId.value);
+    }
+    if (repeats.present) {
+      map['repeats'] = Variable<bool>(repeats.value);
+    }
+    if (achievedAt.present) {
+      map['achieved_at'] = Variable<DateTime>(achievedAt.value);
+    }
+    if (outcome.present) {
+      map['outcome'] = Variable<String>(
+        $SavingsGoalsTable.$converteroutcomen.toSql(outcome.value),
+      );
+    }
+    if (carriedFromId.present) {
+      map['carried_from_id'] = Variable<int>(carriedFromId.value);
+    }
     if (externalId.present) {
       map['external_id'] = Variable<String>(externalId.value);
     }
@@ -5576,6 +8007,13 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoalRow> {
           ..write('savedMinor: $savedMinor, ')
           ..write('isArchived: $isArchived, ')
           ..write('createdAt: $createdAt, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('toAccountId: $toAccountId, ')
+          ..write('repeats: $repeats, ')
+          ..write('achievedAt: $achievedAt, ')
+          ..write('outcome: $outcome, ')
+          ..write('carriedFromId: $carriedFromId, ')
           ..write('externalId: $externalId')
           ..write(')'))
         .toString();
@@ -5594,6 +8032,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ExpenseReceiptsTable expenseReceipts = $ExpenseReceiptsTable(
     this,
   );
+  late final $AccountPlansTable accountPlans = $AccountPlansTable(this);
   late final $LedgerEntriesTable ledgerEntries = $LedgerEntriesTable(this);
   late final $SavingsGoalsTable savingsGoals = $SavingsGoalsTable(this);
   late final Index idxExpensesDate = Index(
@@ -5628,6 +8067,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     budgets,
     settings,
     expenseReceipts,
+    accountPlans,
     ledgerEntries,
     savingsGoals,
     idxExpensesDate,
@@ -5699,6 +8139,24 @@ final class $$CategoriesTableReferences
     ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_budgetsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$AccountPlansTable, List<AccountPlanRow>>
+  _accountPlansRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.accountPlans,
+    aliasName: 'categories__id__account_plans__spending_category_id',
+  );
+
+  $$AccountPlansTableProcessedTableManager get accountPlansRefs {
+    final manager = $$AccountPlansTableTableManager($_db, $_db.accountPlans)
+        .filter(
+          (f) => f.spendingCategoryId.id.sqlEquals($_itemColumn<int>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(_accountPlansRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -5800,6 +8258,31 @@ class $$CategoriesTableFilterComposer
           }) => $$BudgetsTableFilterComposer(
             $db: $db,
             $table: $db.budgets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> accountPlansRefs(
+    Expression<bool> Function($$AccountPlansTableFilterComposer f) f,
+  ) {
+    final $$AccountPlansTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountPlans,
+      getReferencedColumn: (t) => t.spendingCategoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountPlansTableFilterComposer(
+            $db: $db,
+            $table: $db.accountPlans,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -5958,6 +8441,31 @@ class $$CategoriesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> accountPlansRefs<T extends Object>(
+    Expression<T> Function($$AccountPlansTableAnnotationComposer a) f,
+  ) {
+    final $$AccountPlansTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountPlans,
+      getReferencedColumn: (t) => t.spendingCategoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountPlansTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accountPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CategoriesTableTableManager
@@ -5973,7 +8481,11 @@ class $$CategoriesTableTableManager
           $$CategoriesTableUpdateCompanionBuilder,
           (CategoryRow, $$CategoriesTableReferences),
           CategoryRow,
-          PrefetchHooks Function({bool expensesRefs, bool budgetsRefs})
+          PrefetchHooks Function({
+            bool expensesRefs,
+            bool budgetsRefs,
+            bool accountPlansRefs,
+          })
         > {
   $$CategoriesTableTableManager(_$AppDatabase db, $CategoriesTable table)
     : super(
@@ -6038,58 +8550,89 @@ class $$CategoriesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({expensesRefs = false, budgetsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [
-                if (expensesRefs) db.expenses,
-                if (budgetsRefs) db.budgets,
-              ],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (expensesRefs)
-                    await $_getPrefetchedData<
-                      CategoryRow,
-                      $CategoriesTable,
-                      ExpenseRow
-                    >(
-                      currentTable: table,
-                      referencedTable: $$CategoriesTableReferences
-                          ._expensesRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$CategoriesTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).expensesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.categoryId == item.id),
-                      typedResults: items,
-                    ),
-                  if (budgetsRefs)
-                    await $_getPrefetchedData<
-                      CategoryRow,
-                      $CategoriesTable,
-                      BudgetRow
-                    >(
-                      currentTable: table,
-                      referencedTable: $$CategoriesTableReferences
-                          ._budgetsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$CategoriesTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).budgetsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.categoryId == item.id),
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({
+                expensesRefs = false,
+                budgetsRefs = false,
+                accountPlansRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (expensesRefs) db.expenses,
+                    if (budgetsRefs) db.budgets,
+                    if (accountPlansRefs) db.accountPlans,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (expensesRefs)
+                        await $_getPrefetchedData<
+                          CategoryRow,
+                          $CategoriesTable,
+                          ExpenseRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._expensesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).expensesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.categoryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (budgetsRefs)
+                        await $_getPrefetchedData<
+                          CategoryRow,
+                          $CategoriesTable,
+                          BudgetRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._budgetsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).budgetsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.categoryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (accountPlansRefs)
+                        await $_getPrefetchedData<
+                          CategoryRow,
+                          $CategoriesTable,
+                          AccountPlanRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._accountPlansRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).accountPlansRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.spendingCategoryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -6106,7 +8649,11 @@ typedef $$CategoriesTableProcessedTableManager =
       $$CategoriesTableUpdateCompanionBuilder,
       (CategoryRow, $$CategoriesTableReferences),
       CategoryRow,
-      PrefetchHooks Function({bool expensesRefs, bool budgetsRefs})
+      PrefetchHooks Function({
+        bool expensesRefs,
+        bool budgetsRefs,
+        bool accountPlansRefs,
+      })
     >;
 typedef $$AccountsTableCreateCompanionBuilder =
     AccountsCompanion Function({
@@ -6122,7 +8669,9 @@ typedef $$AccountsTableCreateCompanionBuilder =
       Value<String?> customTypeName,
       Value<String?> customTypeIcon,
       Value<int?> customTypeColorValue,
+      Value<int?> colorValue,
       Value<bool> isFrequent,
+      Value<bool> isInvestment,
       Value<String?> externalId,
     });
 typedef $$AccountsTableUpdateCompanionBuilder =
@@ -6139,7 +8688,9 @@ typedef $$AccountsTableUpdateCompanionBuilder =
       Value<String?> customTypeName,
       Value<String?> customTypeIcon,
       Value<int?> customTypeColorValue,
+      Value<int?> colorValue,
       Value<bool> isFrequent,
+      Value<bool> isInvestment,
       Value<String?> externalId,
     });
 
@@ -6160,6 +8711,78 @@ final class $$AccountsTableReferences
     ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_expensesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ExpensesTable, List<ExpenseRow>>
+  _expensesPaidInTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.expenses,
+    aliasName: 'accounts__id__expenses__to_account_id',
+  );
+
+  $$ExpensesTableProcessedTableManager get expensesPaidIn {
+    final manager = $$ExpensesTableTableManager(
+      $_db,
+      $_db.expenses,
+    ).filter((f) => f.toAccountId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_expensesPaidInTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$AccountPlansTable, List<AccountPlanRow>>
+  _accountPlansRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.accountPlans,
+    aliasName: 'accounts__id__account_plans__account_id',
+  );
+
+  $$AccountPlansTableProcessedTableManager get accountPlansRefs {
+    final manager = $$AccountPlansTableTableManager(
+      $_db,
+      $_db.accountPlans,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_accountPlansRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$AccountPlansTable, List<AccountPlanRow>>
+  _payingPlansTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.accountPlans,
+    aliasName: 'accounts__id__account_plans__pay_from_account_id',
+  );
+
+  $$AccountPlansTableProcessedTableManager get payingPlans {
+    final manager = $$AccountPlansTableTableManager(
+      $_db,
+      $_db.accountPlans,
+    ).filter((f) => f.payFromAccountId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_payingPlansTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SavingsGoalsTable, List<SavingsGoalRow>>
+  _savingsGoalsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.savingsGoals,
+    aliasName: 'accounts__id__savings_goals__to_account_id',
+  );
+
+  $$SavingsGoalsTableProcessedTableManager get savingsGoalsRefs {
+    final manager = $$SavingsGoalsTableTableManager(
+      $_db,
+      $_db.savingsGoals,
+    ).filter((f) => f.toAccountId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_savingsGoalsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -6236,8 +8859,18 @@ class $$AccountsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<bool> get isFrequent => $composableBuilder(
     column: $table.isFrequent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isInvestment => $composableBuilder(
+    column: $table.isInvestment,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6262,6 +8895,106 @@ class $$AccountsTableFilterComposer
           }) => $$ExpensesTableFilterComposer(
             $db: $db,
             $table: $db.expenses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> expensesPaidIn(
+    Expression<bool> Function($$ExpensesTableFilterComposer f) f,
+  ) {
+    final $$ExpensesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.expenses,
+      getReferencedColumn: (t) => t.toAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExpensesTableFilterComposer(
+            $db: $db,
+            $table: $db.expenses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> accountPlansRefs(
+    Expression<bool> Function($$AccountPlansTableFilterComposer f) f,
+  ) {
+    final $$AccountPlansTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountPlans,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountPlansTableFilterComposer(
+            $db: $db,
+            $table: $db.accountPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> payingPlans(
+    Expression<bool> Function($$AccountPlansTableFilterComposer f) f,
+  ) {
+    final $$AccountPlansTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountPlans,
+      getReferencedColumn: (t) => t.payFromAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountPlansTableFilterComposer(
+            $db: $db,
+            $table: $db.accountPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> savingsGoalsRefs(
+    Expression<bool> Function($$SavingsGoalsTableFilterComposer f) f,
+  ) {
+    final $$SavingsGoalsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.savingsGoals,
+      getReferencedColumn: (t) => t.toAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SavingsGoalsTableFilterComposer(
+            $db: $db,
+            $table: $db.savingsGoals,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -6341,8 +9074,18 @@ class $$AccountsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isFrequent => $composableBuilder(
     column: $table.isFrequent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isInvestment => $composableBuilder(
+    column: $table.isInvestment,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -6413,8 +9156,18 @@ class $$AccountsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get isFrequent => $composableBuilder(
     column: $table.isFrequent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isInvestment => $composableBuilder(
+    column: $table.isInvestment,
     builder: (column) => column,
   );
 
@@ -6447,6 +9200,106 @@ class $$AccountsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> expensesPaidIn<T extends Object>(
+    Expression<T> Function($$ExpensesTableAnnotationComposer a) f,
+  ) {
+    final $$ExpensesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.expenses,
+      getReferencedColumn: (t) => t.toAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExpensesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.expenses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> accountPlansRefs<T extends Object>(
+    Expression<T> Function($$AccountPlansTableAnnotationComposer a) f,
+  ) {
+    final $$AccountPlansTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountPlans,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountPlansTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accountPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> payingPlans<T extends Object>(
+    Expression<T> Function($$AccountPlansTableAnnotationComposer a) f,
+  ) {
+    final $$AccountPlansTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountPlans,
+      getReferencedColumn: (t) => t.payFromAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountPlansTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accountPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> savingsGoalsRefs<T extends Object>(
+    Expression<T> Function($$SavingsGoalsTableAnnotationComposer a) f,
+  ) {
+    final $$SavingsGoalsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.savingsGoals,
+      getReferencedColumn: (t) => t.toAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SavingsGoalsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.savingsGoals,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableTableManager
@@ -6462,7 +9315,13 @@ class $$AccountsTableTableManager
           $$AccountsTableUpdateCompanionBuilder,
           (AccountRow, $$AccountsTableReferences),
           AccountRow,
-          PrefetchHooks Function({bool expensesRefs})
+          PrefetchHooks Function({
+            bool expensesRefs,
+            bool expensesPaidIn,
+            bool accountPlansRefs,
+            bool payingPlans,
+            bool savingsGoalsRefs,
+          })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
     : super(
@@ -6489,7 +9348,9 @@ class $$AccountsTableTableManager
                 Value<String?> customTypeName = const Value.absent(),
                 Value<String?> customTypeIcon = const Value.absent(),
                 Value<int?> customTypeColorValue = const Value.absent(),
+                Value<int?> colorValue = const Value.absent(),
                 Value<bool> isFrequent = const Value.absent(),
+                Value<bool> isInvestment = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
               }) => AccountsCompanion(
                 id: id,
@@ -6504,7 +9365,9 @@ class $$AccountsTableTableManager
                 customTypeName: customTypeName,
                 customTypeIcon: customTypeIcon,
                 customTypeColorValue: customTypeColorValue,
+                colorValue: colorValue,
                 isFrequent: isFrequent,
+                isInvestment: isInvestment,
                 externalId: externalId,
               ),
           createCompanionCallback:
@@ -6521,7 +9384,9 @@ class $$AccountsTableTableManager
                 Value<String?> customTypeName = const Value.absent(),
                 Value<String?> customTypeIcon = const Value.absent(),
                 Value<int?> customTypeColorValue = const Value.absent(),
+                Value<int?> colorValue = const Value.absent(),
                 Value<bool> isFrequent = const Value.absent(),
+                Value<bool> isInvestment = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
               }) => AccountsCompanion.insert(
                 id: id,
@@ -6536,7 +9401,9 @@ class $$AccountsTableTableManager
                 customTypeName: customTypeName,
                 customTypeIcon: customTypeIcon,
                 customTypeColorValue: customTypeColorValue,
+                colorValue: colorValue,
                 isFrequent: isFrequent,
+                isInvestment: isInvestment,
                 externalId: externalId,
               ),
           withReferenceMapper: (p0) => p0
@@ -6547,32 +9414,135 @@ class $$AccountsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({expensesRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (expensesRefs) db.expenses],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (expensesRefs)
-                    await $_getPrefetchedData<
-                      AccountRow,
-                      $AccountsTable,
-                      ExpenseRow
-                    >(
-                      currentTable: table,
-                      referencedTable: $$AccountsTableReferences
-                          ._expensesRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$AccountsTableReferences(db, table, p0).expensesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.accountId == item.id),
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({
+                expensesRefs = false,
+                expensesPaidIn = false,
+                accountPlansRefs = false,
+                payingPlans = false,
+                savingsGoalsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (expensesRefs) db.expenses,
+                    if (expensesPaidIn) db.expenses,
+                    if (accountPlansRefs) db.accountPlans,
+                    if (payingPlans) db.accountPlans,
+                    if (savingsGoalsRefs) db.savingsGoals,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (expensesRefs)
+                        await $_getPrefetchedData<
+                          AccountRow,
+                          $AccountsTable,
+                          ExpenseRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._expensesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).expensesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.accountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (expensesPaidIn)
+                        await $_getPrefetchedData<
+                          AccountRow,
+                          $AccountsTable,
+                          ExpenseRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._expensesPaidInTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).expensesPaidIn,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.toAccountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (accountPlansRefs)
+                        await $_getPrefetchedData<
+                          AccountRow,
+                          $AccountsTable,
+                          AccountPlanRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._accountPlansRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).accountPlansRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.accountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (payingPlans)
+                        await $_getPrefetchedData<
+                          AccountRow,
+                          $AccountsTable,
+                          AccountPlanRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._payingPlansTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).payingPlans,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.payFromAccountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (savingsGoalsRefs)
+                        await $_getPrefetchedData<
+                          AccountRow,
+                          $AccountsTable,
+                          SavingsGoalRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._savingsGoalsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).savingsGoalsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.toAccountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -6589,7 +9559,13 @@ typedef $$AccountsTableProcessedTableManager =
       $$AccountsTableUpdateCompanionBuilder,
       (AccountRow, $$AccountsTableReferences),
       AccountRow,
-      PrefetchHooks Function({bool expensesRefs})
+      PrefetchHooks Function({
+        bool expensesRefs,
+        bool expensesPaidIn,
+        bool accountPlansRefs,
+        bool payingPlans,
+        bool savingsGoalsRefs,
+      })
     >;
 typedef $$TagsTableCreateCompanionBuilder =
     TagsCompanion Function({
@@ -6602,6 +9578,9 @@ typedef $$TagsTableCreateCompanionBuilder =
       Value<int?> fxRateMicros,
       Value<DateTime?> tripStartDate,
       Value<DateTime?> tripEndDate,
+      Value<String?> icon,
+      Value<int?> limitMinor,
+      Value<bool> autoTag,
       Value<String?> externalId,
     });
 typedef $$TagsTableUpdateCompanionBuilder =
@@ -6615,6 +9594,9 @@ typedef $$TagsTableUpdateCompanionBuilder =
       Value<int?> fxRateMicros,
       Value<DateTime?> tripStartDate,
       Value<DateTime?> tripEndDate,
+      Value<String?> icon,
+      Value<int?> limitMinor,
+      Value<bool> autoTag,
       Value<String?> externalId,
     });
 
@@ -6635,6 +9617,24 @@ final class $$TagsTableReferences
     ).filter((f) => f.tagId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_expensesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$LedgerEntriesTable, List<LedgerEntryRow>>
+  _ledgerEntriesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.ledgerEntries,
+    aliasName: 'tags__id__ledger_entries__tag_id',
+  );
+
+  $$LedgerEntriesTableProcessedTableManager get ledgerEntriesRefs {
+    final manager = $$LedgerEntriesTableTableManager(
+      $_db,
+      $_db.ledgerEntries,
+    ).filter((f) => f.tagId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_ledgerEntriesRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -6694,6 +9694,21 @@ class $$TagsTableFilterComposer extends Composer<_$AppDatabase, $TagsTable> {
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get icon => $composableBuilder(
+    column: $table.icon,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get limitMinor => $composableBuilder(
+    column: $table.limitMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autoTag => $composableBuilder(
+    column: $table.autoTag,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get externalId => $composableBuilder(
     column: $table.externalId,
     builder: (column) => ColumnFilters(column),
@@ -6715,6 +9730,31 @@ class $$TagsTableFilterComposer extends Composer<_$AppDatabase, $TagsTable> {
           }) => $$ExpensesTableFilterComposer(
             $db: $db,
             $table: $db.expenses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> ledgerEntriesRefs(
+    Expression<bool> Function($$LedgerEntriesTableFilterComposer f) f,
+  ) {
+    final $$LedgerEntriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.ledgerEntries,
+      getReferencedColumn: (t) => t.tagId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LedgerEntriesTableFilterComposer(
+            $db: $db,
+            $table: $db.ledgerEntries,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -6778,6 +9818,21 @@ class $$TagsTableOrderingComposer extends Composer<_$AppDatabase, $TagsTable> {
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get icon => $composableBuilder(
+    column: $table.icon,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get limitMinor => $composableBuilder(
+    column: $table.limitMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get autoTag => $composableBuilder(
+    column: $table.autoTag,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get externalId => $composableBuilder(
     column: $table.externalId,
     builder: (column) => ColumnOrderings(column),
@@ -6832,6 +9887,17 @@ class $$TagsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get icon =>
+      $composableBuilder(column: $table.icon, builder: (column) => column);
+
+  GeneratedColumn<int> get limitMinor => $composableBuilder(
+    column: $table.limitMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get autoTag =>
+      $composableBuilder(column: $table.autoTag, builder: (column) => column);
+
   GeneratedColumn<String> get externalId => $composableBuilder(
     column: $table.externalId,
     builder: (column) => column,
@@ -6861,6 +9927,31 @@ class $$TagsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> ledgerEntriesRefs<T extends Object>(
+    Expression<T> Function($$LedgerEntriesTableAnnotationComposer a) f,
+  ) {
+    final $$LedgerEntriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.ledgerEntries,
+      getReferencedColumn: (t) => t.tagId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LedgerEntriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.ledgerEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$TagsTableTableManager
@@ -6876,7 +9967,7 @@ class $$TagsTableTableManager
           $$TagsTableUpdateCompanionBuilder,
           (TagRow, $$TagsTableReferences),
           TagRow,
-          PrefetchHooks Function({bool expensesRefs})
+          PrefetchHooks Function({bool expensesRefs, bool ledgerEntriesRefs})
         > {
   $$TagsTableTableManager(_$AppDatabase db, $TagsTable table)
     : super(
@@ -6900,6 +9991,9 @@ class $$TagsTableTableManager
                 Value<int?> fxRateMicros = const Value.absent(),
                 Value<DateTime?> tripStartDate = const Value.absent(),
                 Value<DateTime?> tripEndDate = const Value.absent(),
+                Value<String?> icon = const Value.absent(),
+                Value<int?> limitMinor = const Value.absent(),
+                Value<bool> autoTag = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
               }) => TagsCompanion(
                 id: id,
@@ -6911,6 +10005,9 @@ class $$TagsTableTableManager
                 fxRateMicros: fxRateMicros,
                 tripStartDate: tripStartDate,
                 tripEndDate: tripEndDate,
+                icon: icon,
+                limitMinor: limitMinor,
+                autoTag: autoTag,
                 externalId: externalId,
               ),
           createCompanionCallback:
@@ -6924,6 +10021,9 @@ class $$TagsTableTableManager
                 Value<int?> fxRateMicros = const Value.absent(),
                 Value<DateTime?> tripStartDate = const Value.absent(),
                 Value<DateTime?> tripEndDate = const Value.absent(),
+                Value<String?> icon = const Value.absent(),
+                Value<int?> limitMinor = const Value.absent(),
+                Value<bool> autoTag = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
               }) => TagsCompanion.insert(
                 id: id,
@@ -6935,6 +10035,9 @@ class $$TagsTableTableManager
                 fxRateMicros: fxRateMicros,
                 tripStartDate: tripStartDate,
                 tripEndDate: tripEndDate,
+                icon: icon,
+                limitMinor: limitMinor,
+                autoTag: autoTag,
                 externalId: externalId,
               ),
           withReferenceMapper: (p0) => p0
@@ -6943,29 +10046,58 @@ class $$TagsTableTableManager
                     (e.readTable(table), $$TagsTableReferences(db, table, e)),
               )
               .toList(),
-          prefetchHooksCallback: ({expensesRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (expensesRefs) db.expenses],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (expensesRefs)
-                    await $_getPrefetchedData<TagRow, $TagsTable, ExpenseRow>(
-                      currentTable: table,
-                      referencedTable: $$TagsTableReferences._expensesRefsTable(
-                        db,
-                      ),
-                      managerFromTypedResult: (p0) =>
-                          $$TagsTableReferences(db, table, p0).expensesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.tagId == item.id),
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({expensesRefs = false, ledgerEntriesRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (expensesRefs) db.expenses,
+                    if (ledgerEntriesRefs) db.ledgerEntries,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (expensesRefs)
+                        await $_getPrefetchedData<
+                          TagRow,
+                          $TagsTable,
+                          ExpenseRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TagsTableReferences
+                              ._expensesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TagsTableReferences(db, table, p0).expensesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.tagId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (ledgerEntriesRefs)
+                        await $_getPrefetchedData<
+                          TagRow,
+                          $TagsTable,
+                          LedgerEntryRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TagsTableReferences
+                              ._ledgerEntriesRefsTable(db),
+                          managerFromTypedResult: (p0) => $$TagsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).ledgerEntriesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.tagId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -6982,7 +10114,7 @@ typedef $$TagsTableProcessedTableManager =
       $$TagsTableUpdateCompanionBuilder,
       (TagRow, $$TagsTableReferences),
       TagRow,
-      PrefetchHooks Function({bool expensesRefs})
+      PrefetchHooks Function({bool expensesRefs, bool ledgerEntriesRefs})
     >;
 typedef $$ExpensesTableCreateCompanionBuilder =
     ExpensesCompanion Function({
@@ -6997,6 +10129,7 @@ typedef $$ExpensesTableCreateCompanionBuilder =
       Value<Recurrence?> recurrence,
       Value<DateTime?> nextDueDate,
       Value<DateTime?> recurrenceEndDate,
+      Value<int?> toAccountId,
       Value<int?> tagId,
       Value<String?> fxCurrency,
       Value<int?> fxAmountMinor,
@@ -7018,6 +10151,7 @@ typedef $$ExpensesTableUpdateCompanionBuilder =
       Value<Recurrence?> recurrence,
       Value<DateTime?> nextDueDate,
       Value<DateTime?> recurrenceEndDate,
+      Value<int?> toAccountId,
       Value<int?> tagId,
       Value<String?> fxCurrency,
       Value<int?> fxAmountMinor,
@@ -7059,6 +10193,23 @@ final class $$ExpensesTableReferences
       $_db.accounts,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $AccountsTable _toAccountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('expenses__to_account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager? get toAccountId {
+    final $_column = $_itemColumn<int>('to_account_id');
+    if ($_column == null) return null;
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_toAccountIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -7215,6 +10366,29 @@ class $$ExpensesTableFilterComposer
     final $$AccountsTableFilterComposer composer = $composerBuilder(
       composer: this,
       getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableFilterComposer get toAccountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toAccountId,
       referencedTable: $db.accounts,
       getReferencedColumn: (t) => t.id,
       builder:
@@ -7413,6 +10587,29 @@ class $$ExpensesTableOrderingComposer
     return composer;
   }
 
+  $$AccountsTableOrderingComposer get toAccountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   $$TagsTableOrderingComposer get tagId {
     final $$TagsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7558,6 +10755,29 @@ class $$ExpensesTableAnnotationComposer
     return composer;
   }
 
+  $$AccountsTableAnnotationComposer get toAccountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   $$TagsTableAnnotationComposer get tagId {
     final $$TagsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -7623,6 +10843,7 @@ class $$ExpensesTableTableManager
           PrefetchHooks Function({
             bool categoryId,
             bool accountId,
+            bool toAccountId,
             bool tagId,
             bool expenseReceiptsRefs,
           })
@@ -7651,6 +10872,7 @@ class $$ExpensesTableTableManager
                 Value<Recurrence?> recurrence = const Value.absent(),
                 Value<DateTime?> nextDueDate = const Value.absent(),
                 Value<DateTime?> recurrenceEndDate = const Value.absent(),
+                Value<int?> toAccountId = const Value.absent(),
                 Value<int?> tagId = const Value.absent(),
                 Value<String?> fxCurrency = const Value.absent(),
                 Value<int?> fxAmountMinor = const Value.absent(),
@@ -7670,6 +10892,7 @@ class $$ExpensesTableTableManager
                 recurrence: recurrence,
                 nextDueDate: nextDueDate,
                 recurrenceEndDate: recurrenceEndDate,
+                toAccountId: toAccountId,
                 tagId: tagId,
                 fxCurrency: fxCurrency,
                 fxAmountMinor: fxAmountMinor,
@@ -7691,6 +10914,7 @@ class $$ExpensesTableTableManager
                 Value<Recurrence?> recurrence = const Value.absent(),
                 Value<DateTime?> nextDueDate = const Value.absent(),
                 Value<DateTime?> recurrenceEndDate = const Value.absent(),
+                Value<int?> toAccountId = const Value.absent(),
                 Value<int?> tagId = const Value.absent(),
                 Value<String?> fxCurrency = const Value.absent(),
                 Value<int?> fxAmountMinor = const Value.absent(),
@@ -7710,6 +10934,7 @@ class $$ExpensesTableTableManager
                 recurrence: recurrence,
                 nextDueDate: nextDueDate,
                 recurrenceEndDate: recurrenceEndDate,
+                toAccountId: toAccountId,
                 tagId: tagId,
                 fxCurrency: fxCurrency,
                 fxAmountMinor: fxAmountMinor,
@@ -7730,6 +10955,7 @@ class $$ExpensesTableTableManager
               ({
                 categoryId = false,
                 accountId = false,
+                toAccountId = false,
                 tagId = false,
                 expenseReceiptsRefs = false,
               }) {
@@ -7776,6 +11002,19 @@ class $$ExpensesTableTableManager
                                         ._accountIdTable(db),
                                     referencedColumn: $$ExpensesTableReferences
                                         ._accountIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
+                        if (toAccountId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.toAccountId,
+                                    referencedTable: $$ExpensesTableReferences
+                                        ._toAccountIdTable(db),
+                                    referencedColumn: $$ExpensesTableReferences
+                                        ._toAccountIdTable(db)
                                         .id,
                                   )
                                   as T;
@@ -7842,6 +11081,7 @@ typedef $$ExpensesTableProcessedTableManager =
       PrefetchHooks Function({
         bool categoryId,
         bool accountId,
+        bool toAccountId,
         bool tagId,
         bool expenseReceiptsRefs,
       })
@@ -8624,6 +11864,1006 @@ typedef $$ExpenseReceiptsTableProcessedTableManager =
       ExpenseReceiptRow,
       PrefetchHooks Function({bool expenseId})
     >;
+typedef $$AccountPlansTableCreateCompanionBuilder =
+    AccountPlansCompanion Function({
+      Value<int> id,
+      required int accountId,
+      required PlanKind kind,
+      Value<InterestMode> interestMode,
+      Value<String> rates,
+      Value<int> everyMonths,
+      Value<int> interestDay,
+      Value<DateTime?> nextInterestDate,
+      Value<DateTime?> interestFrom,
+      required DateTime startDate,
+      Value<int> startBalanceMinor,
+      Value<int> periodsPosted,
+      Value<int> yearBaseMinor,
+      Value<int?> paymentMinor,
+      Value<int> paymentDay,
+      Value<DateTime?> nextPaymentDate,
+      Value<int?> payFromAccountId,
+      Value<bool> autoPay,
+      Value<bool> countAsSpending,
+      Value<int?> spendingCategoryId,
+      Value<int> earnedBeforeMinor,
+      Value<bool> remindToUpdate,
+      Value<int?> estimateBps,
+      Value<int> paymentEveryMonths,
+      Value<DateTime?> paymentUntil,
+      Value<DateTime?> maturesOn,
+      Value<int?> maturesMinor,
+      Value<DateTime?> paidOutOn,
+      Value<String?> externalId,
+    });
+typedef $$AccountPlansTableUpdateCompanionBuilder =
+    AccountPlansCompanion Function({
+      Value<int> id,
+      Value<int> accountId,
+      Value<PlanKind> kind,
+      Value<InterestMode> interestMode,
+      Value<String> rates,
+      Value<int> everyMonths,
+      Value<int> interestDay,
+      Value<DateTime?> nextInterestDate,
+      Value<DateTime?> interestFrom,
+      Value<DateTime> startDate,
+      Value<int> startBalanceMinor,
+      Value<int> periodsPosted,
+      Value<int> yearBaseMinor,
+      Value<int?> paymentMinor,
+      Value<int> paymentDay,
+      Value<DateTime?> nextPaymentDate,
+      Value<int?> payFromAccountId,
+      Value<bool> autoPay,
+      Value<bool> countAsSpending,
+      Value<int?> spendingCategoryId,
+      Value<int> earnedBeforeMinor,
+      Value<bool> remindToUpdate,
+      Value<int?> estimateBps,
+      Value<int> paymentEveryMonths,
+      Value<DateTime?> paymentUntil,
+      Value<DateTime?> maturesOn,
+      Value<int?> maturesMinor,
+      Value<DateTime?> paidOutOn,
+      Value<String?> externalId,
+    });
+
+final class $$AccountPlansTableReferences
+    extends BaseReferences<_$AppDatabase, $AccountPlansTable, AccountPlanRow> {
+  $$AccountPlansTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('account_plans__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<int>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $AccountsTable _payFromAccountIdTable(_$AppDatabase db) => db.accounts
+      .createAlias('account_plans__pay_from_account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager? get payFromAccountId {
+    final $_column = $_itemColumn<int>('pay_from_account_id');
+    if ($_column == null) return null;
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_payFromAccountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CategoriesTable _spendingCategoryIdTable(_$AppDatabase db) => db
+      .categories
+      .createAlias('account_plans__spending_category_id__categories__id');
+
+  $$CategoriesTableProcessedTableManager? get spendingCategoryId {
+    final $_column = $_itemColumn<int>('spending_category_id');
+    if ($_column == null) return null;
+    final manager = $$CategoriesTableTableManager(
+      $_db,
+      $_db.categories,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_spendingCategoryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AccountPlansTableFilterComposer
+    extends Composer<_$AppDatabase, $AccountPlansTable> {
+  $$AccountPlansTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<PlanKind, PlanKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnWithTypeConverterFilters<InterestMode, InterestMode, String>
+  get interestMode => $composableBuilder(
+    column: $table.interestMode,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get rates => $composableBuilder(
+    column: $table.rates,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get everyMonths => $composableBuilder(
+    column: $table.everyMonths,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get interestDay => $composableBuilder(
+    column: $table.interestDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get nextInterestDate => $composableBuilder(
+    column: $table.nextInterestDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get interestFrom => $composableBuilder(
+    column: $table.interestFrom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get startBalanceMinor => $composableBuilder(
+    column: $table.startBalanceMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get periodsPosted => $composableBuilder(
+    column: $table.periodsPosted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get yearBaseMinor => $composableBuilder(
+    column: $table.yearBaseMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get paymentMinor => $composableBuilder(
+    column: $table.paymentMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get paymentDay => $composableBuilder(
+    column: $table.paymentDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get nextPaymentDate => $composableBuilder(
+    column: $table.nextPaymentDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autoPay => $composableBuilder(
+    column: $table.autoPay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get countAsSpending => $composableBuilder(
+    column: $table.countAsSpending,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get earnedBeforeMinor => $composableBuilder(
+    column: $table.earnedBeforeMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get remindToUpdate => $composableBuilder(
+    column: $table.remindToUpdate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get estimateBps => $composableBuilder(
+    column: $table.estimateBps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get paymentEveryMonths => $composableBuilder(
+    column: $table.paymentEveryMonths,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get paymentUntil => $composableBuilder(
+    column: $table.paymentUntil,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get maturesOn => $composableBuilder(
+    column: $table.maturesOn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maturesMinor => $composableBuilder(
+    column: $table.maturesMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get paidOutOn => $composableBuilder(
+    column: $table.paidOutOn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get externalId => $composableBuilder(
+    column: $table.externalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableFilterComposer get payFromAccountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.payFromAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableFilterComposer get spendingCategoryId {
+    final $$CategoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.spendingCategoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountPlansTableOrderingComposer
+    extends Composer<_$AppDatabase, $AccountPlansTable> {
+  $$AccountPlansTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get interestMode => $composableBuilder(
+    column: $table.interestMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rates => $composableBuilder(
+    column: $table.rates,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get everyMonths => $composableBuilder(
+    column: $table.everyMonths,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get interestDay => $composableBuilder(
+    column: $table.interestDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get nextInterestDate => $composableBuilder(
+    column: $table.nextInterestDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get interestFrom => $composableBuilder(
+    column: $table.interestFrom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get startBalanceMinor => $composableBuilder(
+    column: $table.startBalanceMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get periodsPosted => $composableBuilder(
+    column: $table.periodsPosted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get yearBaseMinor => $composableBuilder(
+    column: $table.yearBaseMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get paymentMinor => $composableBuilder(
+    column: $table.paymentMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get paymentDay => $composableBuilder(
+    column: $table.paymentDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get nextPaymentDate => $composableBuilder(
+    column: $table.nextPaymentDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get autoPay => $composableBuilder(
+    column: $table.autoPay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get countAsSpending => $composableBuilder(
+    column: $table.countAsSpending,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get earnedBeforeMinor => $composableBuilder(
+    column: $table.earnedBeforeMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get remindToUpdate => $composableBuilder(
+    column: $table.remindToUpdate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get estimateBps => $composableBuilder(
+    column: $table.estimateBps,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get paymentEveryMonths => $composableBuilder(
+    column: $table.paymentEveryMonths,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get paymentUntil => $composableBuilder(
+    column: $table.paymentUntil,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get maturesOn => $composableBuilder(
+    column: $table.maturesOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maturesMinor => $composableBuilder(
+    column: $table.maturesMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get paidOutOn => $composableBuilder(
+    column: $table.paidOutOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get externalId => $composableBuilder(
+    column: $table.externalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableOrderingComposer get payFromAccountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.payFromAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableOrderingComposer get spendingCategoryId {
+    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.spendingCategoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableOrderingComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountPlansTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AccountPlansTable> {
+  $$AccountPlansTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<PlanKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<InterestMode, String> get interestMode =>
+      $composableBuilder(
+        column: $table.interestMode,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<String> get rates =>
+      $composableBuilder(column: $table.rates, builder: (column) => column);
+
+  GeneratedColumn<int> get everyMonths => $composableBuilder(
+    column: $table.everyMonths,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get interestDay => $composableBuilder(
+    column: $table.interestDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get nextInterestDate => $composableBuilder(
+    column: $table.nextInterestDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get interestFrom => $composableBuilder(
+    column: $table.interestFrom,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get startDate =>
+      $composableBuilder(column: $table.startDate, builder: (column) => column);
+
+  GeneratedColumn<int> get startBalanceMinor => $composableBuilder(
+    column: $table.startBalanceMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get periodsPosted => $composableBuilder(
+    column: $table.periodsPosted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get yearBaseMinor => $composableBuilder(
+    column: $table.yearBaseMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get paymentMinor => $composableBuilder(
+    column: $table.paymentMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get paymentDay => $composableBuilder(
+    column: $table.paymentDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get nextPaymentDate => $composableBuilder(
+    column: $table.nextPaymentDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get autoPay =>
+      $composableBuilder(column: $table.autoPay, builder: (column) => column);
+
+  GeneratedColumn<bool> get countAsSpending => $composableBuilder(
+    column: $table.countAsSpending,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get earnedBeforeMinor => $composableBuilder(
+    column: $table.earnedBeforeMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get remindToUpdate => $composableBuilder(
+    column: $table.remindToUpdate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get estimateBps => $composableBuilder(
+    column: $table.estimateBps,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get paymentEveryMonths => $composableBuilder(
+    column: $table.paymentEveryMonths,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get paymentUntil => $composableBuilder(
+    column: $table.paymentUntil,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get maturesOn =>
+      $composableBuilder(column: $table.maturesOn, builder: (column) => column);
+
+  GeneratedColumn<int> get maturesMinor => $composableBuilder(
+    column: $table.maturesMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get paidOutOn =>
+      $composableBuilder(column: $table.paidOutOn, builder: (column) => column);
+
+  GeneratedColumn<String> get externalId => $composableBuilder(
+    column: $table.externalId,
+    builder: (column) => column,
+  );
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableAnnotationComposer get payFromAccountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.payFromAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableAnnotationComposer get spendingCategoryId {
+    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.spendingCategoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountPlansTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AccountPlansTable,
+          AccountPlanRow,
+          $$AccountPlansTableFilterComposer,
+          $$AccountPlansTableOrderingComposer,
+          $$AccountPlansTableAnnotationComposer,
+          $$AccountPlansTableCreateCompanionBuilder,
+          $$AccountPlansTableUpdateCompanionBuilder,
+          (AccountPlanRow, $$AccountPlansTableReferences),
+          AccountPlanRow,
+          PrefetchHooks Function({
+            bool accountId,
+            bool payFromAccountId,
+            bool spendingCategoryId,
+          })
+        > {
+  $$AccountPlansTableTableManager(_$AppDatabase db, $AccountPlansTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AccountPlansTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AccountPlansTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AccountPlansTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> accountId = const Value.absent(),
+                Value<PlanKind> kind = const Value.absent(),
+                Value<InterestMode> interestMode = const Value.absent(),
+                Value<String> rates = const Value.absent(),
+                Value<int> everyMonths = const Value.absent(),
+                Value<int> interestDay = const Value.absent(),
+                Value<DateTime?> nextInterestDate = const Value.absent(),
+                Value<DateTime?> interestFrom = const Value.absent(),
+                Value<DateTime> startDate = const Value.absent(),
+                Value<int> startBalanceMinor = const Value.absent(),
+                Value<int> periodsPosted = const Value.absent(),
+                Value<int> yearBaseMinor = const Value.absent(),
+                Value<int?> paymentMinor = const Value.absent(),
+                Value<int> paymentDay = const Value.absent(),
+                Value<DateTime?> nextPaymentDate = const Value.absent(),
+                Value<int?> payFromAccountId = const Value.absent(),
+                Value<bool> autoPay = const Value.absent(),
+                Value<bool> countAsSpending = const Value.absent(),
+                Value<int?> spendingCategoryId = const Value.absent(),
+                Value<int> earnedBeforeMinor = const Value.absent(),
+                Value<bool> remindToUpdate = const Value.absent(),
+                Value<int?> estimateBps = const Value.absent(),
+                Value<int> paymentEveryMonths = const Value.absent(),
+                Value<DateTime?> paymentUntil = const Value.absent(),
+                Value<DateTime?> maturesOn = const Value.absent(),
+                Value<int?> maturesMinor = const Value.absent(),
+                Value<DateTime?> paidOutOn = const Value.absent(),
+                Value<String?> externalId = const Value.absent(),
+              }) => AccountPlansCompanion(
+                id: id,
+                accountId: accountId,
+                kind: kind,
+                interestMode: interestMode,
+                rates: rates,
+                everyMonths: everyMonths,
+                interestDay: interestDay,
+                nextInterestDate: nextInterestDate,
+                interestFrom: interestFrom,
+                startDate: startDate,
+                startBalanceMinor: startBalanceMinor,
+                periodsPosted: periodsPosted,
+                yearBaseMinor: yearBaseMinor,
+                paymentMinor: paymentMinor,
+                paymentDay: paymentDay,
+                nextPaymentDate: nextPaymentDate,
+                payFromAccountId: payFromAccountId,
+                autoPay: autoPay,
+                countAsSpending: countAsSpending,
+                spendingCategoryId: spendingCategoryId,
+                earnedBeforeMinor: earnedBeforeMinor,
+                remindToUpdate: remindToUpdate,
+                estimateBps: estimateBps,
+                paymentEveryMonths: paymentEveryMonths,
+                paymentUntil: paymentUntil,
+                maturesOn: maturesOn,
+                maturesMinor: maturesMinor,
+                paidOutOn: paidOutOn,
+                externalId: externalId,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int accountId,
+                required PlanKind kind,
+                Value<InterestMode> interestMode = const Value.absent(),
+                Value<String> rates = const Value.absent(),
+                Value<int> everyMonths = const Value.absent(),
+                Value<int> interestDay = const Value.absent(),
+                Value<DateTime?> nextInterestDate = const Value.absent(),
+                Value<DateTime?> interestFrom = const Value.absent(),
+                required DateTime startDate,
+                Value<int> startBalanceMinor = const Value.absent(),
+                Value<int> periodsPosted = const Value.absent(),
+                Value<int> yearBaseMinor = const Value.absent(),
+                Value<int?> paymentMinor = const Value.absent(),
+                Value<int> paymentDay = const Value.absent(),
+                Value<DateTime?> nextPaymentDate = const Value.absent(),
+                Value<int?> payFromAccountId = const Value.absent(),
+                Value<bool> autoPay = const Value.absent(),
+                Value<bool> countAsSpending = const Value.absent(),
+                Value<int?> spendingCategoryId = const Value.absent(),
+                Value<int> earnedBeforeMinor = const Value.absent(),
+                Value<bool> remindToUpdate = const Value.absent(),
+                Value<int?> estimateBps = const Value.absent(),
+                Value<int> paymentEveryMonths = const Value.absent(),
+                Value<DateTime?> paymentUntil = const Value.absent(),
+                Value<DateTime?> maturesOn = const Value.absent(),
+                Value<int?> maturesMinor = const Value.absent(),
+                Value<DateTime?> paidOutOn = const Value.absent(),
+                Value<String?> externalId = const Value.absent(),
+              }) => AccountPlansCompanion.insert(
+                id: id,
+                accountId: accountId,
+                kind: kind,
+                interestMode: interestMode,
+                rates: rates,
+                everyMonths: everyMonths,
+                interestDay: interestDay,
+                nextInterestDate: nextInterestDate,
+                interestFrom: interestFrom,
+                startDate: startDate,
+                startBalanceMinor: startBalanceMinor,
+                periodsPosted: periodsPosted,
+                yearBaseMinor: yearBaseMinor,
+                paymentMinor: paymentMinor,
+                paymentDay: paymentDay,
+                nextPaymentDate: nextPaymentDate,
+                payFromAccountId: payFromAccountId,
+                autoPay: autoPay,
+                countAsSpending: countAsSpending,
+                spendingCategoryId: spendingCategoryId,
+                earnedBeforeMinor: earnedBeforeMinor,
+                remindToUpdate: remindToUpdate,
+                estimateBps: estimateBps,
+                paymentEveryMonths: paymentEveryMonths,
+                paymentUntil: paymentUntil,
+                maturesOn: maturesOn,
+                maturesMinor: maturesMinor,
+                paidOutOn: paidOutOn,
+                externalId: externalId,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$AccountPlansTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                accountId = false,
+                payFromAccountId = false,
+                spendingCategoryId = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (accountId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.accountId,
+                                    referencedTable:
+                                        $$AccountPlansTableReferences
+                                            ._accountIdTable(db),
+                                    referencedColumn:
+                                        $$AccountPlansTableReferences
+                                            ._accountIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (payFromAccountId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.payFromAccountId,
+                                    referencedTable:
+                                        $$AccountPlansTableReferences
+                                            ._payFromAccountIdTable(db),
+                                    referencedColumn:
+                                        $$AccountPlansTableReferences
+                                            ._payFromAccountIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (spendingCategoryId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.spendingCategoryId,
+                                    referencedTable:
+                                        $$AccountPlansTableReferences
+                                            ._spendingCategoryIdTable(db),
+                                    referencedColumn:
+                                        $$AccountPlansTableReferences
+                                            ._spendingCategoryIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$AccountPlansTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AccountPlansTable,
+      AccountPlanRow,
+      $$AccountPlansTableFilterComposer,
+      $$AccountPlansTableOrderingComposer,
+      $$AccountPlansTableAnnotationComposer,
+      $$AccountPlansTableCreateCompanionBuilder,
+      $$AccountPlansTableUpdateCompanionBuilder,
+      (AccountPlanRow, $$AccountPlansTableReferences),
+      AccountPlanRow,
+      PrefetchHooks Function({
+        bool accountId,
+        bool payFromAccountId,
+        bool spendingCategoryId,
+      })
+    >;
 typedef $$LedgerEntriesTableCreateCompanionBuilder =
     LedgerEntriesCompanion Function({
       Value<int> id,
@@ -8641,6 +12881,7 @@ typedef $$LedgerEntriesTableCreateCompanionBuilder =
       Value<DateTime?> recurrenceEndDate,
       Value<String?> externalId,
       Value<bool> templateOnly,
+      Value<int?> tagId,
     });
 typedef $$LedgerEntriesTableUpdateCompanionBuilder =
     LedgerEntriesCompanion Function({
@@ -8659,6 +12900,7 @@ typedef $$LedgerEntriesTableUpdateCompanionBuilder =
       Value<DateTime?> recurrenceEndDate,
       Value<String?> externalId,
       Value<bool> templateOnly,
+      Value<int?> tagId,
     });
 
 final class $$LedgerEntriesTableReferences
@@ -8697,6 +12939,23 @@ final class $$LedgerEntriesTableReferences
       $_db.accounts,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_counterAccountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $TagsTable _tagIdTable(_$AppDatabase db) =>
+      db.tags.createAlias('ledger_entries__tag_id__tags__id');
+
+  $$TagsTableProcessedTableManager? get tagId {
+    final $_column = $_itemColumn<int>('tag_id');
+    if ($_column == null) return null;
+    final manager = $$TagsTableTableManager(
+      $_db,
+      $_db.tags,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_tagIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -8817,6 +13076,29 @@ class $$LedgerEntriesTableFilterComposer
           }) => $$AccountsTableFilterComposer(
             $db: $db,
             $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TagsTableFilterComposer get tagId {
+    final $$TagsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.tagId,
+      referencedTable: $db.tags,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TagsTableFilterComposer(
+            $db: $db,
+            $table: $db.tags,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -8946,6 +13228,29 @@ class $$LedgerEntriesTableOrderingComposer
     );
     return composer;
   }
+
+  $$TagsTableOrderingComposer get tagId {
+    final $$TagsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.tagId,
+      referencedTable: $db.tags,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TagsTableOrderingComposer(
+            $db: $db,
+            $table: $db.tags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$LedgerEntriesTableAnnotationComposer
@@ -9058,6 +13363,29 @@ class $$LedgerEntriesTableAnnotationComposer
     );
     return composer;
   }
+
+  $$TagsTableAnnotationComposer get tagId {
+    final $$TagsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.tagId,
+      referencedTable: $db.tags,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TagsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.tags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$LedgerEntriesTableTableManager
@@ -9073,7 +13401,11 @@ class $$LedgerEntriesTableTableManager
           $$LedgerEntriesTableUpdateCompanionBuilder,
           (LedgerEntryRow, $$LedgerEntriesTableReferences),
           LedgerEntryRow,
-          PrefetchHooks Function({bool accountId, bool counterAccountId})
+          PrefetchHooks Function({
+            bool accountId,
+            bool counterAccountId,
+            bool tagId,
+          })
         > {
   $$LedgerEntriesTableTableManager(_$AppDatabase db, $LedgerEntriesTable table)
     : super(
@@ -9103,6 +13435,7 @@ class $$LedgerEntriesTableTableManager
                 Value<DateTime?> recurrenceEndDate = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
                 Value<bool> templateOnly = const Value.absent(),
+                Value<int?> tagId = const Value.absent(),
               }) => LedgerEntriesCompanion(
                 id: id,
                 amountMinor: amountMinor,
@@ -9119,6 +13452,7 @@ class $$LedgerEntriesTableTableManager
                 recurrenceEndDate: recurrenceEndDate,
                 externalId: externalId,
                 templateOnly: templateOnly,
+                tagId: tagId,
               ),
           createCompanionCallback:
               ({
@@ -9137,6 +13471,7 @@ class $$LedgerEntriesTableTableManager
                 Value<DateTime?> recurrenceEndDate = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
                 Value<bool> templateOnly = const Value.absent(),
+                Value<int?> tagId = const Value.absent(),
               }) => LedgerEntriesCompanion.insert(
                 id: id,
                 amountMinor: amountMinor,
@@ -9153,6 +13488,7 @@ class $$LedgerEntriesTableTableManager
                 recurrenceEndDate: recurrenceEndDate,
                 externalId: externalId,
                 templateOnly: templateOnly,
+                tagId: tagId,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -9163,7 +13499,7 @@ class $$LedgerEntriesTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({accountId = false, counterAccountId = false}) {
+              ({accountId = false, counterAccountId = false, tagId = false}) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [],
@@ -9213,6 +13549,21 @@ class $$LedgerEntriesTableTableManager
                                   )
                                   as T;
                         }
+                        if (tagId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.tagId,
+                                    referencedTable:
+                                        $$LedgerEntriesTableReferences
+                                            ._tagIdTable(db),
+                                    referencedColumn:
+                                        $$LedgerEntriesTableReferences
+                                            ._tagIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
 
                         return state;
                       },
@@ -9237,7 +13588,11 @@ typedef $$LedgerEntriesTableProcessedTableManager =
       $$LedgerEntriesTableUpdateCompanionBuilder,
       (LedgerEntryRow, $$LedgerEntriesTableReferences),
       LedgerEntryRow,
-      PrefetchHooks Function({bool accountId, bool counterAccountId})
+      PrefetchHooks Function({
+        bool accountId,
+        bool counterAccountId,
+        bool tagId,
+      })
     >;
 typedef $$SavingsGoalsTableCreateCompanionBuilder =
     SavingsGoalsCompanion Function({
@@ -9247,6 +13602,13 @@ typedef $$SavingsGoalsTableCreateCompanionBuilder =
       Value<int> savedMinor,
       Value<bool> isArchived,
       Value<DateTime> createdAt,
+      Value<DateTime?> startDate,
+      Value<DateTime?> endDate,
+      Value<int?> toAccountId,
+      Value<bool> repeats,
+      Value<DateTime?> achievedAt,
+      Value<GoalOutcome?> outcome,
+      Value<int?> carriedFromId,
       Value<String?> externalId,
     });
 typedef $$SavingsGoalsTableUpdateCompanionBuilder =
@@ -9257,8 +13619,37 @@ typedef $$SavingsGoalsTableUpdateCompanionBuilder =
       Value<int> savedMinor,
       Value<bool> isArchived,
       Value<DateTime> createdAt,
+      Value<DateTime?> startDate,
+      Value<DateTime?> endDate,
+      Value<int?> toAccountId,
+      Value<bool> repeats,
+      Value<DateTime?> achievedAt,
+      Value<GoalOutcome?> outcome,
+      Value<int?> carriedFromId,
       Value<String?> externalId,
     });
+
+final class $$SavingsGoalsTableReferences
+    extends BaseReferences<_$AppDatabase, $SavingsGoalsTable, SavingsGoalRow> {
+  $$SavingsGoalsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $AccountsTable _toAccountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('savings_goals__to_account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager? get toAccountId {
+    final $_column = $_itemColumn<int>('to_account_id');
+    if ($_column == null) return null;
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_toAccountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
 
 class $$SavingsGoalsTableFilterComposer
     extends Composer<_$AppDatabase, $SavingsGoalsTable> {
@@ -9299,10 +13690,64 @@ class $$SavingsGoalsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get endDate => $composableBuilder(
+    column: $table.endDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get repeats => $composableBuilder(
+    column: $table.repeats,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get achievedAt => $composableBuilder(
+    column: $table.achievedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<GoalOutcome?, GoalOutcome, String>
+  get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get carriedFromId => $composableBuilder(
+    column: $table.carriedFromId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get externalId => $composableBuilder(
     column: $table.externalId,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$AccountsTableFilterComposer get toAccountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SavingsGoalsTableOrderingComposer
@@ -9344,10 +13789,63 @@ class $$SavingsGoalsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get endDate => $composableBuilder(
+    column: $table.endDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get repeats => $composableBuilder(
+    column: $table.repeats,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get achievedAt => $composableBuilder(
+    column: $table.achievedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get carriedFromId => $composableBuilder(
+    column: $table.carriedFromId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get externalId => $composableBuilder(
     column: $table.externalId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$AccountsTableOrderingComposer get toAccountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SavingsGoalsTableAnnotationComposer
@@ -9383,10 +13881,55 @@ class $$SavingsGoalsTableAnnotationComposer
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
+  GeneratedColumn<DateTime> get startDate =>
+      $composableBuilder(column: $table.startDate, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get endDate =>
+      $composableBuilder(column: $table.endDate, builder: (column) => column);
+
+  GeneratedColumn<bool> get repeats =>
+      $composableBuilder(column: $table.repeats, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get achievedAt => $composableBuilder(
+    column: $table.achievedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<GoalOutcome?, String> get outcome =>
+      $composableBuilder(column: $table.outcome, builder: (column) => column);
+
+  GeneratedColumn<int> get carriedFromId => $composableBuilder(
+    column: $table.carriedFromId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get externalId => $composableBuilder(
     column: $table.externalId,
     builder: (column) => column,
   );
+
+  $$AccountsTableAnnotationComposer get toAccountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SavingsGoalsTableTableManager
@@ -9400,12 +13943,9 @@ class $$SavingsGoalsTableTableManager
           $$SavingsGoalsTableAnnotationComposer,
           $$SavingsGoalsTableCreateCompanionBuilder,
           $$SavingsGoalsTableUpdateCompanionBuilder,
-          (
-            SavingsGoalRow,
-            BaseReferences<_$AppDatabase, $SavingsGoalsTable, SavingsGoalRow>,
-          ),
+          (SavingsGoalRow, $$SavingsGoalsTableReferences),
           SavingsGoalRow,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool toAccountId})
         > {
   $$SavingsGoalsTableTableManager(_$AppDatabase db, $SavingsGoalsTable table)
     : super(
@@ -9426,6 +13966,13 @@ class $$SavingsGoalsTableTableManager
                 Value<int> savedMinor = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> startDate = const Value.absent(),
+                Value<DateTime?> endDate = const Value.absent(),
+                Value<int?> toAccountId = const Value.absent(),
+                Value<bool> repeats = const Value.absent(),
+                Value<DateTime?> achievedAt = const Value.absent(),
+                Value<GoalOutcome?> outcome = const Value.absent(),
+                Value<int?> carriedFromId = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
               }) => SavingsGoalsCompanion(
                 id: id,
@@ -9434,6 +13981,13 @@ class $$SavingsGoalsTableTableManager
                 savedMinor: savedMinor,
                 isArchived: isArchived,
                 createdAt: createdAt,
+                startDate: startDate,
+                endDate: endDate,
+                toAccountId: toAccountId,
+                repeats: repeats,
+                achievedAt: achievedAt,
+                outcome: outcome,
+                carriedFromId: carriedFromId,
                 externalId: externalId,
               ),
           createCompanionCallback:
@@ -9444,6 +13998,13 @@ class $$SavingsGoalsTableTableManager
                 Value<int> savedMinor = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> startDate = const Value.absent(),
+                Value<DateTime?> endDate = const Value.absent(),
+                Value<int?> toAccountId = const Value.absent(),
+                Value<bool> repeats = const Value.absent(),
+                Value<DateTime?> achievedAt = const Value.absent(),
+                Value<GoalOutcome?> outcome = const Value.absent(),
+                Value<int?> carriedFromId = const Value.absent(),
                 Value<String?> externalId = const Value.absent(),
               }) => SavingsGoalsCompanion.insert(
                 id: id,
@@ -9452,12 +14013,64 @@ class $$SavingsGoalsTableTableManager
                 savedMinor: savedMinor,
                 isArchived: isArchived,
                 createdAt: createdAt,
+                startDate: startDate,
+                endDate: endDate,
+                toAccountId: toAccountId,
+                repeats: repeats,
+                achievedAt: achievedAt,
+                outcome: outcome,
+                carriedFromId: carriedFromId,
                 externalId: externalId,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$SavingsGoalsTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({toAccountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (toAccountId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.toAccountId,
+                                referencedTable: $$SavingsGoalsTableReferences
+                                    ._toAccountIdTable(db),
+                                referencedColumn: $$SavingsGoalsTableReferences
+                                    ._toAccountIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ),
       );
 }
@@ -9472,12 +14085,9 @@ typedef $$SavingsGoalsTableProcessedTableManager =
       $$SavingsGoalsTableAnnotationComposer,
       $$SavingsGoalsTableCreateCompanionBuilder,
       $$SavingsGoalsTableUpdateCompanionBuilder,
-      (
-        SavingsGoalRow,
-        BaseReferences<_$AppDatabase, $SavingsGoalsTable, SavingsGoalRow>,
-      ),
+      (SavingsGoalRow, $$SavingsGoalsTableReferences),
       SavingsGoalRow,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool toAccountId})
     >;
 
 class $AppDatabaseManager {
@@ -9496,6 +14106,8 @@ class $AppDatabaseManager {
       $$SettingsTableTableManager(_db, _db.settings);
   $$ExpenseReceiptsTableTableManager get expenseReceipts =>
       $$ExpenseReceiptsTableTableManager(_db, _db.expenseReceipts);
+  $$AccountPlansTableTableManager get accountPlans =>
+      $$AccountPlansTableTableManager(_db, _db.accountPlans);
   $$LedgerEntriesTableTableManager get ledgerEntries =>
       $$LedgerEntriesTableTableManager(_db, _db.ledgerEntries);
   $$SavingsGoalsTableTableManager get savingsGoals =>
