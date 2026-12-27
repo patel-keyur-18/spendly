@@ -48,7 +48,8 @@ class MacosHomeScreen extends ConsumerWidget {
           ? null
           : UiAvatar(profile: profile, size: 44, radius: 15, fontSize: 16),
       builder: (context, room) {
-        final wide = room.width >= macWide;
+        // Home packs more side by side than other pages, so it stacks sooner.
+        final wide = room.width >= 960;
         final side = room.width >= 1200 ? 340.0 : 300.0;
         // Taller windows give what is left over to the chart.
         final chart = (168 + room.height - 744).clamp(168.0, 420.0);

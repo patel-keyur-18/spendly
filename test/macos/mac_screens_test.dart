@@ -71,7 +71,7 @@ void main() {
   shot('folded', (t) async {
     await t.tap(find.bySemanticsLabel('Fold the sidebar'));
     await settle(t);
-  });
+  }, db: plain);
   shot('transactions', page('Transactions'), db: plain);
   shot('filter', page('Transactions', 'More categories'));
   shot('insights', page('Insights'), db: plain);

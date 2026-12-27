@@ -42,22 +42,7 @@ jobs:
           SEED_OUT="$D/spendly_mac.sqlite" flutter test test/macos/tmp_seed_file_test.dart | tail -2
           open "$APP"; snap 02-home 14
           (ls -la "$D"; ls -la "$HOME/Documents") > shots/files.txt 2>&1
-          where() { osascript -e 'tell application "System Events" to tell process "Spendly" to get {position, size} of window 1' 2>&1 | sed "s/^/$1: /" >> shots/where.txt; }
-          where start
-          X=0; Y=31
-          cliclick c:$((X+202)),$((Y+76)); snap 03-folded 3
-          cliclick m:$((X+46)),$((Y+166)); snap 04-hover 2
-          cliclick c:$((X+46)),$((Y+166)); snap 05-transactions 3
-          cliclick c:$((X+46)),$((Y+76)); snap 06-open 3
-          cliclick dd:$((X+520)),$((Y+20)) w:200 dm:$((X+540)),$((Y+60)) w:200 dm:$((X+600)),$((Y+100)) w:200 du:$((X+600)),$((Y+100)); snap 07-dragged 2; where dragged
-          osascript -e 'tell application "System Events" to keystroke "8" using command down'; snap 08-accounts 4
-          osascript -e 'tell application "System Events" to keystroke "7" using command down'; snap 09-events 4
-          osascript -e 'tell application "System Events" to tell process "Spendly" to click menu item "About Spendly" of menu 1 of menu bar item "Spendly" of menu bar 1' >> shots/where.txt 2>&1; snap 10-about 3
-          osascript -e 'tell application "System Events" to key code 53'
-          osascript -e 'tell application "System Events" to keystroke "f" using {control down, command down}'; snap 11-full 5
-          osascript -e 'tell application "System Events" to tell process "Spendly" to get name of every menu item of menu 1 of every menu bar item of menu bar 1' >> shots/where.txt 2>&1
-          pkill Spendly; sleep 2; open "$APP"; snap 12-again 10; where again
-          ls -la ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i spendly >> shots/files.txt
+          cliclick c:202,107; snap 03-folded 3
           true
       - uses: actions/upload-artifact@v4
         if: always()
