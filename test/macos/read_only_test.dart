@@ -38,4 +38,12 @@ void main() {
       expect(text, isNot(contains('databaseProvider)')), reason: f.path);
     }
   });
+
+  test("Flutter's own dialog is used somewhere", () {
+    // Without it a Mac release can't be built; see `macos_menu_bar.dart`.
+    expect(
+      files.any((f) => f.readAsStringSync().contains('showDialog<')),
+      isTrue,
+    );
+  });
 }

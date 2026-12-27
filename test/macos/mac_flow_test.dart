@@ -13,6 +13,7 @@ import 'package:spendly/features/backup/backup_format.dart';
 import 'package:spendly/features/backup/backup_repository.dart';
 import 'package:spendly/platforms/macos/macos_shell.dart';
 import 'package:spendly/platforms/macos/macos_sidebar.dart';
+import 'package:spendly/platforms/macos/macos_state.dart';
 import 'package:spendly/platforms/macos/macos_sync.dart';
 import 'package:spendly/platforms/macos/screens/macos_first_screen.dart';
 import 'package:spendly/platforms/macos/screens/macos_lock_screen.dart';
@@ -128,6 +129,14 @@ void main() {
     await settle(t);
     expect(find.text('Meal wallet').hitTestable(), findsWidgets);
     expect(find.text('Paid from').hitTestable(), findsOneWidget);
+
+    // The same one again, after the page has moved on.
+    await press(t, '^Previous month');
+    expect(find.text('Takeaway'), findsNothing);
+    await goTo(t, 'Home');
+    await t.tap(find.text('Takeaway').hitTestable());
+    await settle(t);
+    expect(find.text('Takeaway').hitTestable(), findsWidgets);
     await closeMac(t, db);
   });
 
@@ -220,6 +229,21 @@ void main() {
       await settle(t);
       expect(find.text('0 months'), findsNothing);
       expect(find.text('Only to look at. Nothing is saved.'), findsOneWidget);
+      // And with the keyboard.
+      String extra() => t.widget<UiSlider>(find.byType(UiSlider)).text;
+      final before = extra();
+      Focus.of(
+        t.element(
+          find.descendant(
+            of: find.byType(UiSlider),
+            matching: find.byType(GestureDetector),
+          ),
+        ),
+      ).requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await settle(t);
+      expect(extra(), isNot(before));
       final loan = (await t.runAsync(
         () => db.select(db.accountPlans).get(),
       ))!.firstWhere((p) => p.kind == PlanKind.loan);
@@ -470,6 +494,34 @@ void main() {
       await closeMac(t, db);
       await t.runAsync(from.close);
     });
+  });
+
+  testWidgets('a window left open starts afresh on a new day', (t) async {
+    final db = await data(t);
+    var today = DateTime.now();
+    await openMac(
+      t,
+      db,
+      overrides: [macosClockProvider.overrideWithValue(() => today)],
+    );
+    await goTo(t, 'Budgets');
+    void wake() {
+      final b = TestWidgetsFlutterBinding.instance;
+      b
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+
+    // The same day: nothing moves.
+    wake();
+    await settle(t);
+    expect(find.text('Budgets').hitTestable(), findsOneWidget);
+    expect(find.textContaining('On track, ').hitTestable(), findsWidgets);
+    today = today.add(const Duration(days: 1));
+    wake();
+    await settle(t);
+    expect(find.text('Day by day').hitTestable(), findsOneWidget);
+    await closeMac(t, db);
   });
 
   testWidgets('a locked app shows nothing until it is unlocked', (t) async {

@@ -168,7 +168,7 @@ Single codebase (Flutter), no account, no server. Money is stored as integer min
 | UI / framework | Flutter (Dart) |
 | State | Riverpod (`flutter_riverpod`) |
 | Local DB | Drift (SQLite), schema v25 — money as integer minor units |
-| Charts | `fl_chart` |
+| Charts | drawn in `lib/core/ui/charts.dart` |
 | Notifications | `flutter_local_notifications` + `timezone` / `flutter_timezone` |
 | Reports/export | `pdf`, `excel`, `share_plus` |
 | Backup crypto | `cryptography` (AES-256-GCM + PBKDF2) |
@@ -196,8 +196,8 @@ lib/
 │   ├── money/                      # integer-minor-unit Money type + locale formatting
 │   ├── notify/                     # local notifications (budget alerts, monthly report)
 │   ├── theme/                      # tokens, light/dark ThemeData
-│   ├── ui/                         # the phone app's look: colours, type, motion, controls
-│   └── widgets/                    # older shared pieces, now mostly the Mac app's
+│   ├── ui/                         # the look both apps share: colours, type, motion, controls
+│   └── widgets/                    # the repeat picker
 └── features/
     ├── onboarding/                 # welcome screen
     ├── home/                       # dashboard + charts + providers

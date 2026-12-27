@@ -7,6 +7,9 @@ import '../../features/accounts/account_repository.dart';
 import '../../features/expenses/expense_repository.dart';
 import '../../features/home/dashboard_providers.dart';
 
+/// What day it is, for noticing a new one. Its own provider for the tests.
+final macosClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
 /// Whether the sidebar is folded down to its icons, remembered between
 /// launches.
 class SidebarFoldedNotifier extends AsyncNotifier<bool> {
@@ -72,7 +75,12 @@ class ShowExpenseNotifier extends Notifier<ExpenseRow?> {
   @override
   ExpenseRow? build() => null;
 
-  void set(ExpenseRow? expense) => state = expense;
+  /// Also when it is the same one as last time, since the page may have moved
+  /// on from it.
+  void show(ExpenseRow? expense) {
+    state = null;
+    state = expense;
+  }
 }
 
 final showExpenseProvider = NotifierProvider<ShowExpenseNotifier, ExpenseRow?>(

@@ -39,6 +39,34 @@ class MacosMenuBar extends StatelessWidget {
         onSelected: onSelectTab == null ? null : () => onSelectTab!(tab),
       );
 
+  /// Opened with Flutter's own [showDialog] rather than [showUiDialog], and it
+  /// has to stay that way: with Flutter 3.44.5 a Mac release can't be built
+  /// unless something in the app uses it. The compiler otherwise keeps only
+  /// half of Flutter's window code and stops with "Class with illegal cid".
+  Future<void> _about(BuildContext context) => showDialog<void>(
+    context: context,
+    barrierColor: const Color(0x800A0818),
+    builder: (context) => Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: UiDialogCard(
+          icon: Icons.laptop_mac_rounded,
+          title: 'Spendly for Mac',
+          message:
+              'A read-only copy of your iPhone. This Mac never changes your '
+              'phone, and nothing goes online.',
+          actions: [
+            UiDialogButton(
+              label: 'Got it',
+              color: UiPalette.primaryDeep,
+              onTap: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   /// The system's own commands, as a group. Nothing where it has none of
   /// them: only macOS does, and the tests run elsewhere.
   List<PlatformMenuItem> _own(List<PlatformProvidedMenuItemType> types) {
@@ -58,14 +86,7 @@ class MacosMenuBar extends StatelessWidget {
         menus: [
           PlatformMenuItem(
             label: 'About Spendly',
-            onSelected: () => showUiNotice(
-              context,
-              icon: Icons.laptop_mac_rounded,
-              title: 'Spendly for Mac',
-              message:
-                  'A read-only copy of your iPhone. This Mac never changes '
-                  'your phone, and nothing goes online.',
-            ),
+            onSelected: () => _about(context),
           ),
           PlatformMenuItemGroup(
             members: [_page(MacosTab.settings, LogicalKeyboardKey.comma)],

@@ -1028,7 +1028,7 @@ class _UiSliderState extends State<UiSlider> {
       void move(double x) => widget.onChanged(snap((x - knob / 2) / reach));
       final step = 1 / (widget.divisions ?? 20);
       final v = widget.value.clamp(0.0, 1.0);
-      return Semantics(
+      final slider = Semantics(
         slider: true,
         label: widget.label,
         value: widget.text,
@@ -1099,6 +1099,20 @@ class _UiSliderState extends State<UiSlider> {
               ],
             ),
           ),
+        ),
+      );
+      if (!UiDesktop.of(context)) return slider;
+      void by(int steps) => widget.onChanged(snap(v + step * steps));
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () => by(1),
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () => by(-1),
+        },
+        child: UiFocusable(
+          onTap: () {},
+          radius: 14,
+          lifts: false,
+          child: slider,
         ),
       );
     },

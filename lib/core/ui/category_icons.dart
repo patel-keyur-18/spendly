@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 /// The drawn icon that stands for each emoji a category or account can carry.
 ///
 /// The emoji stays what is stored, backed up and synced — this is only how it
-/// is shown on the phone, so existing data needs no migration and the macOS
-/// app keeps its emoji.
+/// is shown, so existing data needs no migration.
 const _icons = <String, IconData>{
   // Categories (every choice in the category icon picker).
   '🍔': Icons.restaurant_rounded,

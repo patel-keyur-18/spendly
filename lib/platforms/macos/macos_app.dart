@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/db/providers.dart';
 import '../../core/ui/ui.dart';
+import '../../features/budgets/budget_repository.dart';
+import '../../features/expenses/expense_repository.dart';
+import '../../features/ledger/account_balance_provider.dart';
+import '../../features/ledger/ledger_repository.dart';
 import '../../features/security/app_lock_provider.dart';
 import '../../features/settings/theme_mode_provider.dart';
 import 'macos_database.dart';
@@ -88,8 +94,63 @@ class _Gate extends ConsumerStatefulWidget {
   ConsumerState<_Gate> createState() => _GateState();
 }
 
-class _GateState extends ConsumerState<_Gate> {
-  final _shell = GlobalKey<MacosShellState>();
+class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
+  /// A new one each day, which starts every page afresh.
+  var _shell = GlobalKey<MacosShellState>();
+
+  /// The day the pages were made on. A Mac's window can stay open for weeks.
+  late DateTime _day;
+  DateTime _today() => DateUtils.dateOnly(ref.read(macosClockProvider)());
+  Timer? _midnight;
+
+  @override
+  void initState() {
+    super.initState();
+    _day = _today();
+    WidgetsBinding.instance.addObserver(this);
+    _waitForMidnight();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnight?.cancel();
+    super.dispose();
+  }
+
+  // Timers don't run while a Mac sleeps, so waking it checks as well.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkDay();
+  }
+
+  void _waitForMidnight() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    _midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1, 0, 0, 1).difference(now),
+      _checkDay,
+    );
+  }
+
+  void _checkDay() {
+    final today = _today();
+    if (today != _day) {
+      // These look up "this month" or "until today" once, when first asked.
+      ref
+        ..invalidate(currentMonthExpensesProvider)
+        ..invalidate(overallBudgetProvider)
+        ..invalidate(perCategoryBudgetsProvider)
+        ..invalidate(accountBalancesProvider)
+        ..invalidate(categoryMonthsProvider)
+        ..invalidate(incomeRecurringSeriesProvider);
+      setState(() {
+        _day = today;
+        _shell = GlobalKey();
+      });
+    }
+    _waitForMidnight();
+  }
 
   @override
   Widget build(BuildContext context) {

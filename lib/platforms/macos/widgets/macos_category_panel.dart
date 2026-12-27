@@ -158,7 +158,7 @@ class _MacCategoryPanelState extends ConsumerState<MacCategoryPanel> {
                     subtitle: dayHeading(e.date),
                     amount: e.amount.show(),
                     onTap: () {
-                      ref.read(showExpenseProvider.notifier).set(e);
+                      ref.read(showExpenseProvider.notifier).show(e);
                       MacosNav.of(context).goTo(MacosTab.transactions);
                     },
                   ),

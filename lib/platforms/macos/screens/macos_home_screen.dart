@@ -700,7 +700,7 @@ class _Recent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final recent = ref.watch(recentExpensesProvider);
     void open([ExpenseRow? expense]) {
-      ref.read(showExpenseProvider.notifier).set(expense);
+      ref.read(showExpenseProvider.notifier).show(expense);
       MacosNav.of(context).goTo(MacosTab.transactions);
     }
 

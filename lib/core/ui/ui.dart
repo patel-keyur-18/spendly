@@ -1,4 +1,4 @@
-/// The phone app's shared look (2026-12-22 redesign): one import for colours,
+/// The look both apps share (2026-12-22 redesign): one import for colours,
 /// type, motion, controls, surfaces and charts.
 library;
 
