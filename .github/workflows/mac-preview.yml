@@ -7,7 +7,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +30,7 @@ jobs:
           ln -s /Applications dmg/Applications
           hdiutil create -volname Spendly -srcfolder dmg -ov -format UDZO dist/spendly-mac-preview.dmg
       - uses: actions/upload-artifact@v4
-        with: { name: spendly-mac-preview, path: dist/*.dmg }
+        with: { name: "spendly-mac-preview-${{ matrix.os }}", path: dist/*.dmg }
       - name: Look at it
         continue-on-error: true
         run: |
@@ -57,7 +61,7 @@ jobs:
           true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: shots }
+        with: { name: "shots-${{ matrix.os }}", path: shots }
       - name: Print the pictures
         if: always()
         run: |
