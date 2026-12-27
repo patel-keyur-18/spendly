@@ -46,4 +46,13 @@ void main() {
       isTrue,
     );
   });
+
+  test('no scope sits around the one that brings the Mac database', () {
+    // Providers built on the database would live in the outer one, and open
+    // the phone's default file in ~/Documents.
+    expect(
+      File('lib/main.dart').readAsStringSync(),
+      contains('runApp(const MacosSpendlyApp());'),
+    );
+  });
 }

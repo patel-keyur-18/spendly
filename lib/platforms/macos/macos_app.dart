@@ -34,6 +34,10 @@ import 'widgets/macos_menu_bar.dart';
 /// provider in the app (categories, budgets, accounts, backup, …) is reused
 /// completely unmodified and simply reads through to that database.
 ///
+/// That only holds while this is the outermost scope: with another around it,
+/// those providers would live out there and open the phone's default file in
+/// `~/Documents` instead, as they did until December 2026.
+///
 /// Uses `overrideWith` (a provider-creation callback Riverpod calls exactly
 /// once per container), not `overrideWithValue` — the latter took
 /// `openMacosDatabase()` as a plain expression inside `build()`, which

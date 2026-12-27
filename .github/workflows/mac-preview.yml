@@ -34,7 +34,7 @@ jobs:
           APP=build/macos/Build/Products/Release/Spendly.app
           snap() { sleep "${2:-3}"; screencapture -x "shots/$1.png"; }
           open "$APP"; snap 1-first 12
-          ls -la "$HOME/Library/Application Support/com.spendly.spendly" || true
+          (ls -la "$HOME/Library/Application Support/com.spendly.spendly/Spendly"; ls -la "$HOME/Documents") > shots/files.txt 2>&1 || true
           osascript -e 'tell application "Spendly" to quit' || pkill Spendly; sleep 2
           D="$HOME/Library/Application Support/com.spendly.spendly/Spendly"; mkdir -p "$D"; rm -f "$D"/*
           SEED_OUT="$D/spendly_mac.sqlite" flutter test test/macos/tmp_seed_file_test.dart

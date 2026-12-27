@@ -1603,6 +1603,12 @@ Still read-only; no change to the database or the backup format.
       `steadyOutlook`, `worthByMonth`, `loanRoad`, `ledgerLook`, `sortGoals`, `spentAbroad`).
 - [x] A sync used to wipe this Mac's own theme and App lock along with the copy. Both are kept
       now, and so is the sidebar (`macos_sync.dart`).
+- [x] The copy was being kept in `~/Documents/spendly.sqlite`, not in Application Support as
+      intended: a second `ProviderScope` in `main.dart` hid the Mac's own database from every
+      provider built on it. Fixed, so the first launch after updating asks for a sync. The old
+      file is left where it is.
+- [x] Flutter 3.44.5 can't compile a Mac release unless its own `showDialog` is used somewhere
+      ("Class with illegal cid"); the About card is (`macos_menu_bar.dart`).
 - [x] Nothing of the data shows before it is known whether the app is locked.
 - [x] Removed what only the old Mac look used: glass cards, the old donut and trend charts,
       `fl_chart`.
