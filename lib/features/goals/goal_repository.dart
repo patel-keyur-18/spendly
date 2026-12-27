@@ -237,6 +237,54 @@ GoalStage goalStage(SavingsGoalRow g, DateTime now) {
   return GoalStage.saving;
 }
 
+/// Goals in the order they matter: what needs something first, then the ones
+/// being saved for. An achieved one keeps its place until its own time is up,
+/// then joins the ones before it.
+({
+  List<SavingsGoalRow> now,
+  List<SavingsGoalRow> coming,
+  List<SavingsGoalRow> earlier,
+})
+sortGoals(List<SavingsGoalRow> goals, DateTime today) {
+  final day = DateTime(today.year, today.month, today.day);
+  bool current(SavingsGoalRow g) => g.endDate != null
+      ? !day.isAfter(g.endDate!)
+      : day
+                .difference(
+                  DateTime(
+                    g.achievedAt!.year,
+                    g.achievedAt!.month,
+                    g.achievedAt!.day,
+                  ),
+                )
+                .inDays <
+            30;
+  final now = <SavingsGoalRow>[], coming = <SavingsGoalRow>[];
+  final earlier = <SavingsGoalRow>[];
+  for (final g in goals) {
+    final stage = goalStage(g, today);
+    (stage == GoalStage.coming
+            ? coming
+            : stage == GoalStage.achieved && !current(g)
+            ? earlier
+            : now)
+        .add(g);
+  }
+  int rank(SavingsGoalRow g) => switch (goalStage(g, today)) {
+    GoalStage.reached => 0,
+    GoalStage.late => 1,
+    GoalStage.achieved => 2,
+    _ => 3,
+  };
+  final order = {for (final (i, g) in now.indexed) g.id: i};
+  now.sort((a, b) {
+    final r = rank(a) - rank(b);
+    return r != 0 ? r : order[a.id]! - order[b.id]!;
+  });
+  earlier.sort((a, b) => b.achievedAt!.compareTo(a.achievedAt!));
+  return (now: now, coming: coming, earlier: earlier);
+}
+
 /// What to put aside each month to get there, this month included. Null
 /// without a last day, or once it has passed.
 Money? monthlyNeed(

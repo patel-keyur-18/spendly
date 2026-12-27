@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'ui_theme.dart';
 
@@ -27,6 +28,80 @@ class SpringCurve extends Curve {
   }
 }
 
+/// Marks an app used with a mouse and a keyboard. Everything pressable inside
+/// answers to the pointer passing over it, and to Tab, Enter and Space.
+///
+/// The phone app has none of these above it, so nothing there changes.
+class UiDesktop extends InheritedWidget {
+  const UiDesktop({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<UiDesktop>() != null;
+
+  @override
+  bool updateShouldNotify(UiDesktop old) => false;
+}
+
+/// Pointer, keyboard focus and a focus ring for one pressable thing.
+class UiFocusable extends StatefulWidget {
+  const UiFocusable({
+    super.key,
+    required this.onTap,
+    required this.child,
+    this.radius = 18,
+    this.lifts = true,
+  });
+
+  /// Null while it can't be pressed.
+  final VoidCallback? onTap;
+
+  /// Corners of the ring shown while it has the keyboard's focus.
+  final double radius;
+
+  /// Grows a touch under the pointer.
+  final bool lifts;
+  final Widget child;
+
+  @override
+  State<UiFocusable> createState() => _UiFocusableState();
+}
+
+class _UiFocusableState extends State<UiFocusable> {
+  bool _over = false, _focused = false;
+
+  @override
+  Widget build(BuildContext context) => FocusableActionDetector(
+    enabled: widget.onTap != null,
+    mouseCursor: SystemMouseCursors.click,
+    shortcuts: const {
+      SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+      SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+    },
+    actions: {
+      ActivateIntent: CallbackAction<ActivateIntent>(
+        onInvoke: (_) => widget.onTap?.call(),
+      ),
+    },
+    onShowHoverHighlight: (v) => setState(() => _over = v),
+    onShowFocusHighlight: (v) => setState(() => _focused = v),
+    child: AnimatedScale(
+      scale: _over && widget.lifts && !context.calm ? 1.012 : 1,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(widget.radius),
+          border: _focused
+              ? Border.all(color: UiPalette.primary, width: 2.5)
+              : null,
+        ),
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
 /// A pressable that squashes under the finger and springs back.
 ///
 /// Every button and tappable card in the redesign goes through this one
@@ -48,6 +123,8 @@ class Squash extends StatefulWidget {
     this.longPressHint,
     this.alignment = Alignment.center,
     this.onPressedChanged,
+    this.focusRadius = 18,
+    this.lifts = true,
   });
 
   final Widget child;
@@ -71,6 +148,10 @@ class Squash extends StatefulWidget {
   final String? longPressHint;
   final Alignment alignment;
   final ValueChanged<bool>? onPressedChanged;
+
+  /// See [UiFocusable]; only under a [UiDesktop].
+  final double focusRadius;
+  final bool lifts;
 
   @override
   State<Squash> createState() => _SquashState();
@@ -159,7 +240,7 @@ class _SquashState extends State<Squash> with SingleTickerProviderStateMixin {
         );
       },
     );
-    return Semantics(
+    final button = Semantics(
       button: widget.toggled == null,
       toggled: widget.toggled,
       enabled: widget.onTap != null,
@@ -179,6 +260,19 @@ class _SquashState extends State<Squash> with SingleTickerProviderStateMixin {
         onLongPress: widget.onLongPress,
         child: body,
       ),
+    );
+    if (!UiDesktop.of(context)) return button;
+    return UiFocusable(
+      onTap: widget.onTap == null
+          ? null
+          : () {
+              _press();
+              _lift();
+              widget.onTap!();
+            },
+      radius: widget.focusRadius,
+      lifts: widget.lifts,
+      child: button,
     );
   }
 }

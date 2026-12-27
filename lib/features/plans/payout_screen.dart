@@ -86,7 +86,7 @@ class PayoutScreen extends ConsumerWidget {
       children: [
         Rise(
           child: paidOut
-              ? _PaidOut(plan: plan, rows: rows, accountId: id)
+              ? PayoutResult(plan: plan, rows: rows, accountId: id)
               : UiCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -107,7 +107,7 @@ class PayoutScreen extends ConsumerWidget {
                       Text(
                         ready
                             ? 'It was due on ${fullDay(on)}'
-                            : 'On ${fullDay(on)}, ${_wait(today, on)}',
+                            : 'On ${fullDay(on)}, ${untilDay(today, on)}',
                         style: inter(14, 20, color: ui.text),
                       ),
                       const SizedBox(height: 14),
@@ -191,22 +191,24 @@ class PayoutScreen extends ConsumerWidget {
       ],
     );
   }
+}
 
-  String _wait(DateTime today, DateTime on) {
-    final months =
-        (on.year - today.year) * 12 +
-        on.month -
-        today.month -
-        (on.day < today.day ? 1 : 0);
-    return months <= 0
-        ? daysUntil(on, today).replaceFirst('In', 'in').toLowerCase()
-        : 'in ${monthsLabel(months)}';
-  }
+/// "in 8 years 5 months", or in days once it is less than a month away.
+String untilDay(DateTime today, DateTime on) {
+  final months =
+      (on.year - today.year) * 12 +
+      on.month -
+      today.month -
+      (on.day < today.day ? 1 : 0);
+  return months <= 0
+      ? daysUntil(on, today).replaceFirst('In', 'in').toLowerCase()
+      : 'in ${monthsLabel(months)}';
 }
 
 /// What came back, and where it went.
-class _PaidOut extends ConsumerWidget {
-  const _PaidOut({
+class PayoutResult extends ConsumerWidget {
+  const PayoutResult({
+    super.key,
     required this.plan,
     required this.rows,
     required this.accountId,

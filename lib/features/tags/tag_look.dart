@@ -3,6 +3,9 @@ import 'package:intl/intl.dart';
 
 import '../../core/db/database.dart';
 import '../../core/db/row_extensions.dart';
+import '../../core/money/fx.dart';
+import '../../core/money/fx_rate_service.dart' show homeCurrencyCode;
+import '../../core/money/money.dart';
 import '../../core/ui/ui.dart';
 
 /// The icon chosen for an event. One made before they could be chosen gets a
@@ -72,4 +75,32 @@ String dateSpan(DateTime a, DateTime b) {
   }
   final from = DateFormat(a.year == b.year ? 'd MMMM' : 'd MMMM y');
   return '${from.format(a)} to ${full.format(b)}';
+}
+
+/// What was actually paid in the local currency, and the average rate that
+/// came to. Both come from the expenses themselves — `sum(home) /
+/// sum(foreign)` — so a rate edited half way shows up honestly as a blend.
+/// Null when nothing was paid abroad.
+({String amount, String rate})? spentAbroad(
+  TagRow tag,
+  Iterable<ExpenseRow> expenses,
+) {
+  if (!tag.isTravel) return null;
+  var fxMinor = 0, homeMinor = 0;
+  for (final e in expenses) {
+    if (e.fxCurrency != tag.fxCurrency || e.fxAmountMinor == null) continue;
+    fxMinor += e.fxAmountMinor!;
+    homeMinor += e.amountMinor;
+  }
+  if (fxMinor == 0) return null;
+  // To four places: the exact blend runs to six, which reads as noise.
+  final rate = rateToString(
+    (averageRateMicros(homeMinor, fxMinor)! / 100).round() * 100,
+  );
+  return (
+    amount: Money.fromMinor(
+      fxMinor,
+    ).formatAs(tag.fxCurrency!).replaceFirst(RegExp(r'\.00$'), ''),
+    rate: '1 ${tag.fxCurrency} = $rate $homeCurrencyCode',
+  );
 }

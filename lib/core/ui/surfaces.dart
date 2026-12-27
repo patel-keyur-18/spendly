@@ -811,6 +811,7 @@ Future<T?> showUiPopup<T>(
   double? height,
   Widget? footer,
   double? bottom,
+  double width = 420,
   EdgeInsets padding = const EdgeInsets.fromLTRB(16, 8, 16, 26),
 }) {
   final box = anchor.findRenderObject()! as RenderBox;
@@ -842,6 +843,7 @@ Future<T?> showUiPopup<T>(
       center: center,
       bottom: bottom,
       title: title,
+      width: width,
       height: height,
       padding: padding,
       footer: footer,
@@ -933,6 +935,7 @@ class _UiPopup extends StatelessWidget {
     required this.title,
     required this.child,
     required this.padding,
+    required this.width,
     this.height,
     this.footer,
   });
@@ -940,6 +943,7 @@ class _UiPopup extends StatelessWidget {
   final Offset center;
   final double? bottom;
   final String title;
+  final double width;
   final double? height;
   final EdgeInsets padding;
   final Widget child;
@@ -950,7 +954,14 @@ class _UiPopup extends StatelessWidget {
     final ui = context.ui;
     final safe = MediaQuery.paddingOf(context);
     return CustomSingleChildLayout(
-      delegate: _PopupPlacement(center, bottom, safe, height),
+      delegate: _PopupPlacement(
+        center,
+        bottom,
+        safe,
+        width,
+        height,
+        beside: UiDesktop.of(context),
+      ),
       child: Material(
         color: ui.popup,
         elevation: 0,
@@ -1029,26 +1040,47 @@ class _UiPopup extends StatelessWidget {
 }
 
 class _PopupPlacement extends SingleChildLayoutDelegate {
-  _PopupPlacement(this.center, this.bottom, this.safe, this.height);
+  _PopupPlacement(
+    this.center,
+    this.bottom,
+    this.safe,
+    this.width,
+    this.height, {
+    required this.beside,
+  });
 
   final Offset center;
   final double? bottom;
   final EdgeInsets safe;
+  final double width;
   final double? height;
+
+  /// Right under its button, as a menu would be, rather than across the
+  /// middle of a phone.
+  final bool beside;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints c) {
     final room = c.maxHeight - safe.vertical - 24;
     final max = height == null ? room : height!.clamp(0.0, room);
     return BoxConstraints(
-      minWidth: (c.maxWidth - 40).clamp(0, 420),
-      maxWidth: (c.maxWidth - 40).clamp(0, 420),
+      minWidth: (c.maxWidth - 40).clamp(0, width),
+      maxWidth: (c.maxWidth - 40).clamp(0, width),
       maxHeight: max,
     );
   }
 
   @override
   Offset getPositionForChild(Size size, Size child) {
+    if (beside) {
+      return Offset(
+        (center.dx - child.width * 0.7).clamp(
+          12,
+          size.width - 12 - child.width,
+        ),
+        (center.dy + 30).clamp(12, size.height - 12 - child.height),
+      );
+    }
     // Where the design puts it, else over its button, a little above centre;
     // always kept on screen.
     final wanted = bottom != null
@@ -1065,6 +1097,7 @@ class _PopupPlacement extends SingleChildLayoutDelegate {
   bool shouldRelayout(_PopupPlacement old) =>
       old.center != center ||
       old.bottom != bottom ||
+      old.width != width ||
       old.safe != safe ||
       old.height != height;
 }

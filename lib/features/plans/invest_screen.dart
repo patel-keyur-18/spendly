@@ -66,6 +66,122 @@ List<InvestYear> investYears({
   ];
 }
 
+/// What an investment is made of: what went in, what it earned, and every
+/// movement behind the two.
+typedef InvestFigures = ({
+  int earned,
+  int putIn,
+
+  /// What was already in it, less what that had earned.
+  int openingPutIn,
+  List<Movement> moves,
+  List<Movement> deposits,
+  List<Movement> growth,
+});
+
+InvestFigures investFigures(
+  AccountRow account,
+  AccountPlanRow plan,
+  int balance,
+  AccountRows? rows,
+) {
+  final id = account.id;
+  final expenses = rows?.expenses ?? const <ExpenseRow>[];
+  final entries = rows?.entries ?? const <LedgerEntryRow>[];
+  final growth = growthOf(id, entries);
+  final earned =
+      plan.earnedBeforeMinor + growth.fold<int>(0, (s, m) => s + m.delta);
+  return (
+    earned: earned,
+    putIn: balance - earned,
+    openingPutIn: account.openingBalanceMinor - plan.earnedBeforeMinor,
+    moves: movementsOf(id, expenses, entries),
+    deposits: movementsOf(id, expenses, [
+      for (final l in entries)
+        if (l.kind == LedgerEntryKind.income ||
+            l.kind == LedgerEntryKind.transfer)
+          l,
+    ]),
+    growth: growth,
+  );
+}
+
+/// Where the interest of a [PlanKind.steady] plan stands: what has built up,
+/// what will be added on [due], and how many of its months are done.
+typedef SteadyOutlook = ({
+  DateTime due,
+  int building,
+  int expected,
+  int months,
+  int done,
+  List<InvestYear> years,
+});
+
+SteadyOutlook steadyOutlook(
+  AccountRow account,
+  AccountPlanRow plan,
+  InvestFigures figures,
+  DateTime now,
+) {
+  final due = plan.nextInterestDate!;
+  final from = plan.interestFrom ?? monthOf(plan.startDate);
+  final building = rupeesOfInterest(
+    steadyInterest(
+      opening: account.openingBalanceMinor,
+      moves: figures.moves,
+      rates: plan.rateList,
+      from: from,
+      until: now.isBefore(due) ? now : due,
+    ),
+  );
+  final months = (due.year - from.year) * 12 + due.month - from.month + 1;
+  return (
+    due: due,
+    building: building,
+    expected: expectedInterest(
+      opening: account.openingBalanceMinor,
+      moves: figures.moves,
+      rates: plan.rateList,
+      from: from,
+      now: now,
+      due: due,
+      deposit: plan.autoPay ? plan.paymentMinor ?? 0 : 0,
+    ),
+    months: months,
+    done:
+        ((now.year - from.year) * 12 +
+                now.month -
+                from.month +
+                (now.day >= countsByDay ? 1 : 0))
+            .clamp(0, math.max(0, months)),
+    years: investYears(
+      putInBefore: figures.openingPutIn,
+      earnedBefore: plan.earnedBeforeMinor,
+      deposits: figures.deposits,
+      growth: figures.growth,
+      building: building,
+      now: now,
+    ),
+  );
+}
+
+/// What it was worth and what was in it, one point a month: the last ten
+/// month ends, then today.
+List<({int value, int putIn})> worthByMonth(
+  AccountRow account,
+  InvestFigures figures,
+  DateTime now,
+) => [
+  for (var k = 9; k >= 0; k--)
+    () {
+      final d = k == 0 ? now : DateTime(now.year, now.month - k + 1, 0);
+      return (
+        value: balanceOn(account.openingBalanceMinor, figures.moves, d),
+        putIn: balanceOn(figures.openingPutIn, figures.deposits, d),
+      );
+    }(),
+];
+
 /// An investment: what was put in, what it earned, and either the interest
 /// building up or its value against what went in.
 class InvestScreen extends ConsumerWidget {
@@ -87,22 +203,9 @@ class InvestScreen extends ConsumerWidget {
     final now = DateTime.now();
     final steady = plan.kind == PlanKind.steady;
 
-    final growth = growthOf(id, rows?.entries ?? const []);
-    final earned =
-        plan.earnedBeforeMinor + growth.fold<int>(0, (s, m) => s + m.delta);
-    final putIn = balance - earned;
-    final moves = movementsOf(
-      id,
-      rows?.expenses ?? const [],
-      rows?.entries ?? const [],
-    );
-    final deposits = movementsOf(id, rows?.expenses ?? const [], [
-      for (final l in rows?.entries ?? const <LedgerEntryRow>[])
-        if (l.kind == LedgerEntryKind.income ||
-            l.kind == LedgerEntryKind.transfer)
-          l,
-    ]);
-    final openingPutIn = account.openingBalanceMinor - plan.earnedBeforeMinor;
+    final figures = investFigures(account, plan, balance, rows);
+    final (:earned, :putIn, :moves, openingPutIn: _, deposits: _, growth: _) =
+        figures;
     final white = inter(14, 20, color: Colors.white);
     final valuedOn = lastValued ?? plan.startDate;
     final estimate = plan.estimateBps == null
@@ -154,26 +257,14 @@ class InvestScreen extends ConsumerWidget {
       ],
       children: [
         if (steady)
-          ..._steady(
-            context,
-            account,
-            moves,
-            deposits,
-            growth,
-            openingPutIn,
-            now,
-          )
+          ..._steady(context, account, figures, now)
         else
           ..._market(
             context,
             ref,
             account,
             balance,
-            putIn,
-            earned,
-            moves,
-            deposits,
-            openingPutIn,
+            figures,
             valuedOn,
             lastValued != null,
             now,
@@ -240,47 +331,15 @@ class InvestScreen extends ConsumerWidget {
   List<Widget> _steady(
     BuildContext context,
     AccountRow account,
-    List<Movement> moves,
-    List<Movement> deposits,
-    List<Movement> growth,
-    int openingPutIn,
+    InvestFigures figures,
     DateTime now,
   ) {
     final ui = context.ui;
-    final due = plan.nextInterestDate!;
-    final from = plan.interestFrom ?? monthOf(plan.startDate);
-    final building = rupeesOfInterest(
-      steadyInterest(
-        opening: account.openingBalanceMinor,
-        moves: moves,
-        rates: plan.rateList,
-        from: from,
-        until: now.isBefore(due) ? now : due,
-      ),
-    );
-    final expected = expectedInterest(
-      opening: account.openingBalanceMinor,
-      moves: moves,
-      rates: plan.rateList,
-      from: from,
-      now: now,
-      due: due,
-      deposit: plan.autoPay ? plan.paymentMinor ?? 0 : 0,
-    );
-    final months = (due.year - from.year) * 12 + due.month - from.month + 1;
-    final done =
-        ((now.year - from.year) * 12 +
-                now.month -
-                from.month +
-                (now.day >= countsByDay ? 1 : 0))
-            .clamp(0, math.max(0, months));
-    final years = investYears(
-      putInBefore: openingPutIn,
-      earnedBefore: plan.earnedBeforeMinor,
-      deposits: deposits,
-      growth: growth,
-      building: building,
-      now: now,
+    final (:due, :building, :expected, :months, :done, :years) = steadyOutlook(
+      account,
+      plan,
+      figures,
+      now,
     );
     final rate = rateLabel(plan.bpsOn(now));
     return [
@@ -344,7 +403,7 @@ class InvestScreen extends ConsumerWidget {
                       for (var i = 0; i < months; i++) ...[
                         if (i > 0) const SizedBox(width: 5),
                         Expanded(
-                          child: _MonthDash(
+                          child: MonthDash(
                             index: i,
                             filled: i < done,
                             latest: i == done - 1,
@@ -371,7 +430,10 @@ class InvestScreen extends ConsumerWidget {
       const SizedBox(height: 12),
       Rise(
         index: 1,
-        child: _Years(years: years, color: ui.icon(accountCardColor(account))),
+        child: InvestYears(
+          years: years,
+          color: ui.icon(accountCardColor(account)),
+        ),
       ),
     ];
   }
@@ -381,11 +443,7 @@ class InvestScreen extends ConsumerWidget {
     WidgetRef ref,
     AccountRow account,
     int balance,
-    int putIn,
-    int earned,
-    List<Movement> moves,
-    List<Movement> deposits,
-    int openingPutIn,
+    InvestFigures figures,
     DateTime valuedOn,
     bool everValued,
     DateTime now,
@@ -394,18 +452,10 @@ class InvestScreen extends ConsumerWidget {
     final color = ui.icon(accountCardColor(account));
     final days = dayOf(now).difference(dayOf(valuedOn)).inDays;
     final fresh = everValued && days == 0;
+    final (:putIn, :earned, moves: _, openingPutIn: _, deposits: _, growth: _) =
+        figures;
     final percent = putIn <= 0 ? null : earned / putIn * 100;
-    // One point a month: the last ten month ends, then today.
-    final points = [
-      for (var k = 9; k >= 0; k--)
-        () {
-          final d = k == 0 ? now : DateTime(now.year, now.month - k + 1, 0);
-          return (
-            value: balanceOn(account.openingBalanceMinor, moves, d),
-            putIn: balanceOn(openingPutIn, deposits, d),
-          );
-        }(),
-    ];
+    final points = worthByMonth(account, figures, now);
     return [
       Rise(
         child: UiCard(
@@ -471,7 +521,7 @@ class InvestScreen extends ConsumerWidget {
                 label:
                     'Worth ${rupees(balance).show()}, put in '
                     '${rupees(putIn).show()}',
-                child: _WorthChart(points: points, color: color),
+                child: WorthChart(points: points, color: color),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -678,8 +728,9 @@ class _Bar extends StatelessWidget {
 }
 
 /// One month of a yearly interest period. The latest one done breathes.
-class _MonthDash extends StatefulWidget {
-  const _MonthDash({
+class MonthDash extends StatefulWidget {
+  const MonthDash({
+    super.key,
     required this.index,
     required this.filled,
     required this.latest,
@@ -692,10 +743,10 @@ class _MonthDash extends StatefulWidget {
   final Color color;
 
   @override
-  State<_MonthDash> createState() => _MonthDashState();
+  State<MonthDash> createState() => _MonthDashState();
 }
 
-class _MonthDashState extends State<_MonthDash>
+class _MonthDashState extends State<MonthDash>
     with SingleTickerProviderStateMixin {
   late final _c = AnimationController(
     vsync: this,
@@ -733,8 +784,9 @@ class _MonthDashState extends State<_MonthDash>
   }
 }
 
-class _Years extends StatelessWidget {
-  const _Years({required this.years, required this.color});
+/// What went in and what was earned, year by year.
+class InvestYears extends StatelessWidget {
+  const InvestYears({super.key, required this.years, required this.color});
 
   final List<InvestYear> years;
   final Color color;
@@ -835,17 +887,17 @@ class _Years extends StatelessWidget {
 }
 
 /// The value as a green line over a dashed line of what was put in.
-class _WorthChart extends StatefulWidget {
-  const _WorthChart({required this.points, required this.color});
+class WorthChart extends StatefulWidget {
+  const WorthChart({super.key, required this.points, required this.color});
 
   final List<({int value, int putIn})> points;
   final Color color;
 
   @override
-  State<_WorthChart> createState() => _WorthChartState();
+  State<WorthChart> createState() => _WorthChartState();
 }
 
-class _WorthChartState extends State<_WorthChart>
+class _WorthChartState extends State<WorthChart>
     with SingleTickerProviderStateMixin {
   late final _c = AnimationController(
     vsync: this,
@@ -867,7 +919,7 @@ class _WorthChartState extends State<_WorthChart>
   }
 
   @override
-  void didUpdateWidget(_WorthChart old) {
+  void didUpdateWidget(WorthChart old) {
     super.didUpdateWidget(old);
     var same = true;
     for (final (i, p) in widget.points.indexed) {

@@ -4,8 +4,6 @@ import 'package:intl/intl.dart';
 
 import '../../core/db/database.dart';
 import '../../core/db/row_extensions.dart';
-import '../../core/money/fx.dart';
-import '../../core/money/fx_rate_service.dart' show homeCurrencyCode;
 import '../../core/money/money.dart';
 import '../../core/ui/ui.dart';
 import '../accounts/account_repository.dart';
@@ -607,29 +605,13 @@ class _TagDetailScreenState extends ConsumerState<TagDetailScreen> {
     );
   }
 
-  /// What was actually paid in the local currency, and the average rate that
-  /// came to. Both come from the expenses themselves — `sum(home) /
-  /// sum(foreign)` — so a rate edited half way shows up honestly as a blend.
   List<Widget> _abroad(TagRow tag, ReportData data, TextStyle white) {
-    if (!tag.isTravel) return const [];
-    var fxMinor = 0, homeMinor = 0;
-    for (final e in data.expenses) {
-      if (e.fxCurrency != tag.fxCurrency || e.fxAmountMinor == null) continue;
-      fxMinor += e.fxAmountMinor!;
-      homeMinor += e.amountMinor;
-    }
-    if (fxMinor == 0) return const [];
-    final foreign = Money.fromMinor(
-      fxMinor,
-    ).formatAs(tag.fxCurrency!).replaceFirst(RegExp(r'\.00$'), '');
-    // To four places: the exact blend runs to six, which reads as noise.
-    final rate = rateToString(
-      (averageRateMicros(homeMinor, fxMinor)! / 100).round() * 100,
-    );
+    final abroad = spentAbroad(tag, data.expenses);
+    if (abroad == null) return const [];
     return [
-      Text('$foreign spent abroad', style: white),
+      Text('${abroad.amount} spent abroad', style: white),
       Text(
-        'Average rate 1 ${tag.fxCurrency} = $rate $homeCurrencyCode',
+        'Average rate ${abroad.rate}',
         style: inter(13, 18, color: const Color(0xE6FFFFFF)),
       ),
     ];

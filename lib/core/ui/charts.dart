@@ -285,6 +285,7 @@ class UiBars extends StatelessWidget {
     this.activeColor = UiPalette.primary,
     this.labelColor,
     this.activeLabelColor,
+    this.looseLabels = false,
   });
 
   final List<UiBarDatum> data;
@@ -298,6 +299,10 @@ class UiBars extends StatelessWidget {
   final Color activeColor;
   final Color? labelColor;
   final Color? activeLabelColor;
+
+  /// Lets a label run wider than its bar, for many thin bars with only some
+  /// of them named.
+  final bool looseLabels;
 
   @override
   Widget build(BuildContext context) {
@@ -347,12 +352,9 @@ class UiBars extends StatelessWidget {
                       ),
                       if (showLabels) ...[
                         const SizedBox(height: 8),
-                        Text(
+                        _label(
                           data[i].label,
-                          maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          softWrap: false,
-                          style: inter(
+                          inter(
                             12,
                             16,
                             weight: i == selected
@@ -373,5 +375,18 @@ class UiBars extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _label(String text, TextStyle style) {
+    final label = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.clip,
+      softWrap: false,
+      style: style,
+    );
+    return looseLabels
+        ? SizedBox(height: 16, child: OverflowBox(maxWidth: 40, child: label))
+        : label;
   }
 }

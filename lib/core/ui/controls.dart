@@ -627,7 +627,7 @@ class _UiSwitchState extends State<UiSwitch> {
     final knob = _held ? 32.0 : 26.0;
     final enabled = widget.onChanged != null;
     void toggle() => widget.onChanged!(!widget.value);
-    return Semantics(
+    final knobbed = Semantics(
       toggled: widget.value,
       enabled: enabled,
       label: widget.label,
@@ -687,6 +687,14 @@ class _UiSwitchState extends State<UiSwitch> {
         ),
       ),
     );
+    return UiDesktop.of(context)
+        ? UiFocusable(
+            onTap: enabled ? toggle : null,
+            radius: 22,
+            lifts: false,
+            child: knobbed,
+          )
+        : knobbed;
   }
 }
 

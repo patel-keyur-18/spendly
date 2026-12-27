@@ -74,7 +74,7 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
                         ),
                       ),
                       SizedBox(height: box.maxHeight * 130 / 844),
-                      _FingerButton(open: _open, onTap: _attempt),
+                      FingerButton(open: _open, onTap: _attempt),
                       const Spacer(),
                       const SizedBox(height: 40),
                       Text(
@@ -117,17 +117,23 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
 }
 
 /// Fingerprint button with two rings spreading from it.
-class _FingerButton extends StatefulWidget {
-  const _FingerButton({required this.open, required this.onTap});
+class FingerButton extends StatefulWidget {
+  const FingerButton({
+    super.key,
+    required this.open,
+    required this.onTap,
+    this.size = 176,
+  });
 
   final bool open;
   final VoidCallback onTap;
+  final double size;
 
   @override
-  State<_FingerButton> createState() => _FingerButtonState();
+  State<FingerButton> createState() => FingerButtonState();
 }
 
-class _FingerButtonState extends State<_FingerButton>
+class FingerButtonState extends State<FingerButton>
     with SingleTickerProviderStateMixin {
   late final _rings = AnimationController(
     vsync: this,
@@ -152,7 +158,7 @@ class _FingerButtonState extends State<_FingerButton>
         ? Duration.zero
         : const Duration(milliseconds: 500);
     return SizedBox.square(
-      dimension: 176,
+      dimension: widget.size,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -172,7 +178,9 @@ class _FingerButtonState extends State<_FingerButton>
                         scale: 1 + 0.45 * t,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(64),
+                            borderRadius: BorderRadius.circular(
+                              widget.size * 64 / 176,
+                            ),
                             border: Border.all(
                               color: const Color(0xFF8B84F6),
                               width: 2,
@@ -191,14 +199,14 @@ class _FingerButtonState extends State<_FingerButton>
             sx: 0.88,
             sy: 0.84,
             child: Container(
-              width: 176,
-              height: 176,
+              width: widget.size,
+              height: widget.size,
               decoration: BoxDecoration(
                 gradient: const AngleGradient(
                   135,
                   colors: [UiPalette.primary, UiPalette.pink],
                 ),
-                borderRadius: BorderRadius.circular(64),
+                borderRadius: BorderRadius.circular(widget.size * 64 / 176),
               ),
               child: Stack(
                 alignment: Alignment.center,
@@ -210,9 +218,9 @@ class _FingerButtonState extends State<_FingerButton>
                     child: AnimatedOpacity(
                       opacity: widget.open ? 0 : 1,
                       duration: const Duration(milliseconds: 200),
-                      child: const Icon(
+                      child: Icon(
                         Icons.fingerprint_rounded,
-                        size: 84,
+                        size: widget.size * 84 / 176,
                         color: Colors.white,
                       ),
                     ),
@@ -221,9 +229,9 @@ class _FingerButtonState extends State<_FingerButton>
                     scale: widget.open ? 1 : 0,
                     duration: swap,
                     curve: SpringCurve.bounce,
-                    child: const Icon(
+                    child: Icon(
                       Icons.check_rounded,
-                      size: 84,
+                      size: widget.size * 84 / 176,
                       color: Colors.white,
                     ),
                   ),

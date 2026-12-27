@@ -3,163 +3,375 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/db/database.dart';
 import '../../../core/money/money.dart';
-import '../../../core/theme/tokens.dart';
+import '../../../core/ui/ui.dart';
+import '../../../features/accounts/account_look.dart';
 import '../../../features/accounts/account_repository.dart';
-import '../../../features/accounts/accounts_screen.dart' show accountTypeLabel;
+import '../../../features/accounts/widgets/account_wallet.dart'
+    show accountGradient;
 import '../../../features/ledger/account_balance_provider.dart';
+import '../widgets/macos_account_panel.dart';
+import '../widgets/macos_page.dart';
 
-/// Wallet stack — accounts as physical-card tiles, grouped by account type
-/// (mirrors mobile's own `AccountType` taxonomy), each group a `Wrap` so a
-/// stack that doesn't fit the window width continues on the next row rather
-/// than overflowing or scrolling sideways — reuses `accountBalancesProvider`/
-/// `totalBalanceProvider` verbatim, the same computed-not-stored balance
-/// math the mobile Accounts screen and dashboard both already depend on.
-class MacosAccountsScreen extends ConsumerWidget {
+/// Every account as a card in a wallet, grouped by kind, with the one picked
+/// open beside it.
+class MacosAccountsScreen extends ConsumerStatefulWidget {
   const MacosAccountsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final accounts = ref.watch(activeAccountsProvider).value ?? const [];
-    final balances = ref.watch(accountBalancesProvider);
-    final total = ref.watch(totalBalanceProvider);
-    final palette = Theme.of(context).extension<AppPalette>()!;
+  ConsumerState<MacosAccountsScreen> createState() =>
+      _MacosAccountsScreenState();
+}
 
-    if (accounts.isEmpty) {
-      return Center(
-        child: Text('No accounts yet — sync from your iPhone first.', style: TextStyle(color: palette.textDim)),
-      );
-    }
+class _MacosAccountsScreenState extends ConsumerState<MacosAccountsScreen> {
+  /// Null follows the first card.
+  int? _picked;
 
-    final groups = <AccountType, List<AccountRow>>{};
-    for (final a in accounts) {
-      groups.putIfAbsent(a.type, () => []).add(a);
-    }
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(28, 20, 28, 32),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          decoration: BoxDecoration(gradient: AppColors.heroGradient, borderRadius: BorderRadius.circular(AppRadius.hero)),
-          alignment: Alignment.center,
-          child: Column(
-            children: [
-              const Text('NET WORTH ACROSS ACCOUNTS', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.6)),
-              const SizedBox(height: 6),
-              Text(total.format(locale: 'en_IN'), style: const TextStyle(fontFamily: 'Sora', color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
-            ],
-          ),
-        ),
-        for (final type in AccountType.values)
-          if (groups[type] case final members? when members.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xxl),
-            _GroupHeader(
-              label: _groupLabel(type),
-              subtotal: members.fold(Money.zero, (s, a) => s + (balances[a.id] ?? Money.zero)),
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(activeAccountsProvider);
+    final accounts = async.value ?? const <AccountRow>[];
+    final sections = accountSections(accounts);
+    final picked =
+        accounts.where((a) => a.id == _picked).firstOrNull ??
+        sections.firstOrNull?.accounts.first;
+    return MacPage(
+      title: 'Accounts',
+      fills: true,
+      trailing: accounts.isEmpty
+          ? null
+          : MacAside(
+              accounts.length == 1
+                  ? '1 account'
+                  : '${accounts.length} accounts',
             ),
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: AppSpacing.lg,
-              runSpacing: AppSpacing.lg,
-              children: [
-                for (final a in members) _WalletCard(account: a, balance: balances[a.id]),
-              ],
+      builder: (context, room) {
+        if (!async.hasValue) return const UiLoading();
+        if (picked == null) {
+          return const MacEmpty(
+            icon: Icons.account_balance_wallet_rounded,
+            message:
+                'No accounts yet. Add your bank, cash or cards on your '
+                'iPhone, then sync.',
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Six of these are room for the ring around the picked card.
+            Transform.translate(
+              offset: const Offset(-6, 0),
+              child: SizedBox(
+                width: room.width >= macWide ? 328 : 292,
+                child: _Wallet(
+                  sections: sections,
+                  picked: picked.id,
+                  onPick: (id) => setState(() => _picked = id),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(30),
+                ),
+                // Each account opens afresh, from its top.
+                child: Chain(
+                  key: ValueKey(picked.id),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: MacAccountPanel(account: picked),
+                  ),
+                ),
+              ),
             ),
           ],
-      ],
-    );
-  }
-
-  String _groupLabel(AccountType t) => switch (t) {
-        AccountType.cash => 'Cash',
-        AccountType.bank => 'Bank accounts',
-        AccountType.card => 'Cards',
-        AccountType.wallet => 'Wallets',
-        AccountType.custom => 'Custom',
-      };
-}
-
-class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({required this.label, required this.subtotal});
-  final String label;
-  final Money subtotal;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final negative = subtotal.minor < 0;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: palette.textDim)),
-        Text(
-          subtotal.format(locale: 'en_IN'),
-          style: TextStyle(fontFamily: 'Sora', fontWeight: FontWeight.w700, fontSize: 13.5, color: negative ? AppColors.red : null),
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-class _WalletCard extends StatelessWidget {
-  const _WalletCard({required this.account, required this.balance});
-  final AccountRow account;
-  final Money? balance;
+class _Wallet extends ConsumerWidget {
+  const _Wallet({
+    required this.sections,
+    required this.picked,
+    required this.onPick,
+  });
+
+  final List<AccountSection> sections;
+  final int picked;
+  final ValueChanged<int> onPick;
 
   @override
-  Widget build(BuildContext context) {
-    final negative = (balance?.minor ?? 0) < 0;
-    final gradient = negative
-        ? const LinearGradient(colors: [Color(0xFFB91C1C), AppColors.red], begin: Alignment.topLeft, end: Alignment.bottomRight)
-        : _gradientFor(account.type);
-
-    return Container(
-      width: 240,
-      height: 130,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: gradient,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 20, offset: const Offset(0, 10))],
-      ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ui = context.ui;
+    final balances = ref.watch(accountBalancesProvider);
+    final totals = ref.watch(haveAndOweProvider);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(_iconFor(account.type), size: 20, color: Colors.white),
-              Text(
-                accountTypeLabel(account).toUpperCase(),
-                style: const TextStyle(color: Colors.white70, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.6),
+              Expanded(
+                child: Rise(
+                  child: _Total('You have', totals.have, UiPalette.greenFill),
+                ),
               ),
+              if (totals.owe.minor > 0) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Rise(
+                    index: 1,
+                    child: _Total('You owe', totals.owe, UiPalette.pink),
+                  ),
+                ),
+              ],
             ],
           ),
-          const Spacer(),
-          Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 3),
-          Text(
-            balance?.format(locale: 'en_IN') ?? '—',
-            style: const TextStyle(fontFamily: 'Sora', color: Colors.white, fontWeight: FontWeight.w700, fontSize: 19),
-          ),
+          for (final (i, (:title, :accounts)) in sections.indexed)
+            Rise(
+              key: ValueKey(title),
+              index: i + 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(5, 9, 5, 5),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sora(
+                              14,
+                              24,
+                              weight: FontWeight.w600,
+                              color: ui.text,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          _sum(accounts, balances),
+                          style: inter(13, 18, color: ui.dim),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _Stack(
+                    accounts: accounts,
+                    balances: balances,
+                    picked: picked,
+                    onPick: onPick,
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 
-  LinearGradient _gradientFor(AccountType t) => switch (t) {
-        AccountType.bank => const LinearGradient(colors: [AppColors.primaryDeep, AppColors.primary], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        AccountType.cash => const LinearGradient(colors: [AppColors.tealDeep, AppColors.teal], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        AccountType.card => const LinearGradient(colors: [AppColors.primary, AppColors.primarySoft], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        AccountType.wallet => const LinearGradient(colors: [AppColors.amberDeep, AppColors.accent], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        AccountType.custom => const LinearGradient(colors: [AppColors.primaryDeep, AppColors.pink], begin: Alignment.topLeft, end: Alignment.bottomRight),
-      };
+  /// What a section comes to. A debt says so, since cards can be either.
+  String _sum(List<AccountRow> accounts, Map<int, Money> balances) {
+    final sum = accounts.fold(
+      Money.zero,
+      (s, a) => s + (balances[a.id] ?? Money.zero),
+    );
+    return sum.minor < 0 && accounts.any((a) => a.isLiability)
+        ? '${sum.abs().show()} owed'
+        : sum.show();
+  }
+}
 
-  IconData _iconFor(AccountType t) => switch (t) {
-        AccountType.cash => Icons.payments_outlined,
-        AccountType.bank => Icons.account_balance_outlined,
-        AccountType.card => Icons.credit_card_outlined,
-        AccountType.wallet => Icons.account_balance_wallet_outlined,
-        AccountType.custom => Icons.category_outlined,
-      };
+class _Total extends StatelessWidget {
+  const _Total(this.label, this.amount, this.color);
+
+  final String label;
+  final Money amount;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: tint(color, 16),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: inter(13, 20, color: context.ui.text)),
+          MacFigure(amount.show(), 20),
+        ],
+      ),
+    ),
+  );
+}
+
+/// One section's cards, each tucked a little under the next.
+class _Stack extends StatelessWidget {
+  const _Stack({
+    required this.accounts,
+    required this.balances,
+    required this.picked,
+    required this.onPick,
+  });
+
+  final List<AccountRow> accounts;
+  final Map<int, Money> balances;
+  final int picked;
+  final ValueChanged<int> onPick;
+
+  static const _height = 47.0, _step = 39.0;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget card(int i) => Positioned(
+      key: ValueKey(accounts[i].id),
+      left: 0,
+      right: 0,
+      top: i * _step,
+      height: _height,
+      child: _Card(
+        account: accounts[i],
+        balance: balances[accounts[i].id] ?? Money.zero,
+        tucked: i > 0,
+        picked: accounts[i].id == picked,
+        onTap: () => onPick(accounts[i].id),
+      ),
+    );
+    final on = accounts.indexWhere((a) => a.id == picked);
+    return SizedBox(
+      height: _height + (accounts.length - 1) * _step,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (var i = 0; i < accounts.length; i++)
+            if (i != on) card(i),
+          // On top of its neighbours, so its ring shows all the way round.
+          if (on >= 0) card(on),
+        ],
+      ),
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  const _Card({
+    required this.account,
+    required this.balance,
+    required this.tucked,
+    required this.picked,
+    required this.onTap,
+  });
+
+  final AccountRow account;
+  final Money balance;
+  final bool tucked;
+  final bool picked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = account;
+    final owes = a.isLiability && balance.minor < 0;
+    final amount = (owes ? balance.abs() : balance).show();
+    return Squash(
+      onTap: onTap,
+      label: '${a.name}, ${owes ? 'you owe ' : ''}$amount',
+      selected: picked,
+      focusRadius: 20,
+      lifts: false,
+      sx: 0.98,
+      sy: 0.95,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (picked)
+            Positioned(
+              left: -5,
+              right: -5,
+              top: -5,
+              bottom: -5,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.ui.bg,
+                  borderRadius: BorderRadius.circular(25),
+                  border: Border.all(color: UiPalette.primary, width: 2.5),
+                ),
+              ),
+            ),
+          Positioned.fill(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                gradient: accountGradient(a),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              foregroundDecoration: tucked && !picked ? const _TopEdge() : null,
+              child: Row(
+                children: [
+                  AccountIcon(a, size: 21, color: Colors.white),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      a.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: inter(
+                        14,
+                        20,
+                        weight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(amount, style: sora(16, 22, color: Colors.white)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A faint light along a card's top edge, which sets it off from the one it
+/// lies on.
+class _TopEdge extends Decoration {
+  const _TopEdge();
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _TopEdgePainter();
+}
+
+class _TopEdgePainter extends BoxPainter {
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final r = offset & configuration.size!;
+    canvas
+      ..save()
+      ..clipRect(Rect.fromLTWH(r.left, r.top, r.width, 14))
+      ..drawRRect(
+        RRect.fromRectAndRadius(r.deflate(1), const Radius.circular(19)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x33FFFFFF), Color(0x00FFFFFF)],
+          ).createShader(Rect.fromLTWH(r.left, r.top, r.width, 14)),
+      )
+      ..restore();
+  }
 }
