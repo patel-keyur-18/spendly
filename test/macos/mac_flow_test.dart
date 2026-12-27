@@ -167,6 +167,8 @@ void main() {
       await press(t, r'^All$');
 
       await t.enterText(find.byType(TextField), 'groceries');
+      await t.pump();
+      expect(find.byType(UiLoading), findsNothing);
       await settle(t);
       expect(find.text('Weekly groceries'), findsWidgets);
       expect(find.text('Takeaway'), findsNothing);

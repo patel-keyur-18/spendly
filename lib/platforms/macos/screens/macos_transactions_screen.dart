@@ -43,6 +43,9 @@ class _MacosTransactionsScreenState
   /// Null follows the first one listed.
   int? _picked;
   String _search = '';
+
+  /// What was last listed, and the month it is of.
+  ((DateTime, DateTime), List<ExpenseRow>)? _held;
   final _searchBox = TextEditingController();
   final _list = FocusNode(debugLabel: 'transactions');
 
@@ -108,7 +111,9 @@ class _MacosTransactionsScreenState
       now: now,
     );
     final async = ref.watch(expensesInRangeProvider(key));
-    final shown = async.value ?? const <ExpenseRow>[];
+    // What is listed stays until the next search or month is ready.
+    if (async.hasValue) _held = (_range, async.value!);
+    final (listed, shown) = _held ?? (_range, const <ExpenseRow>[]);
     final picked =
         shown.where((e) => e.id == _picked).firstOrNull ?? shown.firstOrNull;
     final filtered = _categories.isNotEmpty || _search.trim().isNotEmpty;
@@ -116,39 +121,38 @@ class _MacosTransactionsScreenState
     return MacPage(
       title: 'Transactions',
       fills: true,
-      turn: _range,
+      turn: listed,
       trailing: _MonthStep(
         month: month,
         onPrevious: () => _step(-1),
         onNext: atNow ? null : () => _step(1),
       ),
       builder: (context, room) {
-        final list = async.when(
-          skipLoadingOnReload: true,
-          loading: () => const UiLoading(),
-          error: (_, _) => UiError(
-            message: "Couldn't load transactions.",
-            onRetry: () => ref.invalidate(expensesInRangeProvider(key)),
-          ),
-          data: (_) => _Listed(
-            key: ValueKey(_range),
-            range: _range,
-            now: now,
-            expenses: shown,
-            categories: _categories,
-            picked: picked?.id,
-            focus: _list,
-            empty: filtered
-                ? 'Nothing matches this month.'
-                : atNow
-                ? 'Nothing spent yet this month.'
-                : 'Nothing spent in ${DateFormat.MMMM().format(month)}.',
-            onPick: (e) {
-              _list.requestFocus();
-              setState(() => _picked = e.id);
-            },
-          ),
-        );
+        final list = async.hasError
+            ? UiError(
+                message: "Couldn't load transactions.",
+                onRetry: () => ref.invalidate(expensesInRangeProvider(key)),
+              )
+            : _held == null
+            ? const UiLoading()
+            : _Listed(
+                key: ValueKey(listed),
+                range: listed,
+                now: now,
+                expenses: shown,
+                categories: _categories,
+                picked: picked?.id,
+                focus: _list,
+                empty: filtered
+                    ? 'Nothing matches this month.'
+                    : atNow
+                    ? 'Nothing spent yet this month.'
+                    : 'Nothing spent in ${DateFormat.MMMM().format(month)}.',
+                onPick: (e) {
+                  _list.requestFocus();
+                  setState(() => _picked = e.id);
+                },
+              );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
