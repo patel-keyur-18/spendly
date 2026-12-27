@@ -66,12 +66,6 @@ class _MacosSidebarState extends State<MacosSidebar> {
   }
 
   @override
-  void dispose() {
-    MacosWindow.folded(false);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final ui = context.ui;
     final d = context.calm ? Duration.zero : MacosSidebar.foldTime;
