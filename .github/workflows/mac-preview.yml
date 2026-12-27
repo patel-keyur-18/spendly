@@ -1,0 +1,59 @@
+name: Mac preview (temporary)
+on:
+  push:
+    branches: [feature/macos-redesign]
+concurrency:
+  group: mac-preview
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build macos --release
+      - name: Package
+        run: |
+          mkdir -p dist dmg shots
+          cp -R build/macos/Build/Products/Release/Spendly.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Spendly -srcfolder dmg -ov -format UDZO dist/spendly-mac-preview.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: spendly-mac-preview, path: dist/*.dmg }
+      - name: Look at it
+        continue-on-error: true
+        run: |
+          brew install cliclick || true
+          APP=build/macos/Build/Products/Release/Spendly.app
+          snap() { sleep "${2:-3}"; screencapture -x "shots/$1.png"; }
+          open "$APP"; snap 1-first 12
+          ls -la "$HOME/Library/Application Support/com.spendly.spendly" || true
+          osascript -e 'tell application "Spendly" to quit' || pkill Spendly; sleep 2
+          D="$HOME/Library/Application Support/com.spendly.spendly/Spendly"; mkdir -p "$D"; rm -f "$D"/*
+          SEED_OUT="$D/spendly_mac.sqlite" flutter test test/macos/tmp_seed_file_test.dart
+          open "$APP"; snap 2-home 10
+          osascript -e 'tell application "System Events" to tell process "Spendly" to get {position, size} of window 1' | tee shots/where.txt || true
+          osascript -e 'tell application "System Events" to tell process "Spendly" to set position of window 1 to {60, 60}' || true
+          snap 3-moved 2
+          # the fold button, then Transactions, then back
+          cliclick c:$((60+210)),$((60+76)) || true; snap 4-folded 3
+          cliclick m:$((60+46)),$((60+166)) || true; snap 5-hover 2
+          cliclick c:$((60+46)),$((60+166)) || true; snap 6-transactions 3
+          cliclick c:$((60+46)),$((60+76)) || true; snap 7-open 3
+          # drag by the empty part of the title
+          cliclick dd:$((60+600)),$((60+30)) dm:$((60+700)),$((60+90)) du:$((60+760)),$((60+110)) || true; snap 8-dragged 2
+          osascript -e 'tell application "System Events" to tell process "Spendly" to get {position, size} of window 1' | tee -a shots/where.txt || true
+          osascript -e 'tell application "System Events" to tell process "Spendly" to get name of every menu bar item of menu bar 1' | tee -a shots/where.txt || true
+          osascript -e 'tell application "System Events" to keystroke "8" using command down' || true; snap 9-accounts 3
+          osascript -e 'tell application "System Events" to tell process "Spendly" to set value of attribute "AXFullScreen" of window 1 to true' || true; snap 10-full 4
+          sips -Z 1600 shots/*.png || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots }
