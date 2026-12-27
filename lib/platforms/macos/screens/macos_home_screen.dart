@@ -655,11 +655,22 @@ class _Category extends StatelessWidget {
             box,
             const Spacer(),
             MacFigure(amount, 18),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: inter(13, 20, color: context.ui.text),
+            // A long name gets a little smaller rather than cut short.
+            SizedBox(
+              height: 20,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 120),
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: inter(13, 20, color: context.ui.text),
+                  ),
+                ),
+              ),
             ),
           ],
         ),

@@ -30,6 +30,7 @@ class MainFlutterWindow: NSWindow {
     self.setContentSize(MainFlutterWindow.usual)
     self.center()
     // Opens where it was left, at the size it was left at.
+    self.setFrameUsingName("SpendlyWindow")
     self.setFrameAutosaveName("SpendlyWindow")
     keepLargeEnough()
 
