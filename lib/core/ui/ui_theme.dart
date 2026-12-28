@@ -3,9 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-/// Colours for the phone app's redesigned screens (2026-12-22), one set per
-/// theme. Kept beside [AppPalette] rather than replacing it: the macOS shell
-/// still reads the older palette and is deliberately unchanged.
+/// Colours for the redesigned screens (2026-12-22), one set per theme. Both
+/// apps read these.
 @immutable
 class UiPalette extends ThemeExtension<UiPalette> {
   const UiPalette({

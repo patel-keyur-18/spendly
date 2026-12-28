@@ -2,22 +2,45 @@ import 'package:flutter/material.dart';
 
 import 'macos_tab.dart';
 
-/// Lets any screen jump the sidebar to a different tab (e.g. "View all"
-/// linking from Dashboard's recent list to the Transactions tab) without
-/// threading a callback through every constructor. [MacosShell] is the sole
-/// provider — it wraps its content pane with this, backed by the same
-/// `_select` method the sidebar itself calls.
-class MacosNav extends InheritedWidget {
-  const MacosNav({super.key, required this.goTo, required super.child});
+/// Whether the page this is on is the one being shown. The others stay built;
+/// anything on them that moves for ever should rest.
+class MacosShowing extends InheritedWidget {
+  const MacosShowing({super.key, required this.showing, required super.child});
 
-  final void Function(MacosTab tab) goTo;
+  final bool showing;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MacosShowing>()?.showing ??
+      true;
+
+  @override
+  bool updateShouldNotify(MacosShowing old) => old.showing != showing;
+}
+
+/// Lets any screen move around the app without threading callbacks through
+/// every constructor. [MacosShell] is the only one that provides it.
+class MacosNav extends InheritedWidget {
+  const MacosNav({
+    super.key,
+    required this.goTo,
+    required this.grow,
+    required super.child,
+  });
+
+  /// Goes to [tab] as the sidebar would, or out of the tile it was opened
+  /// from when [card] and its [color] are given.
+  final void Function(MacosTab tab, {BuildContext? card, Color? color}) goTo;
+
+  /// Lets [card]'s own colour grow until it fills the page, then shows
+  /// whatever [then] changes underneath it.
+  final void Function(BuildContext card, Color color, VoidCallback then) grow;
 
   static MacosNav of(BuildContext context) {
-    final nav = context.dependOnInheritedWidgetOfExactType<MacosNav>();
+    final nav = context.getInheritedWidgetOfExactType<MacosNav>();
     assert(nav != null, 'MacosNav.of() called outside MacosShell');
     return nav!;
   }
 
   @override
-  bool updateShouldNotify(MacosNav oldWidget) => goTo != oldWidget.goTo;
+  bool updateShouldNotify(MacosNav oldWidget) => false;
 }

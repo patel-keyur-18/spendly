@@ -2,273 +2,321 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/db/database.dart' show CategoryRow, monthKeyFor;
+import '../../../core/db/database.dart';
 import '../../../core/db/row_extensions.dart';
 import '../../../core/money/money.dart';
-import '../../../core/theme/tokens.dart';
-import '../../../core/widgets/app_card.dart';
-import '../../../core/widgets/category_glyph.dart';
+import '../../../core/ui/ui.dart';
+import '../../../features/budgets/budget_pace.dart';
 import '../../../features/budgets/budget_repository.dart';
-import '../../../features/home/dashboard_providers.dart' show categoriesByIdProvider, ignoredCategoryIds;
+import '../../../features/home/dashboard_providers.dart';
+import '../widgets/macos_page.dart';
 
-/// Risk console — a fixed summary rail (the one number that matters) next
-/// to a bar-chart comparison sorted purely by risk (highest % used first),
-/// built for a fast "is anything about to blow" scan rather than an
-/// alphabetical browse. Same `effectiveOverallBudget`/threshold math as
-/// mobile's push-notification thresholds (80%/100%); just laid out
-/// differently.
+/// Budgets: what is left of the month, how many are over or close, and each
+/// one as a tile that fills up.
 class MacosBudgetsScreen extends ConsumerWidget {
   const MacosBudgetsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final monthKey = monthKeyFor(DateTime.now());
+    final now = DateTime.now();
+    final key = monthKeyFor(now);
     final byId = ref.watch(categoriesByIdProvider);
-    final ignored = ignoredCategoryIds(byId);
-    final perCategoryBudgets = ref.watch(perCategoryBudgetsForMonthProvider(monthKey));
+    final budgets = ref.watch(perCategoryBudgetsForMonthProvider(key));
+    final spend =
+        ref.watch(categorySpendForMonthProvider(key)).value ??
+        const <int, Money>{};
     final overall = effectiveOverallBudget(
-      ref.watch(overallBudgetForMonthProvider(monthKey)).value,
-      perCategoryBudgets,
-      ignored,
+      ref.watch(overallBudgetForMonthProvider(key)).value,
+      budgets,
+      ignoredCategoryIds(byId),
     );
-    final spend = ref.watch(categorySpendForMonthProvider(monthKey)).value ?? const {};
-    final spentTotal = spend.entries.where((e) => !ignored.contains(e.key)).fold(Money.zero, (s, e) => s + e.value);
+    // In the order the categories are kept in, so each tile stays put.
+    final rows = [
+      for (final b in budgets.entries)
+        if (byId[b.key] case final c? when b.value.minor > 0)
+          _Budget(c, b.value, spend[b.key] ?? Money.zero),
+    ]..sort((a, b) => a.category.sortOrder.compareTo(b.category.sortOrder));
 
-    final hasOverall = overall != null && overall.minor > 0;
-    final overallRatio = hasOverall ? spentTotal.ratioOf(overall).clamp(0.0, 1.0) : 0.0;
-    final overallPct = hasOverall ? (spentTotal.ratioOf(overall) * 100).round() : 0;
-    final overallStatus = _statusOf(spentTotal, overall);
-
-    final rows = perCategoryBudgets.entries.where((e) => byId[e.key] != null).map((e) {
-      final category = byId[e.key]!;
-      final budget = e.value;
-      final spentAmt = spend[e.key] ?? Money.zero;
-      final ratio = budget.minor <= 0 ? 0.0 : spentAmt.ratioOf(budget);
-      return (category: category, budget: budget, spent: spentAmt, ratio: ratio);
-    }).toList()
-      ..sort((a, b) => b.ratio.compareTo(a.ratio));
-
-    final overCount = rows.where((r) => r.ratio >= 1.0).length;
-    final nearCount = rows.where((r) => r.ratio >= 0.8 && r.ratio < 1.0).length;
-    final onTrackCount = rows.where((r) => r.ratio < 0.8).length;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(28, 20, 28, 32),
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return MacPage(
+      title: 'Budgets',
+      trailing: MacAside(DateFormat.yMMMM().format(now)),
+      builder: (context, room) {
+        if (rows.isEmpty && (overall == null || overall.minor <= 0)) {
+          return const MacEmpty(
+            icon: Icons.donut_large_rounded,
+            message:
+                'No budgets for this month. Set them on your iPhone, then '
+                'sync.',
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              width: 240,
-              child: AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Overall — ${DateFormat.MMMM().format(DateTime.now())}',
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11, letterSpacing: 0.5),
-                    ),
-                    const SizedBox(height: 14),
-                    if (hasOverall) ...[
-                      Row(
-                        children: [
-                          SizedBox(
-                            width: 64,
-                            height: 64,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                CircularProgressIndicator(
-                                  value: overallRatio,
-                                  strokeWidth: 7,
-                                  backgroundColor: Theme.of(context).extension<AppPalette>()!.card2,
-                                  valueColor: AlwaysStoppedAnimation(_statusColor(overallStatus)),
-                                ),
-                                Text('$overallPct%', style: const TextStyle(fontFamily: 'Sora', fontWeight: FontWeight.w700, fontSize: 14)),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(spentTotal.format(locale: 'en_IN'), style: const TextStyle(fontFamily: 'Sora', fontWeight: FontWeight.w700, fontSize: 16)),
-                                Text(
-                                  'of ${overall.format(locale: 'en_IN')}',
-                                  style: TextStyle(fontSize: 11, color: Theme.of(context).extension<AppPalette>()!.textDim),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ] else
-                      Text('No overall budget set.', style: TextStyle(color: Theme.of(context).extension<AppPalette>()!.textDim, fontSize: 12)),
-                    const SizedBox(height: 18),
-                    Divider(height: 1, color: Theme.of(context).extension<AppPalette>()!.line),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        _RailStat(count: overCount, label: 'Over', color: AppColors.red),
-                        _RailStat(count: nearCount, label: 'Near', color: AppColors.amberDeep),
-                        _RailStat(count: onTrackCount, label: 'On track', color: AppColors.green),
-                      ],
-                    ),
-                  ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 2, 4, 18),
+              child: Rise(
+                child: _Month(
+                  spent: ref.watch(monthTotalProvider),
+                  budget: overall,
+                  rows: rows,
+                  now: now,
                 ),
               ),
             ),
-            const SizedBox(width: AppSpacing.lg),
-            Expanded(
-              child: rows.isEmpty
-                  ? AppCard(
-                      child: Text(
-                        'No per-category budgets set for this month.',
-                        style: TextStyle(color: Theme.of(context).extension<AppPalette>()!.textDim),
-                      ),
-                    )
-                  : AppCard(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < rows.length; i++)
-                            _RiskRow(
-                              category: rows[i].category,
-                              budget: rows[i].budget,
-                              spent: rows[i].spent,
-                              ratio: rows[i].ratio,
-                              showDivider: i > 0,
-                            ),
-                        ],
-                      ),
+            if (rows.isEmpty)
+              const UiCard(child: Text('No budgets for single categories.'))
+            else
+              MacGrid(
+                across: room.width >= 1300 ? 4 : 3,
+                height: 262,
+                children: [
+                  for (final (i, r) in rows.indexed)
+                    Rise(
+                      key: ValueKey(r.category.id),
+                      index: i + 1,
+                      child: _BudgetTile(budget: r, index: i),
                     ),
+                ],
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Budget {
+  _Budget(this.category, this.limit, this.spent);
+
+  final CategoryRow category;
+  final Money limit;
+  final Money spent;
+
+  double get ratio => spent.ratioOf(limit);
+  int get percent => (ratio * 100).round();
+  bool get over => spent.minor > limit.minor;
+
+  /// The same mark the phone uses to say a budget is nearly gone.
+  bool get close => !over && ratio >= 0.8;
+}
+
+class _Month extends StatelessWidget {
+  const _Month({
+    required this.spent,
+    required this.budget,
+    required this.rows,
+    required this.now,
+  });
+
+  final Money spent;
+  final Money? budget;
+  final List<_Budget> rows;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final month = DateFormat.MMMM().format(now);
+    final pace = budgetPace(spent: spent, budget: budget, now: now);
+    final left = pace == null ? null : budget! - spent;
+    final ratio = pace == null ? 0.0 : spent.ratioOf(budget!);
+    final over = rows.where((r) => r.over).length;
+    final close = rows.where((r) => r.close).length;
+    Widget count(int n, String name, Color color, Color text) => MergeSemantics(
+      child: Container(
+        width: 112,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: tint(color, 14),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$n', style: sora(24, 32, color: ui.text)),
+            Text(
+              name,
+              style: inter(13, 20, weight: FontWeight.w600, color: text),
             ),
           ],
         ),
-      ],
-    );
-  }
-
-  _BudgetStatus _statusOf(Money spent, Money? budget) {
-    if (budget == null || budget.minor <= 0) return _BudgetStatus.none;
-    final pct = spent.ratioOf(budget) * 100;
-    if (pct >= 100) return _BudgetStatus.over;
-    if (pct >= 80) return _BudgetStatus.near;
-    return _BudgetStatus.onTrack;
-  }
-
-  Color _statusColor(_BudgetStatus s) => switch (s) {
-        _BudgetStatus.over => AppColors.red,
-        _BudgetStatus.near => AppColors.amberDeep,
-        _BudgetStatus.onTrack => AppColors.green,
-        _BudgetStatus.none => AppColors.primary,
-      };
-}
-
-enum _BudgetStatus { onTrack, near, over, none }
-
-class _RailStat extends StatelessWidget {
-  const _RailStat({required this.count, required this.label, required this.color});
-  final int count;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('$count', style: TextStyle(fontFamily: 'Sora', fontWeight: FontWeight.w700, fontSize: 17, color: color)),
-          Text(label, style: TextStyle(fontSize: 10, color: palette.textDim)),
-        ],
       ),
     );
-  }
-}
-
-class _RiskRow extends StatelessWidget {
-  const _RiskRow({required this.category, required this.budget, required this.spent, required this.ratio, required this.showDivider});
-  final CategoryRow category;
-  final Money budget;
-  final Money spent;
-  final double ratio;
-  final bool showDivider;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<AppPalette>()!;
-    final status = ratio >= 1.0
-        ? _BudgetStatus.over
-        : ratio >= 0.8
-            ? _BudgetStatus.near
-            : _BudgetStatus.onTrack;
-    final color = switch (status) {
-      _BudgetStatus.over => AppColors.red,
-      _BudgetStatus.near => AppColors.amberDeep,
-      _BudgetStatus.onTrack => AppColors.green,
-      _BudgetStatus.none => AppColors.primary,
-    };
-    final pct = (ratio * 100).round();
-
-    return Column(
+    return Row(
       children: [
-        if (showDivider) Divider(height: 1, color: palette.line),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-          child: Row(
+        if (pace != null) ...[
+          UiRing(
+            slices: spent.minor > 0
+                ? [
+                    (
+                      ratio.clamp(0.0, 1.0),
+                      ratio > 1
+                          ? UiPalette.redFill
+                          : ratio >= 0.8
+                          ? UiPalette.amberFill
+                          : UiPalette.primary,
+                    ),
+                  ]
+                : const [],
+            total: 1,
+            size: 132,
+            stroke: 17,
+            gap: 0,
+            track: ui.fill,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RollingText(
+                  '${(ratio * 100).round()}%',
+                  style: sora(26, 34, color: ui.text),
+                ),
+                Text('used', style: inter(13, 18, color: ui.dim)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 24),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 150,
-                child: Row(
-                  children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(color: category.color, borderRadius: BorderRadius.circular(8)),
-                      alignment: Alignment.center,
-                      child: CategoryGlyph(category.icon, size: 12),
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text(category.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
-                    ),
-                  ],
-                ),
+              Text(
+                left == null
+                    ? 'Spent in $month'
+                    : left.minor < 0
+                    ? 'Over budget in $month'
+                    : 'Left in $month',
+                style: inter(13, 18, color: ui.dim),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(
-                    height: 16,
-                    child: Stack(
-                      children: [
-                        Container(color: palette.card2),
-                        FractionallySizedBox(
-                          widthFactor: ratio.clamp(0.0, 1.0),
-                          child: Container(color: color),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              MacFigure(
+                (left?.abs() ?? spent).show(),
+                42,
+                color: (left?.minor ?? 0) < 0 ? ui.red : null,
               ),
-              const SizedBox(width: 14),
-              SizedBox(
-                width: 110,
-                child: Text(
-                  '$pct% · ${spent.format(locale: 'en_IN')}',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 11.5, color: palette.textDim),
-                ),
+              Text(
+                pace == null
+                    ? 'No budget for the whole month'
+                    : 'of ${budget!.show()}, with '
+                          '${pace.daysLeft == 1 ? '1 day' : '${pace.daysLeft} days'} '
+                          'to go',
+                style: inter(14, 20, color: ui.text),
               ),
             ],
           ),
         ),
+        if (rows.isNotEmpty) ...[
+          const SizedBox(width: 16),
+          count(over, 'Over', UiPalette.redFill, ui.red),
+          const SizedBox(width: 10),
+          count(close, 'Close', UiPalette.amberFill, ui.amber),
+          const SizedBox(width: 10),
+          count(
+            rows.length - over - close,
+            'On track',
+            UiPalette.greenFill,
+            ui.green,
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// One budget, filling from the bottom as it is used.
+class _BudgetTile extends StatelessWidget {
+  const _BudgetTile({required this.budget, required this.index});
+
+  final _Budget budget;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final b = budget;
+    final own = b.category.color;
+    final color = b.over ? UiPalette.redFill : own;
+    final left = (b.limit - b.spent).abs().show();
+    return MergeSemantics(
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: tint(color, 15),
+          borderRadius: BorderRadius.circular(30),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: SmoothFraction(
+                  height: b.ratio.clamp(0.0, 1.0),
+                  child: Grow(
+                    axis: Axis.vertical,
+                    alignment: Alignment.bottomCenter,
+                    index: index * 2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: tint(color, 34),
+                        borderRadius: b.ratio >= 1
+                            ? null
+                            : const BorderRadius.vertical(
+                                top: Radius.circular(28),
+                              ),
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CategoryIcon(
+                        b.category.icon,
+                        size: 28,
+                        color: ui.icon(own),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${b.percent}%',
+                        style: inter(
+                          15,
+                          20,
+                          weight: FontWeight.w600,
+                          color: ui.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  MacFigure('$left ${b.over ? 'over' : 'left'}', 26),
+                  Text(
+                    b.category.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: inter(14, 20, color: ui.text),
+                  ),
+                  Text(
+                    '${b.over
+                        ? 'Over budget'
+                        : b.close
+                        ? 'Close to the limit'
+                        : 'On track'}, ${b.limit.show()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: inter(13, 20, color: ui.text),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

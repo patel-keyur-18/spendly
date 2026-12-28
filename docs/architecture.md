@@ -411,7 +411,7 @@ caused.
 | Term | Meaning |
 |---|---|
 | Money / minor units | Amounts stored and computed as integers in the currency's smallest unit (paise for INR) — never floats. `lib/core/money/money.dart`. |
-| Event | User-facing name ("Trip" before December 2026, and still in the Mac app) for what the codebase calls a **Tag** (`lib/features/tags/`) — a label grouping expenses independent of category. |
+| Event | User-facing name ("Trip" before December 2026) for what the codebase calls a **Tag** (`lib/features/tags/`) — a label grouping expenses independent of category. |
 | Quick Add | The primary expense-entry flow: numeric keypad, top category grid, optional note/event/account. |
 | Snapshot | The flat key/value map (`buildWidgetSnapshot()`) written to shared storage for native widgets to render. |
 | Merge vs. Replace | The two restore modes: Merge additively inserts unmatched records (never overwrites); Replace wipes and reloads from the backup file. |

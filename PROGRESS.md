@@ -1590,3 +1590,28 @@ twelve bars, so a whole year puts everything after the eleventh week into the la
       (`entry_sheet.dart`). A date stays in its month and never changes an amount.
 - [x] A colour for every account (`accounts.color_value`), same picker as categories.
 
+## Mac app redesign (2026-12-27)
+
+Branch `feature/macos-redesign`. Drawn first, chosen by the owner, then built to the drawings.
+Still read-only; no change to the database or the backup format.
+
+- [x] Sidebar that folds to icons and is remembered; the window's own buttons sit inside it.
+- [x] Home, Transactions, Insights, Budgets, Goals, Categories, Events, Accounts, Sync, Settings,
+      Lock, and a first launch that leads to the first sync.
+- [x] Trips are Events here too, with one event opening in full. Loans, PPF, NPS, shares and LIC
+      show the phone's graphs and figures, from the same functions (`investFigures`,
+      `steadyOutlook`, `worthByMonth`, `loanRoad`, `ledgerLook`, `sortGoals`, `spentAbroad`).
+- [x] A sync used to wipe this Mac's own theme and App lock along with the copy. Both are kept
+      now, and so is the sidebar (`macos_sync.dart`).
+- [x] The copy was being kept in `~/Documents/spendly.sqlite`, not in Application Support as
+      intended: a second `ProviderScope` in `main.dart` hid the Mac's own database from every
+      provider built on it. Fixed, so the first launch after updating asks for a sync. The old
+      file is left where it is.
+- [x] Flutter 3.44.5 can't compile a Mac release unless its own `showDialog` is used somewhere
+      ("Class with illegal cid"); the About card is (`macos_menu_bar.dart`).
+- [x] Nothing of the data shows before it is known whether the app is locked.
+- [x] Removed what only the old Mac look used: glass cards, the old donut and trend charts,
+      `fl_chart`.
+- [x] `test/macos/`: every page at three window sizes, light and dark, and how it behaves.
+
+**On-device testing needed:** Touch ID, AirDrop to sync, the feel of the animations.

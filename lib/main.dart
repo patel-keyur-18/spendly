@@ -13,7 +13,10 @@ void main() {
   // routed here before any mobile-only plugin (home_widget, local
   // notifications) is touched, so this branch never runs on iOS/Android.
   if (Platform.isMacOS) {
-    runApp(const ProviderScope(child: MacosSpendlyApp()));
+    // It brings its own ProviderScope. One around it as well would be where
+    // every provider built on the database lives, out of reach of the Mac's
+    // own database file.
+    runApp(const MacosSpendlyApp());
     return;
   }
   // Notification init/scheduling is deferred to app.dart's post-first-frame

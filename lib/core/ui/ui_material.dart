@@ -3,11 +3,9 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'ui_theme.dart';
 
-/// Dresses the stock Material pieces the phone app still uses — dialogs, date
-/// pickers, snack bars, tooltips — in the redesign's shapes and colours.
-///
-/// Applied on top of [AppTheme] in `app.dart`, so the macOS app, which uses
-/// [AppTheme] directly, looks exactly as it did.
+/// The theme of both apps: dresses the stock Material pieces still in use —
+/// dialogs, date pickers, snack bars, tooltips — in the redesign's shapes and
+/// colours, on top of [AppTheme].
 ThemeData uiTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final base = dark ? AppTheme.dark() : AppTheme.light();

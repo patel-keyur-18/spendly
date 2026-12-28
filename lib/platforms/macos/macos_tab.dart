@@ -1,20 +1,22 @@
 import 'package:flutter/material.dart';
 
-/// The ten destinations from the approved desktop prototype, sidebar order.
+/// The ten places the sidebar goes to, in its order. A line sits after
+/// [insights], and [sync] and [settings] stay at the bottom.
 enum MacosTab {
-  dashboard('Dashboard', Icons.home_rounded, 'Good evening'),
-  transactions('Transactions', Icons.receipt_long_rounded, 'Every entry — view only'),
-  insights('Insights', Icons.bar_chart_rounded, 'Deeper cuts of your spending'),
-  budgets('Budgets', Icons.flag_rounded, 'Per-category limits and how close you are'),
-  goals('Goals', Icons.track_changes_rounded, 'Savings targets you are tracking toward'),
-  categories('Categories', Icons.sell_rounded, '18 defaults, as set on your iPhone'),
-  trips('Tags & Trips', Icons.location_on_rounded, 'Group spend outside the category system'),
-  accounts('Accounts', Icons.account_balance_rounded, 'Balances across cash, cards and wallets'),
-  sync('Sync from iPhone', Icons.sync_rounded, 'Pull a read-only copy over — no cloud, nothing sent back'),
-  settings('Settings', Icons.settings_rounded, 'Appearance, security and how this Mac displays your data');
+  home('Home', Icons.home_rounded),
+  transactions('Transactions', Icons.receipt_long_rounded),
+  insights('Insights', Icons.insights_rounded),
+  budgets('Budgets', Icons.donut_large_rounded),
+  goals('Goals', Icons.flag_rounded),
+  categories('Categories', Icons.sell_rounded),
+  events('Events', Icons.local_activity_rounded),
+  accounts('Accounts', Icons.account_balance_wallet_rounded),
+  sync('Sync from iPhone', Icons.sync_rounded),
+  settings('Settings', Icons.settings_rounded);
 
-  const MacosTab(this.label, this.icon, this.subtitle);
+  const MacosTab(this.label, this.icon);
   final String label;
   final IconData icon;
-  final String subtitle;
+
+  bool get atBottom => index >= sync.index;
 }

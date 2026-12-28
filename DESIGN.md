@@ -84,9 +84,9 @@ components:
 
 ## Overview
 
-This describes the phone app since the December 2026 redesign, chosen page by page by the
-owner. Code: `lib/core/ui/` (one import, `ui.dart`). The Mac app deliberately keeps the
-earlier look through `lib/core/theme/` and `lib/core/widgets/`; nothing below applies to it.
+This describes both apps since the December 2026 redesigns, chosen page by page by the owner.
+Code: `lib/core/ui/` (one import, `ui.dart`). What is different on the Mac is under
+[The Mac app](#the-mac-app). `lib/core/theme/` is only the base the shared theme starts from.
 
 Bold tiles, big figures, and presses you can feel. Colour carries meaning: a category's own
 colour marks it everywhere, the indigo-to-pink gradient marks the header of a money screen
@@ -162,3 +162,27 @@ itself when there is one, and two buttons of the same size. The safe one is on t
 - **Room for big text.** Every screen is tested at 150% text on a 340-point-wide phone in
   `test/design/all_screens_test.dart`, which can also save pictures.
 - **Say it plainly.** Sentence case, no jargon, dates as people say them.
+
+## The Mac app
+
+The same colours, type, shapes and motion, laid out for a window. Code: `lib/platforms/macos/`.
+It only shows things: no page has a button that adds, edits or deletes, and
+`test/macos/read_only_test.dart` keeps the phone's forms out.
+
+- **Sidebar** (`macos_sidebar.dart`): plum, 220 wide, 68 folded. Icons don't move when it folds;
+  a name shows beside whichever icon the pointer is over. Folded or not is remembered. The white
+  highlight's front edge leads and its back edge catches up, stretching 58 at most.
+- **Window**: no title bar. The three window buttons sit in the sidebar, and the empty part of a
+  page's title moves the window (`MainFlutterWindow.swift`, `macos_window.dart`). Opens at
+  1280 × 820, never smaller than 1040 × 640, and where it was left.
+- **Pages** (`MacPage`): title 26, then cards 14 apart, 24 from the edge, at most 1480 wide.
+  Below 880 parts stack or shrink; above 1200 they gain a column or height.
+- **Moving between pages** slides a little the way the sidebar goes. A tile that opens a page
+  grows into it (`MacosNav.grow`). A page stays as it was left.
+- **Mouse and keyboard**: `UiDesktop` above the app gives everything pressable a pointer, a touch
+  of lift and a focus ring, and Tab, Enter and Space. The phone has none above it and is
+  unchanged. Popups open under their button rather than across the middle.
+- **Menu bar**: Command 1 to 8 for the pages, R for sync, comma for settings,
+  Control Command S to fold the sidebar.
+- Hidden pages must not be put under a `TickerMode`: that also pauses their Riverpod providers,
+  and waking those during a build is an error. Use `MacosShowing`.

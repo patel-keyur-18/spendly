@@ -10,6 +10,96 @@ import '../ledger/ledger_repository.dart';
 import '../ledger/transfer_screen.dart' show showTransferEditSheet;
 import 'entry_sheet.dart';
 
+/// How a ledger entry reads on one account's page.
+typedef LedgerLook = ({
+  IconData icon,
+  String title,
+  String kind,
+  Color color,
+  String amount,
+  Color amountColor,
+});
+
+/// The words, icon and colours for [entry] seen from [thisAccountId]. [asDebt]
+/// writes amounts as what they do to a debt: payments off, interest on.
+LedgerLook ledgerLook(
+  LedgerEntryRow entry, {
+  required int thisAccountId,
+  required Map<int, AccountRow> accountById,
+  required UiPalette ui,
+  bool asDebt = false,
+}) {
+  String name(int? id) => accountById[id]?.name ?? 'another account';
+  final out =
+      entry.kind == LedgerEntryKind.transfer &&
+      entry.accountId == thisAccountId;
+  final early =
+      entry.kind == LedgerEntryKind.transfer && entry.accountId == null;
+  // What it did to the balance.
+  final delta = out ? -entry.amountMinor : entry.amountMinor;
+  final owed = accountById[thisAccountId]?.isLiability ?? false;
+  final good = delta >= 0;
+  // On a loan's page everything is about what is owed, so a payment takes
+  // off and interest adds.
+  final amount = delta == 0
+      ? 'No change'
+      : '${good == asDebt ? '−' : '+'}${entry.amount.abs().show()}';
+  final (icon, title, kind, color) = switch (entry.kind) {
+    LedgerEntryKind.income => (
+      Icons.savings_rounded,
+      entry.sourceLabel?.isNotEmpty == true ? entry.sourceLabel! : 'Income',
+      'Income',
+      UiPalette.greenFill,
+    ),
+    LedgerEntryKind.transfer when out => (
+      Icons.north_east_rounded,
+      'To ${name(entry.counterAccountId)}',
+      'Transfer',
+      UiPalette.primary,
+    ),
+    LedgerEntryKind.transfer => (
+      Icons.south_west_rounded,
+      // From before the app was used, so from no account in it.
+      early
+          ? (asDebt ? 'EMI paid' : 'Put in')
+          : 'From ${name(entry.accountId)}',
+      early ? 'Before Spendly' : 'Transfer',
+      asDebt ? UiPalette.greenFill : UiPalette.primary,
+    ),
+    LedgerEntryKind.interest => (
+      Icons.percent_rounded,
+      entry.sourceLabel?.isNotEmpty == true
+          ? entry.sourceLabel!
+          : owed
+          ? 'Interest added'
+          : 'Interest',
+      'Interest',
+      good ? UiPalette.greenFill : const Color(0xFFF43F5E),
+    ),
+    LedgerEntryKind.valuation => (
+      Icons.update_rounded,
+      owed ? 'Balance corrected' : 'Value updated',
+      owed ? 'Correction' : 'New value',
+      good ? UiPalette.greenFill : const Color(0xFFF43F5E),
+    ),
+  };
+  final amountColor = delta == 0
+      ? ui.dim
+      : good
+      ? ui.green
+      : entry.kind == LedgerEntryKind.transfer && !asDebt
+      ? ui.text
+      : ui.red;
+  return (
+    icon: icon,
+    title: title,
+    kind: kind,
+    color: color,
+    amount: amount,
+    amountColor: amountColor,
+  );
+}
+
 /// One income, transfer, interest or value-update row on an account's page.
 /// Tap to change it.
 class LedgerTile extends ConsumerWidget {
@@ -35,67 +125,15 @@ class LedgerTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ui = context.ui;
-    String name(int? id) => accountById[id]?.name ?? 'another account';
-    final out =
-        entry.kind == LedgerEntryKind.transfer &&
-        entry.accountId == thisAccountId;
     final early =
         entry.kind == LedgerEntryKind.transfer && entry.accountId == null;
-    // What it did to the balance.
-    final delta = out ? -entry.amountMinor : entry.amountMinor;
-    final owed = accountById[thisAccountId]?.isLiability ?? false;
-    final good = delta >= 0;
-    // On a loan's page everything is about what is owed, so a payment takes
-    // off and interest adds.
-    final amount = delta == 0
-        ? 'No change'
-        : '${good == asDebt ? '−' : '+'}${entry.amount.abs().show()}';
-    final (icon, title, kind, color) = switch (entry.kind) {
-      LedgerEntryKind.income => (
-        Icons.savings_rounded,
-        entry.sourceLabel?.isNotEmpty == true ? entry.sourceLabel! : 'Income',
-        'Income',
-        UiPalette.greenFill,
-      ),
-      LedgerEntryKind.transfer when out => (
-        Icons.north_east_rounded,
-        'To ${name(entry.counterAccountId)}',
-        'Transfer',
-        UiPalette.primary,
-      ),
-      LedgerEntryKind.transfer => (
-        Icons.south_west_rounded,
-        // From before the app was used, so from no account in it.
-        early
-            ? (asDebt ? 'EMI paid' : 'Put in')
-            : 'From ${name(entry.accountId)}',
-        early ? 'Before Spendly' : 'Transfer',
-        asDebt ? UiPalette.greenFill : UiPalette.primary,
-      ),
-      LedgerEntryKind.interest => (
-        Icons.percent_rounded,
-        entry.sourceLabel?.isNotEmpty == true
-            ? entry.sourceLabel!
-            : owed
-            ? 'Interest added'
-            : 'Interest',
-        'Interest',
-        good ? UiPalette.greenFill : const Color(0xFFF43F5E),
-      ),
-      LedgerEntryKind.valuation => (
-        Icons.update_rounded,
-        owed ? 'Balance corrected' : 'Value updated',
-        owed ? 'Correction' : 'New value',
-        good ? UiPalette.greenFill : const Color(0xFFF43F5E),
-      ),
-    };
-    final amountColor = delta == 0
-        ? ui.dim
-        : good
-        ? ui.green
-        : entry.kind == LedgerEntryKind.transfer && !asDebt
-        ? ui.text
-        : ui.red;
+    final (:icon, :title, :kind, :color, :amount, :amountColor) = ledgerLook(
+      entry,
+      thisAccountId: thisAccountId,
+      accountById: accountById,
+      asDebt: asDebt,
+      ui: ui,
+    );
     return Squash(
       sx: 0.97,
       sy: 0.93,

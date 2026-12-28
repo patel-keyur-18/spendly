@@ -116,39 +116,9 @@ class GoalsScreen extends ConsumerWidget {
     List<SavingsGoalRow> goals,
   ) {
     final now = DateTime.now();
-    final today = DateUtils.dateOnly(now);
     final accounts = ref.watch(accountsByIdProvider);
     final carried = {for (final g in goals) ?g.carriedFromId: g};
-
-    // An achieved goal keeps its tile until its own time is up, then joins
-    // the ones before it.
-    bool current(SavingsGoalRow g) => g.endDate != null
-        ? !today.isAfter(g.endDate!)
-        : today.difference(DateUtils.dateOnly(g.achievedAt!)).inDays < 30;
-    final tiles = <SavingsGoalRow>[], coming = <SavingsGoalRow>[];
-    final earlier = <SavingsGoalRow>[];
-    for (final g in goals) {
-      final stage = goalStage(g, now);
-      (stage == GoalStage.coming
-              ? coming
-              : stage == GoalStage.achieved && !current(g)
-              ? earlier
-              : tiles)
-          .add(g);
-    }
-    // What needs something from the user comes first.
-    int rank(SavingsGoalRow g) => switch (goalStage(g, now)) {
-      GoalStage.reached => 0,
-      GoalStage.late => 1,
-      GoalStage.achieved => 2,
-      _ => 3,
-    };
-    final order = {for (final (i, g) in tiles.indexed) g.id: i};
-    tiles.sort((a, b) {
-      final r = rank(a) - rank(b);
-      return r != 0 ? r : order[a.id]! - order[b.id]!;
-    });
-    earlier.sort((a, b) => b.achievedAt!.compareTo(a.achievedAt!));
+    final (now: tiles, :coming, :earlier) = sortGoals(goals, now);
 
     return [
       for (final (i, g) in tiles.indexed)
